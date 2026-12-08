@@ -1,0 +1,19 @@
+# Linux only. Do not publish the VNC/noVNC ports or use without SSH tunneling.
+services:
+  gramrift:
+    build:
+      context: .
+      target: browser
+    network_mode: host
+    restart: unless-stopped
+    shm_size: 512m
+    environment:
+      APP_HOST: 127.0.0.1
+      APP_PORT: 18743
+      APP_BASIC_AUTH: ${APP_BASIC_AUTH:?Set unique APP_BASIC_AUTH credentials}
+      GRAMRIFT_DATA: /app/data
+      GRAMRIFT_VNC_PASSWORD: ${GRAMRIFT_VNC_PASSWORD:?Set a unique VNC password}
+      GRAMRIFT_REMOTE_BROWSER: "true"
+      GRAMRIFT_CHROME: /usr/bin/chromium
+    volumes:
+      - ./data:/app/data

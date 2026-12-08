@@ -95,3 +95,11 @@ func(s *Store) After(ctx context.Context,account string,cursor int64)([]StreamEv
  rows,e:=s.DB.QueryContext(ctx,"SELECT rowid,body FROM events WHERE account=? AND rowid>? ORDER BY rowid LIMIT 100",account,cursor);if e!=nil{return nil,e};defer rows.Close()
  out:=[]StreamEvent{};for rows.Next(){var v StreamEvent;var b string;if e=rows.Scan(&v.Cursor,&b);e!=nil{return nil,e};v.Body=json.RawMessage(b);out=append(out,v)};return out,rows.Err()
 }
+
+func(s *Store) ObservedMessage(ctx context.Context,account string,ids ...string)(bool,error){
+ for _,id:=range ids{if id==""{continue};var found int
+  e:=s.DB.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM events WHERE account=? AND kind IN ('message.received','message.sent') AND (id=? OR id=? OR json_extract(body,'$.data.message_id')=? OR json_extract(body,'$.data.item_id')=?))",account,account+":message.received:"+id,account+":message.sent:"+id,id,id).Scan(&found)
+  if e!=nil{return false,e};if found==1{return true,nil}
+ }
+ return false,nil
+}

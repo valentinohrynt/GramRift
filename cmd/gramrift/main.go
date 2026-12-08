@@ -14,6 +14,7 @@ import(
  "net/http"
  "os"
  "os/signal"
+ "syscall"
  "path/filepath"
  "strings"
  "strconv"
@@ -53,7 +54,7 @@ func main(){
  settings,e:=OpenSettings(dir,Settings{Host:host,Port:port,Auth:env("APP_BASIC_AUTH","admin:admin"),UIEnabled:uiEnabled,Chrome:os.Getenv("GRAMRIFT_CHROME"),AutoReconnect:auto,WebhookURL:target,WebhookSecret:secret,WebhookEvents:os.Getenv("INSTAGRAM_WEBHOOK_EVENTS"),IncludeOutgoing:outgoing});if e!=nil{log.Fatal(e)}
  initial:=settings.Get();addr=initial.Address();uiEnabled=initial.UIEnabled
  s,e:=store.Open(filepath.Join(dir,"gateway.db"));if e!=nil{log.Fatal(e)};defer s.DB.Close()
- ctx,cancel:=signal.NotifyContext(context.Background(),os.Interrupt);defer cancel()
+ ctx,cancel:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM);defer cancel()
  g:=gateway.New(ctx,dir,initial.Chrome,initial.WebhookURL,s)
  go webhook.RunDynamic(ctx,s,func()(string,string,webhook.Filter){
   c:=settings.Get();filter,_:=webhook.NewFilter(c.WebhookEvents,strconv.FormatBool(c.IncludeOutgoing));return c.WebhookURL,c.WebhookSecret,filter
@@ -150,6 +151,11 @@ func main(){
   }
   g:=current(r).g;v,e:=g.IrisAction(r.Context(),p);if e!=nil{fail(w,502,e.Error());return};write(w,200,map[string]any{"status":"acknowledged","payload":v})
  })
+ mux.HandleFunc("GET /chat/{key}/reconcile",func(w http.ResponseWriter,r *http.Request){
+  minutes:=30;if raw:=r.URL.Query().Get("minutes");raw!=""{n,e:=strconv.Atoi(raw);if e!=nil||n<1||n>1440{fail(w,400,"minutes must be 1–1440");return};minutes=n}
+  v,e:=current(r).g.ReconcileThread(r.Context(),r.PathValue("key"),time.Now().Add(-time.Duration(minutes)*time.Minute));if e!=nil{fail(w,502,"history comparison unavailable");return};write(w,200,v)
+ })
+ mux.HandleFunc("GET /app/deployment",func(w http.ResponseWriter,r *http.Request){write(w,200,map[string]any{"remote_browser":os.Getenv("GRAMRIFT_REMOTE_BROWSER")=="true","viewer_port":18745})})
  mux.HandleFunc("GET /app/diagnostics",func(w http.ResponseWriter,r *http.Request){write(w,200,current(r).g.Diagnostics())})
  mux.HandleFunc("GET /app/session",func(w http.ResponseWriter,r *http.Request){g:=current(r).g;write(w,200,g.SessionInfo())})
  mux.HandleFunc("POST /app/session/validate",func(w http.ResponseWriter,r *http.Request){g:=current(r).g;if e:=g.Validate(r.Context());e!=nil{fail(w,409,"session validation failed; check connection");return};write(w,200,g.SessionInfo())})

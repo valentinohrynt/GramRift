@@ -946,6 +946,46 @@
           }
         }
       }
+    },
+    "/chat/{key}/reconcile": {
+      "get": {
+        "summary": "Read-only comparison of recent history and journal",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "minutes",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1440,
+              "default": 30
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bounded comparison; no message replay"
+          }
+        }
+      }
+    },
+    "/app/deployment": {
+      "get": {
+        "summary": "Local deployment capabilities",
+        "responses": {
+          "200": {
+            "description": "Remote browser availability"
+          }
+        }
+      }
     }
   }
 }
