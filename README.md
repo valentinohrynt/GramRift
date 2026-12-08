@@ -59,3 +59,7 @@ Session export uses AES-256-GCM, with a local key in the same private data direc
 ### Experimental deployment
 
 The Dockerfile and compose.yaml build a non-root Linux gateway for an existing authorized saved session. Host networking is required because the server binds only to loopback; this is not a public/VPS browser-login solution. The container has no Chromium or display. Stop the native process before sharing its data directory; ensure the container UID 10001 can access that directory. Remote login, full Windows Docker networking and container publishing are not verified. Use SSH port forwarding for private server access; do not expose default credentials. The API Explorer and OpenAPI JSON are embedded; the explorer is not Swagger UI. Authenticated /ws/events streams journal events for the current account; reconnect using the last cursor.
+
+### Account profiles (experimental)
+
+Create additional account profiles from Accounts, then select a profile in the top bar and connect Instagram. The default profile keeps the existing data directory; additional profiles have independent storage and browser state under data/profiles. Configure each extra account's webhook and startup reconnect from Accounts. Global Settings still manages the default webhook. Live multi-account validation is outstanding. The redesign uses a horizontal capsule navigation, soft gradient canvas and compact monochrome controls inspired by the supplied visual reference.

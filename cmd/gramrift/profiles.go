@@ -1,0 +1,100 @@
+package main
+
+import (
+ "context"
+ "encoding/json"
+ "errors"
+ "os"
+ "path/filepath"
+ "regexp"
+ "sort"
+ "strconv"
+ "strings"
+ "sync"
+
+ "github.com/valentinohrynt/GramRift/internal/gateway"
+ "github.com/valentinohrynt/GramRift/internal/store"
+ "github.com/valentinohrynt/GramRift/internal/webhook"
+ "github.com/valentinohrynt/GramRift/pkg/instagram"
+)
+
+type profileConfig struct {
+ Label string `json:"label"`
+ URL string `json:"webhook_url"`
+ Secret string `json:"webhook_secret"`
+ Events string `json:"events"`
+ Outgoing bool `json:"include_outgoing"`
+ AutoReconnect bool `json:"auto_reconnect"`
+}
+type runtimeProfile struct {
+ id,dir string
+ g *gateway.Gateway
+ s *store.Store
+ mu sync.RWMutex
+ config profileConfig
+}
+func(p *runtimeProfile) get()profileConfig{p.mu.RLock();defer p.mu.RUnlock();return p.config}
+func(p *runtimeProfile) save(c profileConfig,chrome string)error{
+ p.mu.Lock();defer p.mu.Unlock()
+ if e:=validateProfile(c);e!=nil{return e}
+ if e:=writeProfile(p.dir,c);e!=nil{return e}
+ p.config=c;p.g.Configure(chrome,c.URL);return nil
+}
+func validateProfile(c profileConfig)error{
+ if strings.TrimSpace(c.Label)==""||len(c.Label)>100{return errors.New("profile label must contain 1–100 bytes")}
+ if _,e:=webhook.NewFilter(c.Events,strconv.FormatBool(c.Outgoing));e!=nil{return e}
+ return webhook.Validate(c.URL,c.Secret)
+}
+func writeProfile(dir string,c profileConfig)error{
+ b,e:=json.MarshalIndent(c,"","  ");if e!=nil{return e}
+ file,e:=os.CreateTemp(dir,".profile-*");if e!=nil{return e};name:=file.Name();defer os.Remove(name)
+ if _,e=file.Write(b);e!=nil{file.Close();return e};if e=file.Sync();e!=nil{file.Close();return e};if e=file.Close();e!=nil{return e}
+ return os.Rename(name,filepath.Join(dir,"profile.json"))
+}
+type profileManager struct{
+ mu sync.RWMutex
+ root context.Context
+ dir string
+ settings *SettingsManager
+ profiles map[string]*runtimeProfile
+}
+var profileID=regexp.MustCompile("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+func openProfiles(ctx context.Context,dir string,settings *SettingsManager,g *gateway.Gateway,s *store.Store)(*profileManager,error){
+ p:=&profileManager{root:ctx,dir:filepath.Join(dir,"profiles"),settings:settings,profiles:map[string]*runtimeProfile{"default":{id:"default",dir:dir,g:g,s:s}}}
+ if e:=os.MkdirAll(p.dir,0700);e!=nil{return nil,e}
+ dirs,e:=os.ReadDir(p.dir);if e!=nil{return nil,e}
+ for _,d:=range dirs{
+  if !d.IsDir()||!profileID.MatchString(d.Name()){continue}
+  path:=filepath.Join(p.dir,d.Name());b,e:=os.ReadFile(filepath.Join(path,"profile.json"));if e!=nil{return nil,e}
+  var c profileConfig;if e=json.Unmarshal(b,&c);e!=nil{return nil,e};if e=validateProfile(c);e!=nil{return nil,e}
+  if _,e=p.open(d.Name(),path,c);e!=nil{return nil,e}
+ }
+ return p,nil
+}
+func(p *profileManager) open(id,path string,c profileConfig)(*runtimeProfile,error){
+ s,e:=store.Open(filepath.Join(path,"gateway.db"));if e!=nil{return nil,e}
+ g:=gateway.New(p.root,path,p.settings.Get().Chrome,c.URL,s)
+ v:=&runtimeProfile{id:id,dir:path,g:g,s:s,config:c};p.profiles[id]=v
+ go webhook.RunDynamic(p.root,s,func()(string,string,webhook.Filter){c:=v.get();f,_:=webhook.NewFilter(c.Events,strconv.FormatBool(c.Outgoing));return c.URL,c.Secret,f})
+ if c.AutoReconnect&&g.HasSession(){_ =g.Start(false)}
+ return v,nil
+}
+func(p *profileManager) create(label string)(*runtimeProfile,error){
+ c:=profileConfig{Label:strings.TrimSpace(label),AutoReconnect:true,Events:"message,message.deleted,stream.resnapshot"}
+ if e:=validateProfile(c);e!=nil{return nil,e}
+ p.mu.Lock();defer p.mu.Unlock()
+ if len(p.profiles)>=16{return nil,errors.New("maximum 16 local profiles")}
+ id:=instagram.ID();path:=filepath.Join(p.dir,id)
+ if e:=os.Mkdir(path,0700);e!=nil{return nil,e}
+ if e:=writeProfile(path,c);e!=nil{_ =os.RemoveAll(path);return nil,e}
+ v,e:=p.open(id,path,c);if e!=nil{_ =os.RemoveAll(path);return nil,e};return v,nil
+}
+func(p *profileManager) lookup(id string)*runtimeProfile{if id==""{id="default"};p.mu.RLock();defer p.mu.RUnlock();return p.profiles[id]}
+func(p *profileManager) list()[]map[string]any{
+ p.mu.RLock();defer p.mu.RUnlock();out:=[]map[string]any{}
+ for _,v:=range p.profiles{label:=v.get().Label;if v.id=="default"{label="Default account"};st:=v.g.Status();out=append(out,map[string]any{"id":v.id,"label":label,"state":st["state"],"account_id":st["account_id"],"active":st["active"],"saved":v.g.HasSession()})}
+ sort.Slice(out,func(i,j int)bool{a,b:=out[i]["id"].(string),out[j]["id"].(string);if a=="default"{return b!="default"};if b=="default"{return false};return a<b});return out
+}
+func(p *profileManager) configureChrome(chrome string){p.mu.RLock();defer p.mu.RUnlock();for id,v:=range p.profiles{if id!="default"{v.g.Configure(chrome,v.get().URL)}}}
+func(p *profileManager) stop(){p.mu.RLock();defer p.mu.RUnlock();for _,v:=range p.profiles{v.g.Stop()}}
+type profileContextKey struct{}

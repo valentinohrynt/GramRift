@@ -3,7 +3,7 @@
   "info": {
     "title": "GramRift API",
     "version": "0.1.0-experimental",
-    "description": "Instagram DM gateway. All private endpoints require Basic Auth; live protocol compatibility varies."
+    "description": "Instagram DM gateway. All private endpoints require Basic Auth; live protocol compatibility varies. Select an independent account with X-GramRift-Profile (default if omitted)."
   },
   "servers": [
     {
@@ -795,6 +795,75 @@
           },
           "502": {
             "description": "Send not confirmed"
+          }
+        }
+      }
+    },
+    "/app/profiles": {
+      "get": {
+        "summary": "List isolated local Instagram profiles",
+        "responses": {
+          "200": {
+            "description": "Profiles"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create an isolated account profile",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "label": "My account"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Profile created"
+          }
+        }
+      }
+    },
+    "/app/profile/settings": {
+      "get": {
+        "summary": "Selected additional account settings",
+        "responses": {
+          "200": {
+            "description": "Account settings without secrets"
+          }
+        }
+      },
+      "put": {
+        "summary": "Update selected additional account webhook and reconnect settings",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "label": "My account",
+                "webhook_url": "",
+                "webhook_secret": "",
+                "webhook_events": [
+                  "message"
+                ],
+                "include_outgoing": false,
+                "auto_reconnect": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved"
           }
         }
       }

@@ -54,3 +54,7 @@ Pagination needs live testing; the underlying protocol is not a stable API.
 - POST /chat/mute: JSON thread_fbid and seconds (-1, 0, 28800 or 86400).
 
 GET /openapi.json serves the embedded OpenAPI specification. The dashboard includes a local API Explorer (not Swagger UI). GET /ws/events upgrades to an authenticated WebSocket; optional `after` is a decimal journal cursor, and omitted means start at the latest event. Messages contain a string cursor and internal journal event. Reconnect with the last cursor to replay; clients must deduplicate. Account changes close the stream. WebSocket event delivery is limited to events that reached the journal.
+
+### Account profiles
+
+GET /app/profiles lists local profiles. POST /app/profiles with {"label":"Shop"} creates an independent profile. Select it with X-GramRift-Profile (default omitted), then use the same login, chat, send and event endpoints. For WebSocket clients use ?profile=ID or the header. Each additional profile has its own database, browser profile, session key and webhook settings. GET/PUT /app/profile/settings manages label, webhook_url, webhook_secret, webhook_events, include_outgoing and auto_reconnect for a non-default profile. POST /app/profile/webhook-secret explicitly reveals its signing secret. Global gateway settings and default webhook remain in /app/settings. All profiles are administered by the same Basic Auth users. No profile deletion or account-level authorization yet. Do not connect the same Instagram account to multiple profiles.
