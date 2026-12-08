@@ -33,7 +33,7 @@ func(g *Gateway) runIris(ctx context.Context,c *instagram.Client,s instagram.Ses
   iris:=instagram.NewIris(c.Session());g.mu.Lock();g.iris=iris;g.mu.Unlock();g.status("CONNECTING","Waiting for Iris subscription")
   readyAt:=time.Time{}
   e=iris.Run(ctx,seq,snapshot,func(){readyAt=time.Now();g.mu.Lock();g.lastReady=readyAt;g.mu.Unlock();g.status("CONNECTED","Experimental Iris transport")},func(p instagram.IrisPatch)error{
-   for _,op:=range p.Operations{
+   for ordinal,op:=range p.Operations{
     match:=irisItemPath.FindStringSubmatch(instagram.Str(op["path"]));event:="";id,thread:="","";var data any
     if len(match)==3{
      thread,id=match[1],match[2];kind:=instagram.Str(op["op"])
@@ -47,7 +47,8 @@ func(g *Gateway) runIris(ctx context.Context,c *instagram.Client,s instagram.Ses
       data=instagram.Object{"message_id":id,"item_id":match[2],"thread_fbid":thread,"thread_id":thread,"sender_id":uid,"text":instagram.Str(raw["text"]),"timestamp_ms":instagram.Int(raw["timestamp"])/1000,"content_type":instagram.Str(raw["item_type"]),"source":"iris"}
      }
     }
-    if event!=""{if e:=g.store.Save(ctx,s.AccountID,0,0,s.AccountID+":"+event+":"+id,event,data,g.Target());e!=nil{return e}}
+    eid:="";if event!=""{eid=s.AccountID+":"+event+":"+id}else if extra,body:=extendedIris(op);extra!=""{event=extra;data=body;eid=derivedID(s.AccountID,event,"iris",p.Seq,ordinal,body)}
+    if event!=""{if e:=g.store.Save(ctx,s.AccountID,0,0,eid,event,data,g.Target());e!=nil{return e}}
     g.mu.Lock();g.deltaCount++;g.lastDelta=time.Now();if event==""{g.unknownCount++};g.mu.Unlock()
    }
    // Advance only after all patches were persisted. On crash, event IDs dedupe replay.

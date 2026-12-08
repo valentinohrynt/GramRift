@@ -36,10 +36,10 @@ func NewFilter(raw,outgoing string)(Filter,error){
  b,e:=strconv.ParseBool(outgoing);if e!=nil{return Filter{},errors.New("INSTAGRAM_WEBHOOK_INCLUDE_OUTGOING must be true or false")}
  f:=Filter{map[string]bool{},b}
  if strings.TrimSpace(raw)==""{raw="message,message.deleted,stream.resnapshot"}
- for _,v:=range strings.Split(raw,","){v=strings.ToLower(strings.TrimSpace(v));switch v{case "message","message.deleted","stream.resnapshot":f.allowed[v]=true;default:return Filter{},fmt.Errorf("unsupported webhook event %q",v)}}
+ for _,v:=range strings.Split(raw,","){v=strings.ToLower(strings.TrimSpace(v));switch v{case "message","message.deleted","stream.resnapshot","message.reaction","message.edited","chat.typing","message.read":f.allowed[v]=true;default:return Filter{},fmt.Errorf("unsupported webhook event %q",v)}}
  return f,nil
 }
-func(f Filter) Events()[]string{out:=[]string{};for _,v:=range []string{"message","message.deleted","stream.resnapshot"}{if f.allowed[v]{out=append(out,v)}};return out}
+func(f Filter) Events()[]string{out:=[]string{};for _,v:=range []string{"message","message.deleted","stream.resnapshot","message.reaction","message.edited","chat.typing","message.read"}{if f.allowed[v]{out=append(out,v)}};return out}
 // Format converts durable internal events into the stable public envelope.
 func(f Filter) Format(body string)(string,bool,error){
  var raw struct{ID string "json:\"id\"";Event string "json:\"event\"";Account string "json:\"account_id\"";Timestamp string "json:\"timestamp\"";Data map[string]any "json:\"data\""}
@@ -49,7 +49,7 @@ func(f Filter) Format(body string)(string,bool,error){
  switch event{case "message.received","message.sent":event="message"}
  if !f.allowed[event]||(raw.Event=="message.sent"&&!f.Outgoing){return "",false,nil}
  p:=raw.Data;if p==nil{p=map[string]any{}}
- if event=="message"||event=="message.deleted"{
+ if event=="message"||event=="message.deleted"||event=="message.reaction"||event=="message.edited"||event=="message.read"||event=="chat.typing"{
   p["id"]=p["message_id"];p["chat_id"]=p["thread_fbid"]
   if event=="message"{p["from"]=p["sender_id"];p["is_from_me"]=raw.Event=="message.sent";p["body"]=p["text"];p["timestamp"]=raw.Timestamp
    if n,ok:=p["timestamp_ms"].(json.Number);ok{if ms,e:=n.Int64();e==nil&&ms>0{p["timestamp"]=time.UnixMilli(ms).UTC().Format(time.RFC3339Nano)}}
