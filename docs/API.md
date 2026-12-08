@@ -80,3 +80,5 @@ DELETE /app/profiles/{id} with confirmation equal to the exact archived profile 
 Optional webhook event filters: message.reaction, message.edited, chat.typing, message.read. DGW recognizes observed create/delete reaction and mark-read deltas; Iris recognizes individual reactions, exact item text replacement, last-seen and activity-indicator patches. Not every transport provides every event. Events carry source and thread_fbid; only explicitly supplied identifiers are included. Unknown schemas are not fabricated. Live testing required.
 
 GET/PUT /app/recovery controls opt-in bounded history recovery. Recovered message events have source=history_recovery and recovered=true. The journal deduplicates exact message/item aliases within an account. Diagnostic metadata reports the most recent attempt; counts are candidates inserted or raced with realtime observations, not proof of total recovery.
+
+PNG, JPEG and WebP inputs to /send/media are decoded and re-encoded as JPEG before attachment upload. Maximum 32 megapixels decoded; longest edge 2048px. GIFs and audio/video are not converted. No automatic retry on upstream rejection.

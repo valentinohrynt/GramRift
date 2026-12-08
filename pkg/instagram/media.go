@@ -29,7 +29,7 @@ func mediaContextID()string{
 }
 func parseAttachment(b []byte)(string,error){
  raw,e:=Decode(bytes.TrimSpace(bytes.TrimPrefix(bytes.TrimSpace(b),[]byte("for (;;);"))));if e!=nil{return "",mediaFailure("upload","response was not valid JSON",false,e)}
- if code:=Int(raw["error"]);code!=0{return "",mediaFailure("upload",fmt.Sprintf("Instagram rejected the attachment (code %d)",code),false,ErrDrift)}
+ if code:=Int(raw["error"]);code!=0{reason:=fmt.Sprintf("Instagram rejected the attachment (code %d)",code);if code==1357031{reason+="; the web upload endpoint rejected this request"};return "",mediaFailure("upload",reason,false,ErrDrift)}
  payload:=Obj(raw["payload"]);var meta Object
  switch x:=payload["metadata"].(type){case map[string]any:meta=Obj(x["0"]);case []any:if len(x)>0{meta=Obj(x[0])}}
  for _,k:=range []string{"fbid","image_id","video_id","audio_id","gif_id","file_id"}{if v:=Str(meta[k]);ValidThreadID(v){return v,nil}}
@@ -59,7 +59,7 @@ func MediaType(name string,data []byte,voice bool)(string,error){
 
 // The upload and send are separate operations. Never repeat an ambiguous send.
 func(c *Client) upload(ctx context.Context,name string,data []byte,voice bool)(string,error){
- typ,e:=MediaType(name,data,voice);if e!=nil{return "",e}
+ name,data,typ,e:=prepareMedia(name,data,voice);if e!=nil{return "",mediaFailure("preparation",e.Error(),false,e)}
  c.mu.Lock();defer c.mu.Unlock()
  if e=c.refreshTokens(ctx);e!=nil{return "",mediaFailure("preparation","could not obtain authenticated page tokens",false,e)}
  if time.Now().Before(c.rateUntil){return "",mediaFailure("preparation","Instagram rate limit is active",false,ErrRate)}
