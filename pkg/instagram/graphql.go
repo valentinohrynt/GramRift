@@ -1,0 +1,120 @@
+package instagram
+
+import (
+ "bytes"
+ "context"
+ "encoding/json"
+ "fmt"
+ "io"
+ "net/http"
+ "net/http/cookiejar"
+ "net/url"
+ "regexp"
+ "strconv"
+ "strings"
+ "sync"
+ "time"
+)
+
+func decode(b []byte,v any) error {d:=json.NewDecoder(bytes.NewReader(b));d.UseNumber();return d.Decode(v)}
+type Client struct {
+ mu sync.Mutex
+ s Session
+ p Profile
+ http *http.Client
+ tokens map[string]string
+ tokenAt time.Time
+ req uint64
+ rateUntil time.Time
+}
+func NewClient(s Session,p Profile)(*Client,error){
+ if !s.Valid(){return nil,ErrAuth}
+ jar,_:=cookiejar.New(nil);u,_:=url.Parse(Origin)
+ var cs []*http.Cookie
+ for k,v:=range s.Cookies {cs=append(cs,&http.Cookie{Name:k,Value:v,Path:"/",Secure:true})}
+ jar.SetCookies(u,cs)
+ return &Client{s:s,p:p,http:&http.Client{Jar:jar,Timeout:25*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}},nil
+}
+func (c *Client) sessionLocked() Session {
+ u,_:=url.Parse(Origin)
+ s:=c.s;s.Cookies=map[string]string{}
+ for _,v:=range c.http.Jar.Cookies(u){s.Cookies[v.Name]=v.Value}
+ return s
+}
+func (c *Client) Session() Session {c.mu.Lock();defer c.mu.Unlock();return c.sessionLocked()}
+func (c *Client) request(ctx context.Context,method,path string,form url.Values,headers map[string]string)([]byte,error){
+ if time.Now().Before(c.rateUntil){return nil,ErrRate}
+ var body io.Reader
+ if form!=nil {body=strings.NewReader(form.Encode())}
+ r,e:=http.NewRequestWithContext(ctx,method,Origin+path,body);if e!=nil{return nil,e}
+ r.Header.Set("User-Agent",c.s.UserAgent)
+ for k,v:=range headers {if v!=""{r.Header.Set(k,v)}}
+ res,e:=c.http.Do(r)
+ if e!=nil{return nil,fmt.Errorf("Instagram transport failed: %w",e)}
+ defer res.Body.Close()
+ switch {case res.StatusCode==429:
+  wait:=time.Minute*5
+  if n,e:=strconv.Atoi(res.Header.Get("Retry-After"));e==nil&&n>0{wait=time.Duration(n)*time.Second}else if until,e:=http.ParseTime(res.Header.Get("Retry-After"));e==nil&&until.After(time.Now()){wait=time.Until(until)}
+  c.rateUntil=time.Now().Add(wait);return nil,ErrRate
+ case res.StatusCode==401||res.StatusCode==403:return nil,ErrAuth
+ case res.StatusCode>=300&&res.StatusCode<400:return nil,ErrAuth
+ case res.StatusCode!=200:return nil,fmt.Errorf("Instagram HTTP %d",res.StatusCode)}
+ b,e:=io.ReadAll(io.LimitReader(res.Body,16<<20+1));if e!=nil{return nil,e};if len(b)>16<<20{return nil,fmt.Errorf("%w: oversized response",ErrDrift)};return b,nil
+}
+var tokenPatterns=map[string]*regexp.Regexp{
+ "fb_dtsg":regexp.MustCompile("\"DTSGInitialData\",\\[\\],\\{\"token\":\"([^\"]+)\""),
+ "lsd":regexp.MustCompile("\"LSD\",\\[\\],\\{\"token\":\"([^\"]+)\""),
+ "__hs":regexp.MustCompile("\"haste_session\":\"([^\"]+)\""),
+ "__spin_r":regexp.MustCompile("\"__spin_r\":([0-9]+)"),
+ "__spin_b":regexp.MustCompile("\"__spin_b\":\"([^\"]+)\""),
+ "__spin_t":regexp.MustCompile("\"__spin_t\":([0-9]+)"),
+}
+func (c *Client) refreshTokens(ctx context.Context)error{
+ if c.tokens!=nil && time.Since(c.tokenAt)<30*time.Minute{return nil}
+ b,e:=c.request(ctx,"GET","/direct/inbox/",nil,map[string]string{"Accept":"text/html,application/xhtml+xml","Accept-Language":"en-US,en;q=0.9","Upgrade-Insecure-Requests":"1","Sec-Fetch-Site":"none","Sec-Fetch-Mode":"navigate","Sec-Fetch-User":"?1","Sec-Fetch-Dest":"document"});if e!=nil{return e}
+ t:=map[string]string{}
+ for k,r:=range tokenPatterns{m:=r.FindSubmatch(b);if len(m)>1{t[k]=string(m[1])}}
+ if t["fb_dtsg"]==""||t["lsd"]==""{return fmt.Errorf("%w: authenticated document tokens unavailable",ErrDrift)}
+ if t["__spin_b"]==""{t["__spin_b"]="trunk"}
+ c.tokens=t;c.tokenAt=time.Now();return nil
+}
+func viewer(s Session) string {
+ v,_:=url.QueryUnescape(s.Cookies["rur"]);v=strings.Trim(v,"\"");p:=strings.Split(v,",")
+ if len(p)>1 {if _,e:=strconv.ParseUint(p[1],10,64);e==nil{return p[1]}}
+ return s.AccountID
+}
+func (c *Client) Query(ctx context.Context,id,name string,vars Object)(Object,error){
+ c.mu.Lock();defer c.mu.Unlock()
+ if e:=c.refreshTokens(ctx);e!=nil{return nil,e}
+ s:=c.sessionLocked();t:=c.tokens;c.req++
+ sum:=0;for _,r:=range t["fb_dtsg"]{sum+=int(r)}
+ form:=url.Values{"av":{viewer(s)},"__d":{"www"},"__user":{"0"},"__a":{"1"},"__req":{strconv.FormatUint(c.req,36)},"dpr":{"1"},"__ccg":{"MODERATE"},"__rev":{t["__spin_r"]},"__comet_req":{"7"},"fb_dtsg":{t["fb_dtsg"]},"jazoest":{"2"+strconv.Itoa(sum)},"lsd":{t["lsd"]},"fb_api_caller_class":{"RelayModern"},"fb_api_req_friendly_name":{name},"variables":{JSON(vars)},"doc_id":{id},"server_timestamps":{"true"}}
+ for _,k:=range []string{"__hs","__spin_r","__spin_b","__spin_t"}{form.Set(k,t[k])}
+ h:=map[string]string{"Content-Type":"application/x-www-form-urlencoded","Accept":"*/*","Origin":Origin,"Referer":InboxURL,"X-IG-App-ID":c.p.AppID,"X-Requested-With":"XMLHttpRequest","X-CSRFToken":s.Cookies["csrftoken"],"X-IG-D":"www","X-WebDeviceId":s.Cookies["ig_did"],"X-FB-LSD":t["lsd"],"X-FB-Friendly-Name":name,"X-ASBD-ID":"359341","Sec-Fetch-Site":"same-origin","Sec-Fetch-Mode":"cors","Sec-Fetch-Dest":"empty"}
+ b,e:=c.request(ctx,"POST","/api/graphql",form,h)
+ if e!=nil{return nil,e} // Never automatically repeat an ambiguous mutation.
+ b=bytes.TrimSpace(bytes.TrimPrefix(bytes.TrimSpace(b),[]byte("for (;;);")))
+ m,e:=Decode(b);if e!=nil{return nil,e}
+ if Int(m["error"])==1357001||Int(m["error"])==1357004{c.tokens=nil;return nil,fmt.Errorf("%w: expired page token; retry only after inspecting the operation",ErrDrift)}
+ if m["error"]!=nil||m["errors"]!=nil{return nil,fmt.Errorf("%w: %s returned GraphQL errors",ErrDrift,name)}
+ if Obj(m["data"])==nil{return nil,fmt.Errorf("%w: missing data",ErrDrift)}
+ return m,nil
+}
+func flags() Object{return Object{"__relay_internal__pv__IGDPinnedThreadsRenderEnabledGKrelayprovider":true,"__relay_internal__pv__IGDMaxUnreadMessagesCountrelayprovider":5,"__relay_internal__pv__IGDThreadListActionsEnabledGKrelayprovider":true}}
+func (c *Client) Inbox(ctx context.Context)(Object,error){
+ v:=flags();v["device_id_for_iris_subscription"]=c.s.DeviceID;v["__relay_internal__pv__IGDIsProfessionalAccountGKrelayprovider"]=false
+ m,e:=c.Query(ctx,c.p.Inbox,"PolarisDirectInboxQuery",v);if e!=nil{return nil,e}
+ out:=Obj(Obj(m["data"])["get_slide_mailbox_for_iris_subscription"])
+ if out==nil||out["threads_by_folder"]==nil{return nil,fmt.Errorf("%w: inbox schema changed",ErrDrift)}
+ meta:=Obj(Obj(m["extensions"])["server_metadata"]);ms:=Int(meta["request_start_time_ms"]);if ms==0{ms=time.Now().UnixMilli()};out["snapshot_at_ms"]=ms
+ return out,nil
+}
+func (c *Client) Thread(ctx context.Context,key string,limit int)(Object,error){
+ m,e:=c.Query(ctx,c.p.Thread,"IGDThreadDetailQuery",Object{"min_uq_seq_id":nil,"thread_fbid":key,"__relay_internal__pv__IGDEnableOffMsysChatThemesQErelayprovider":false,"__relay_internal__pv__IGDInitialMessagePageCountrelayprovider":limit})
+ if e!=nil{return nil,e};v:=Obj(Obj(Obj(m["data"])["get_slide_thread_nullable"])["as_ig_direct_thread"]);if v==nil{return nil,fmt.Errorf("%w: missing thread",ErrDrift)};return v,nil
+}
+func (c *Client) SendText(ctx context.Context,thread,text,reply string)(Object,error){
+ var r any;if reply!=""{r=reply}
+ m,e:=c.Query(ctx,c.p.Text,"IGDirectTextSendMutation",Object{"text":Object{"sensitive_string_value":text},"ig_thread_igid":thread,"recipient_igids":nil,"offline_threading_id":strconv.FormatInt(time.Now().UnixNano()>>1,10),"send_attribution":"igd_web_chat_tab:in_thread","mentions":[]string{},"mentioned_user_ids":[]string{},"commands":nil,"forwarded_from_thread_id":nil,"is_forwarded_from_own_message":nil,"replied_to_client_context":nil,"replied_to_item_id":nil,"reply_to_message_id":r,"sampled":nil})
+ if e!=nil{return nil,e};out:=Obj(Obj(m["data"])["xig_direct_text_send_with_slide_messaging_response"]);if out==nil||Str(out["message_id"])==""{return nil,fmt.Errorf("%w: send confirmation missing; do not automatically retry",ErrDrift)};return out,nil
+}

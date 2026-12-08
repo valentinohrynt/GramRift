@@ -1,0 +1,7 @@
+/data/
+/bin/
+/gramrift
+/gramrift.exe
+.env
+*.session.json
+*.db*
