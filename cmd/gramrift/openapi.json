@@ -1206,6 +1206,89 @@
           }
         }
       }
+    },
+    "/chat/request/decline": {
+      "post": {
+        "summary": "Decline and hide a pending request",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "thread_id": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Confirmed response"
+          },
+          "502": {
+            "description": "Not confirmed or unsupported"
+          }
+        }
+      }
+    },
+    "/send/native-share": {
+      "post": {
+        "summary": "Experimental story or cutout sticker share",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "thread_id": "",
+                "kind": "story",
+                "media_id": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Confirmed response"
+          },
+          "502": {
+            "description": "Not confirmed or unsupported"
+          }
+        }
+      }
+    },
+    "/send/forward-media": {
+      "post": {
+        "summary": "Forward a known existing attachment",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "source_chat_id": "",
+                "destination_chat_id": "",
+                "attachment_id": "",
+                "is_from_me": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Confirmed response"
+          },
+          "502": {
+            "description": "Not confirmed or unsupported"
+          }
+        }
+      }
     }
   }
 }

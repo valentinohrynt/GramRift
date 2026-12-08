@@ -61,8 +61,15 @@ func(c *Client) upload(ctx context.Context,name string,data []byte,voice bool)(s
 }
 func(c *Client) SendMedia(ctx context.Context,fbid,name string,data []byte,voice bool,reply string)(Object,error){
  attachment,e:=c.upload(ctx,name,data,voice);if e!=nil{return nil,e}
+ return c.sendAttachment(ctx,fbid,attachment,reply,nil,nil)
+}
+func(c *Client) ForwardMedia(ctx context.Context,source,destination,attachment string,own bool)(Object,error){
+ if !ValidThreadID(source)||!ValidThreadID(destination)||!ValidThreadID(attachment){return nil,fmt.Errorf("numeric source, destination and attachment IDs required")}
+ return c.sendAttachment(ctx,destination,attachment,"",source,own)
+}
+func(c *Client) sendAttachment(ctx context.Context,fbid,attachment,reply string,source,own any)(Object,error){
  var quote any;if reply!=""{quote=reply}
- m,e:=c.Query(ctx,c.p.MediaSend,"IGDirectMediaSendMutation",Object{"attachment_fbid":attachment,"reply_to_message_id":quote,"forwarded_from_thread_id":nil,"is_forwarded_from_own_message":nil,"offline_threading_id":strconv.FormatInt(time.Now().UnixNano()>>1,10),"thread_id":fbid});if e!=nil{return nil,e}
+ m,e:=c.Query(ctx,c.p.MediaSend,"IGDirectMediaSendMutation",Object{"attachment_fbid":attachment,"reply_to_message_id":quote,"forwarded_from_thread_id":source,"is_forwarded_from_own_message":own,"offline_threading_id":strconv.FormatInt(time.Now().UnixNano()>>1,10),"thread_id":fbid});if e!=nil{return nil,e}
  out:=Obj(Obj(m["data"])["xig_direct_media_send_with_slide_messaging_response"]);if out==nil||Str(out["message_id"])==""{return nil,fmt.Errorf("%w: media send confirmation missing; check chat before retrying",ErrDrift)};return out,nil
 }
 func(c *Client) MarkRead(ctx context.Context,thread,message string)(Object,error){

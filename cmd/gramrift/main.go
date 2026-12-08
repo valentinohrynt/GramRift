@@ -134,6 +134,18 @@ func main(){
  mux.HandleFunc("GET /chats/requests",func(w http.ResponseWriter,r *http.Request){
   c,e:=current(r).g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.PendingRequests(r.Context(),r.URL.Query().Get("cursor"));if e!=nil{fail(w,502,"message requests unavailable in this web session");return};write(w,200,v)
  })
+ mux.HandleFunc("POST /chat/request/decline",func(w http.ResponseWriter,r *http.Request){
+  var in struct{Thread string "json:\"thread_id\""};if safeInput(r,&in)!=nil||!instagram.ValidThreadID(in.Thread){fail(w,400,"valid request thread required");return}
+  c,e:=current(r).g.Client();if e!=nil{fail(w,409,e.Error());return};if e=c.DeclineRequest(r.Context(),in.Thread);e!=nil{fail(w,502,"decline not confirmed; inspect Instagram");return};write(w,200,map[string]string{"status":"declined"})
+ })
+ mux.HandleFunc("POST /send/native-share",func(w http.ResponseWriter,r *http.Request){
+  var in struct{Thread string "json:\"thread_id\"";Kind string "json:\"kind\"";Media string "json:\"media_id\""};if safeInput(r,&in)!=nil{fail(w,400,"invalid native share");return}
+  c,e:=current(r).g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.NativeShare(r.Context(),in.Thread,in.Kind,in.Media);if e!=nil{fail(w,502,"native share unsupported or unconfirmed; check Instagram before retrying");return};write(w,200,v)
+ })
+ mux.HandleFunc("POST /send/forward-media",func(w http.ResponseWriter,r *http.Request){
+  var in struct{Source string "json:\"source_chat_id\"";Destination string "json:\"destination_chat_id\"";Attachment string "json:\"attachment_id\"";Own bool "json:\"is_from_me\""};if safeInput(r,&in)!=nil{fail(w,400,"invalid forward request");return}
+  c,e:=current(r).g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.ForwardMedia(r.Context(),in.Source,in.Destination,in.Attachment,in.Own);if e!=nil{fail(w,502,"media forward unconfirmed; inspect destination before retrying");return};write(w,200,v)
+ })
  mux.HandleFunc("POST /chat/request/approve",func(w http.ResponseWriter,r *http.Request){
   var in struct{Thread string "json:\"thread_id\""};if safeInput(r,&in)!=nil||!instagram.ValidThreadID(in.Thread){fail(w,400,"valid request thread required");return}
   c,e:=current(r).g.Client();if e!=nil{fail(w,409,e.Error());return};if e=c.ApproveRequest(r.Context(),in.Thread);e!=nil{fail(w,502,"approval not confirmed; inspect Instagram before retrying");return};write(w,200,map[string]string{"status":"approved"})
