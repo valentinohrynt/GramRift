@@ -29,12 +29,13 @@ For webhook integration, enter the destination URL in Settings, save, and click 
 - Versioned GraphQL profile, inbox, thread detail and text send.
 - Native DGW framing and real-time event receiver with bounded reconnect and resnapshot.
 - SQLite durable event journal, deduplication and signed webhook retries.
+- Searchable conversation list, selected-thread history, text composer, replies and emoji insertion; media placeholders.
 - Embedded local web dashboard and Basic Auth-protected REST API.
 - Unit tests and Windows/Linux CI configuration.
 
 ## Roadmap
 
-Media sending/download, MQTT fallback, full chat UI, message pagination, reactions/read receipts, multi-account, Docker remote authentication, protocol fixture regression and verified long-running live reliability. See [protocol maintenance](docs/PROTOCOL.md) for scope and live test gates.
+Media sending/download, MQTT fallback, message pagination, reactions/read receipts, multi-account, Docker remote authentication, protocol fixture regression and verified long-running live reliability. See [protocol maintenance](docs/PROTOCOL.md) for scope and live test gates.
 
 [API documentation](docs/API.md) · [Protocol maintenance](docs/PROTOCOL.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 

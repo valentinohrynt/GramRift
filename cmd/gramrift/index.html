@@ -1,37 +1,224 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GramRift</title><style>
-:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#101118;color:#e9e9f0}*{box-sizing:border-box}body{max-width:1050px;margin:0 auto;padding:28px}header{display:flex;align-items:center;justify-content:space-between;margin-bottom:26px}h1{font-size:25px;letter-spacing:-1px;margin:0}h2{font-size:15px;margin:0 0 16px}p,small{color:#a5a6b6;font-size:13px;line-height:1.5}section{border:1px solid #30323e;background:#171921;border-radius:14px;padding:20px;margin:0 0 15px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:15px}button,input,textarea{font:inherit;border:1px solid #3a3b4a;border-radius:8px;padding:10px;background:#20222e;color:inherit}button{cursor:pointer}button:hover{background:#33344a}button.primary{background:#6754dd;border-color:#6754dd}button:disabled{opacity:.45;cursor:default}input,textarea{width:100%;margin:5px 0 10px}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;color:#c4c6df;font-size:12px}.state{font-size:12px;background:#292b39;border-radius:20px;padding:7px 12px}.row{display:flex;gap:8px;flex-wrap:wrap}.brand{display:flex;gap:12px;align-items:center}.mark{width:40px;height:40px;border-radius:12px;background:linear-gradient(140deg,#7864ed,#aa6ae9);display:grid;place-items:center;font-weight:bold;color:white}#error{color:#fca5a5}@media(max-width:650px){.grid{grid-template-columns:1fr}body{padding:15px}}
-label{display:block;font-size:13px;color:#c6c7d4;margin-top:10px}input[type=checkbox]{width:auto;margin:0 8px 0 0}select{width:100%;padding:10px;background:#20222e;color:inherit;border:1px solid #3a3b4a;border-radius:8px;margin:5px 0 10px}.nav{display:flex;gap:8px;margin-bottom:15px}.nav button[aria-pressed=true]{background:#6754dd}#settingsMessage{white-space:pre-wrap;color:#c4c6df}#settings [hidden]{display:none}#settings form{margin:0}code{overflow-wrap:anywhere}
-</style></head><body><header><div class="brand"><div class="mark">GR</div><div><h1>GramRift</h1><small>Native Go · Instagram DM gateway</small></div></div><span class="state" id="badge">CONNECTING</span></header>
-<nav class="nav"><button id="overviewTab" aria-pressed="true">Overview</button><button id="settingsTab" aria-pressed="false">Settings</button></nav><div id="dashboard"><section><h2>Instagram session</h2><p id="info">Not connected</p><div class="row"><button class="primary" id="login">Connect Instagram</button><button id="reconnect">Reconnect saved session</button><button id="disconnect">Disconnect / cancel</button></div><p>Complete login and security verification in the browser window opened on the machine running GramRift. Login has no automatic deadline.</p><p>Experimental protocol. No automatic retries of ambiguous sends.</p></section>
-<div class="grid"><section><h2>Inbox</h2><button id="inbox">Load inbox</button><pre id="inboxResult">No data loaded.</pre></section><section><h2>Send a direct message</h2><label>Chat ID<input id="thread" placeholder="Existing conversation ID"></label><label>Text<textarea id="message" rows="3"></textarea></label><button class="primary" id="send">Send message</button><pre id="sendResult"></pre></section></div>
-<section><h2>Webhook</h2><p id="webhookInfo">Loading configuration…</p><p>Manage your webhook in Settings. Changes apply without restarting.</p><button id="testWebhook">Test webhook</button><pre id="webhookResult"></pre></section>
-<section><h2>Real-time event journal &amp; webhook delivery</h2><small>Dashboard refreshes the durable event journal every 2 seconds; the engine receives events over a native socket.</small><pre id="events">No events.</pre></section></div>
-<div id="settings" hidden>
+:root{color-scheme:light;--bg:#f5f5fa;--fg:#252437;--muted:#747488;--line:#c9cadb85;--pane:#ffffffb8;--side:#eaeaf3c9;--control:#fff9;--accent:#7356d6;--accenttext:#fff;--out:#e9e0ff;--in:#fff;--danger:#b33d51;--wall:radial-gradient(ellipse at 15% 10%,#d4d6fc,transparent 55%),radial-gradient(ellipse at 85% 90%,#e7c8f0,transparent 55%),#d9e1f3;font:14px/1.45 -apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif}
+:root[data-theme=dark]{color-scheme:dark;--bg:#1b1a25;--fg:#eeedf7;--muted:#a4a1b8;--line:#ffffff18;--pane:#23222ddb;--side:#262433dc;--control:#ffffff0d;--accent:#8468eb;--accenttext:#fff;--out:#46356d;--in:#30303f;--danger:#ff9eaa;--wall:radial-gradient(ellipse at 15% 10%,#3b365e,transparent 55%),radial-gradient(ellipse at 85% 90%,#4b2d51,transparent 55%),#171b2c}
+*{box-sizing:border-box} [hidden]{display:none!important}body{margin:0;background:var(--wall);color:var(--fg);height:100dvh;padding:clamp(0px,2.4vw,30px);overflow:hidden}button,input,textarea,select{font:inherit;color:inherit}button{border:1px solid var(--line);background:var(--control);border-radius:8px;padding:8px 12px;cursor:pointer;transition:background .15s,opacity .15s}button:hover:not(:disabled){background:var(--out)}button:disabled{opacity:.45;cursor:not-allowed}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.primary{background:var(--accent);color:var(--accenttext);border-color:transparent}.primary:hover:not(:disabled){background:var(--accent);filter:brightness(1.1)}input,textarea,select{border:1px solid var(--line);border-radius:8px;background:var(--control);padding:10px;width:100%;min-width:0}input[type=checkbox]{width:auto;margin-right:7px}h1,h2,h3,p{margin:0}h1{font-size:24px;letter-spacing:-.6px}h2{font-size:16px}small,.muted{color:var(--muted)}p{line-height:1.55}label{display:block;font-size:13px;margin:10px 0 6px}label input,label select{margin-top:5px}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;font:12px/1.5 ui-monospace,Consolas,monospace}code{overflow-wrap:anywhere}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.window{height:100%;max-width:1550px;margin:auto;display:grid;grid-template-columns:196px minmax(0,1fr);border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--pane);backdrop-filter:blur(24px) saturate(140%);box-shadow:0 22px 65px #14142b30}.sidebar{background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;padding:17px 12px}.dots{display:flex;gap:7px;margin:0 4px 20px}.dots i{height:10px;width:10px;border-radius:50%;background:#ed6a63}.dots i:nth-child(2){background:#e6b746}.dots i:nth-child(3){background:#65c751}.brand{display:flex;gap:10px;align-items:center;margin:0 2px 26px}.mark{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:linear-gradient(135deg,#765be2,#b26cda);color:white;font-size:13px;font-weight:800}.brand strong{font-size:17px;letter-spacing:-.5px}.brand small{display:block;font-size:11px}.navgroup{font-size:11px;color:var(--muted);font-weight:650;padding:8px 9px}.navbtn{width:100%;border:none;background:transparent;text-align:left;display:flex;align-items:center;gap:10px;margin-bottom:3px;padding:9px}.navbtn[aria-pressed=true]{background:var(--accent);color:white;box-shadow:0 2px 6px #48327d30}.navbtn svg{width:17px;height:17px;flex:none}.sidefoot{margin-top:auto;font-size:11px;color:var(--muted);padding:10px 5px;overflow-wrap:anywhere}.workspace{min-width:0;min-height:0;display:flex;flex-direction:column}.toolbar{height:54px;display:flex;align-items:center;gap:12px;padding:0 18px;border-bottom:1px solid var(--line);flex:none}.toolbar strong{font-size:15px}.toolbar .spacer{flex:1}.state{font-size:11px;font-weight:650;border:1px solid var(--line);border-radius:20px;padding:5px 10px;display:flex;align-items:center;gap:6px}.state:before{content:"";width:7px;height:7px;border-radius:50%;background:#a69eb8}.state[data-connected=true]:before{background:#32ae79}.page{min-height:0;overflow:auto;flex:1;padding:24px;max-width:1120px;width:100%;margin:0 auto}.page>h1{margin-bottom:6px}.page>p{margin-bottom:20px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}section{border:1px solid var(--line);border-radius:12px;padding:18px;background:var(--control);margin-bottom:14px;min-width:0}section h2{margin-bottom:12px}section p{margin:8px 0;color:var(--muted);font-size:13px}section .row{margin-top:10px}.error{color:var(--danger);font-size:12px;padding:0 18px;white-space:pre-wrap;overflow-wrap:anywhere}.error:not(:empty){padding-block:7px}
+.chats{display:grid;grid-template-columns:minmax(235px,310px) minmax(0,1fr);flex:1;min-height:0;min-width:0}.chatlist{display:flex;flex-direction:column;min-height:0;background:var(--side);border-right:1px solid var(--line)}.listhead{padding:18px 14px 10px}.listhead .row{justify-content:space-between;margin-bottom:12px}.listhead h1{font-size:22px}.listhead input{font-size:13px}.listmeta{font-size:11px;color:var(--muted);padding:0 15px 9px}.threadlist{overflow:auto;min-height:0;flex:1;padding:0 8px 10px}.chatrow{display:flex;align-items:center;text-align:left;width:100%;border:1px solid transparent;background:transparent;padding:10px 8px;gap:10px;margin:2px 0;border-radius:9px}.chatrow[aria-pressed=true]{background:var(--accent);color:white}.chatrow[aria-pressed=true] .preview,.chatrow[aria-pressed=true] .chatdate{color:#fffC}.avatar{width:40px;height:40px;flex:0 0 40px;border-radius:50%;display:grid;place-items:center;background:var(--out);color:var(--fg);font-weight:700;font-size:16px}.chatrow[aria-pressed=true] .avatar{background:#ffffff33;color:white}.threadtext{flex:1;min-width:0}.threadtop{display:flex;gap:6px;align-items:baseline;justify-content:space-between}.threadname,.preview{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.threadname{font-size:13px;font-weight:650}.preview,.chatdate{font-size:11px;color:var(--muted)}.chatdate{flex:none}.chatpane{min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--pane)}.empty{display:grid;place-content:center;text-align:center;gap:8px;min-height:130px;color:var(--muted);padding:20px}.empty strong{font-size:17px;color:var(--fg)}#emptyChat{flex:1}.chatheader{display:flex;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid var(--line);min-height:67px}.chatheader .avatar{width:38px;height:38px;flex-basis:38px}.chatheader .threadtext strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.back{display:none}.chatbody{flex:1;min-height:0;overflow:auto;padding:20px clamp(12px,3vw,34px);display:flex;flex-direction:column;gap:9px}.day{text-align:center;color:var(--muted);font-size:11px;margin:8px 0}.message{display:flex;align-items:flex-end;gap:6px}.message.me{justify-content:flex-end}.bubble{border-radius:13px 13px 13px 3px;background:var(--in);border:1px solid var(--line);padding:9px 12px;max-width:78%;overflow-wrap:anywhere;white-space:pre-wrap}.me .bubble{background:var(--out);border-radius:13px 13px 3px 13px}.bubble .who{display:block;font-size:11px;font-weight:650;color:var(--muted);margin-bottom:3px}.bubble time{display:block;text-align:right;color:var(--muted);font-size:10px;margin-top:4px}.replybtn{padding:4px 7px;border:0;background:transparent;color:var(--muted);font-size:15px}.composer{border-top:1px solid var(--line);padding:10px 16px 14px;flex:none}.composebar{display:flex;align-items:flex-end;gap:8px}.composebar textarea{resize:none;min-height:42px;max-height:130px;flex:1}.send{height:42px;min-width:70px}.replybar{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--out);border-left:3px solid var(--accent);border-radius:6px;padding:7px 10px;margin-bottom:8px;font-size:12px}.replybar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chatnotice{font-size:12px;color:var(--danger);padding:4px 16px}.emoji{display:flex;gap:4px;flex-wrap:wrap;padding-bottom:8px}.emoji button{padding:4px 7px;font-size:19px}.eventrow{padding:12px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:12px}.eventrow strong{display:block;font-size:13px}.eventrow small{display:block;overflow-wrap:anywhere}.eventrow .delivery{flex:none;font-size:12px;color:var(--muted)}#settingsMessage{white-space:pre-wrap}.statusbig{font-size:21px;font-weight:700;margin:8px 0}
+@media(max-width:950px){.window{grid-template-columns:68px minmax(0,1fr)}.sidebar{padding:12px 8px}.brand{justify-content:center;margin-bottom:20px}.brand div:last-child,.navbtn span,.navgroup,.dots,.sidefoot{display:none}.navbtn{justify-content:center;padding:12px 7px}.navbtn svg{width:20px;height:20px}.chats{grid-template-columns:minmax(210px,270px) minmax(0,1fr)}}
+@media(max-width:680px){body{padding:0}.window{border:0;border-radius:0;grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) 55px}.sidebar{grid-row:2;flex-direction:row;justify-content:space-around;align-items:center;border:0;border-top:1px solid var(--line);padding:4px}.brand{display:none}.navbtn{width:auto;flex:1;max-width:90px;margin:0;flex-direction:column;gap:2px;padding:5px;font-size:10px}.navbtn span{display:block}.workspace{grid-row:1}.toolbar{padding:0 12px}.page{padding:15px}.grid{grid-template-columns:1fr}.chats{grid-template-columns:1fr}.chats[data-selected=true] .chatlist{display:none}.chats[data-selected=false] .chatpane{display:none}.back{display:block}.chatheader{padding:10px}.chatbody{padding:12px}.bubble{max-width:85%}.composer{padding:8px 10px}.state{max-width:170px;overflow:hidden}.toolbar strong{font-size:14px}}
+</style></head><body><div class="window"><aside class="sidebar"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><div class="brand"><div class="mark">GR</div><div><strong>GramRift</strong><small>Instagram gateway</small></div></div><div class="navgroup">WORKSPACE</div><button class="navbtn" data-page="chats" aria-pressed="true" title="Chats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l1.8-4.4A8.5 8.5 0 1 1 21 11.5Z"/><path d="M8 10h8M8 14h5"/></svg><span>Chats</span></button><button class="navbtn" data-page="dashboard" aria-pressed="false" title="Overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Overview</span></button><button class="navbtn" data-page="eventsPage" aria-pressed="false" title="Events"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Events</span></button><button class="navbtn" data-page="settings" aria-pressed="false" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg><span>Settings</span></button><div class="sidefoot" id="localAddress"></div></aside>
+<main class="workspace"><header class="toolbar"><strong id="pageTitle">Chats</strong><span class="spacer"></span><span class="state" id="badge">CONNECTING</span><button id="theme" title="Toggle light/dark theme" aria-label="Toggle theme">◐</button></header><p class="error" id="error" role="alert"></p>
+<div class="chats" id="chats" data-selected="false"><aside class="chatlist"><div class="listhead"><div class="row"><h1>Messages</h1><button id="inbox" aria-label="Refresh inbox" title="Refresh inbox">↻</button></div><input id="searchChats" type="search" placeholder="Search conversations" aria-label="Search conversations"></div><p class="listmeta" id="listMeta">Waiting for connection…</p><div id="threadList" class="threadlist"></div></aside>
+<div class="chatpane"><div class="empty" id="emptyChat"><strong>Direct messages</strong><span>Select a conversation to get started.</span><button id="openConnection">Manage connection</button></div><header class="chatheader" id="chatHeader" hidden><button class="back" id="backChat" aria-label="Back to chats">←</button><span class="avatar" id="chatAvatar"></span><div class="threadtext"><strong id="chatName"></strong><small id="chatSubtitle"></small></div><button id="refreshThread" title="Reload messages" aria-label="Reload messages">↻</button></header><div class="chatbody" id="messageList" role="log" aria-label="Conversation messages" hidden></div><p id="chatNotice" class="chatnotice" role="status"></p><form id="composer" class="composer" hidden><div class="replybar" id="replyBar" hidden><span id="replyText"></span><button type="button" id="cancelReply" aria-label="Cancel reply">×</button></div><div class="emoji" id="emojiPicker" hidden></div><div class="composebar"><button type="button" id="emojiToggle" aria-label="Insert emoji">☺</button><textarea id="message" rows="1" placeholder="Message…" aria-label="Message"></textarea><button class="primary send" id="send" type="submit">Send</button></div><small>Enter to send · Shift+Enter for newline</small></form></div></div>
+<div id="dashboard" class="page" hidden><h1>Overview</h1><p class="muted">Manage your Instagram connection and integrations.</p><div class="grid"><section><h2>Instagram session</h2><div id="connectionStatus" class="statusbig">Connecting</div><p id="info">Not connected</p><div class="row"><button class="primary" id="login">Connect Instagram</button><button id="reconnect">Reconnect</button><button id="disconnect">Disconnect / cancel</button></div><p>Complete login and any verification in Chrome. There is no automatic login deadline.</p></section><section><h2>Webhook</h2><p id="webhookInfo">Loading configuration…</p><div class="row"><button id="testWebhook">Test webhook</button><button id="openSettings">Settings</button></div><pre id="webhookResult"></pre></section></div><section><h2>REST API</h2><p>Basic Auth · Use your configured username and password.</p><pre>GET /app/status
+GET /chats
+GET /chat/{key}/messages
+POST /send/message
+POST /app/webhook/test</pre><p>Instagram's private protocol is experimental. Sending failures can have ambiguous outcomes; inspect the conversation before retrying.</p></section></div>
+<div id="eventsPage" class="page" hidden><h1>Events</h1><p class="muted">Recent DM events and webhook delivery status.</p><section><div id="eventRows"></div><details><summary>Raw event journal</summary><pre id="events"></pre></details></section></div>
+<div id="settings" class="page" hidden><h1>Settings</h1><p class="muted">Manage gateway, authentication and webhook preferences.</p>
 <form id="settingsForm">
 <div class="grid"><section><h2>Gateway &amp; server</h2><label>Host<select id="setHost"><option>127.0.0.1</option><option>localhost</option><option>::1</option></select></label><label>Port<input id="setPort" type="number" min="1024" max="65535" required></label><label><input type="checkbox" id="setUI"> Enable dashboard</label><p>Host, port and dashboard availability take effect after restarting the process. Disabling UI requires the REST API or local recovery to re-enable.</p><p id="runningAddr"></p></section>
 <section><h2>Dashboard &amp; API authentication</h2><p id="currentUsers"></p><label>New Basic Auth credentials<input id="setAuth" type="password" autocomplete="new-password" placeholder="username:password"></label><small>Leave blank to keep current credentials. Comma-separated accounts are supported. The browser may ask you to sign in again after saving.</small><p>Dashboard and REST API use the same credentials.</p></section></div>
 <section><h2>Instagram connection</h2><label>Chrome executable (optional)<input id="setChrome" placeholder="Automatic browser discovery"></label><label><input type="checkbox" id="setAuto"> Reconnect saved session when GramRift starts</label><p>Browser path applies to the next login. Existing sessions are not disconnected.</p></section>
 <section><h2>Webhook</h2><label>Destination URL<input id="setURL" type="url" placeholder="http://127.0.0.1:8000/api/webhook/instagram"></label><small>Clear URL to disable delivery. HTTPS or loopback HTTP only.</small><label>New signing secret<input id="setSecret" type="password" autocomplete="new-password" placeholder="Leave blank to keep existing"></label><div class="row"><button type="button" id="generateSecret">Generate secret</button><button type="button" id="revealSecret">Show current secret</button></div><p id="secretNotice"></p><pre id="revealedSecret" hidden></pre>
 <label><input type="checkbox" id="eventMessage"> Incoming message</label><label><input type="checkbox" id="eventDelete"> Deleted message</label><label><input type="checkbox" id="eventSnapshot"> Stream resnapshot</label><label><input type="checkbox" id="setOutgoing"> Include outgoing messages</label><p>Webhook changes take effect after saving. Pending events are never redirected to a different URL.</p><button type="button" id="settingsTest">Test saved webhook</button><pre id="settingsTestResult"></pre></section>
-<div class="row"><button class="primary" id="saveSettings" type="submit">Save settings</button><button type="button" id="reloadSettings">Discard changes</button></div><p id="settingsMessage" role="status"></p></form></div><p id="error" role="alert"></p>
-<script>
-const el=id=>document.getElementById(id);let busy=false;
-async function api(path,method='GET',data){const r=await fetch(path,{method,credentials:'same-origin',headers:{'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined});const j=await r.json();if(!r.ok)throw Error(j.error||'Request failed');return j}
-async function refresh(){if(busy)return;busy=true;try{const s=await api('/app/status');el('badge').textContent=s.state;el('info').textContent=[s.account_id?'Account '+s.account_id:'No account',s.reason,s.webhook_configured?'Webhook configured':'Webhook disabled',s.protocol].filter(Boolean).join(' · ');el('login').disabled=s.active;el('reconnect').disabled=s.active;el('disconnect').disabled=!s.active;el('send').disabled=s.state!=='CONNECTED';el('inbox').disabled=s.state!=='CONNECTED';el('events').textContent=JSON.stringify(await api('/app/events'),null,2)}catch(e){el('error').textContent=e.message}finally{busy=false}}
+<div class="row"><button class="primary" id="saveSettings" type="submit">Save settings</button><button type="button" id="reloadSettings">Discard changes</button></div><p id="settingsMessage" role="status"></p></form></div>
+</main></div><script>
+
+// Protocol adapters: keep long Instagram IDs as strings; never coerce them to Number.
+const obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
+const arr=v=>Array.isArray(v)?v:[];
+const id=v=>typeof v==='string'?v:typeof v==='number'&&Number.isSafeInteger(v)?String(v):'';
+const str=v=>typeof v==='string'?v:'';
+const firstID=(...v)=>v.map(id).find(Boolean)||'';
+const firstText=(...v)=>v.map(str).find(Boolean)||'';
+function parseMessage(n,viewer){
+ n=obj(n);const content=obj(n.content),sender=obj(n.sender),user=obj(sender.user_dict);
+ const mid=firstID(n.message_id,n.id,n.item_id),uid=firstID(sender.igid,user.id,sender.id,n.user_id);
+ const type=firstText(content.__typename,n.item_type,n.__typename);
+ const text=firstText(n.text_body,content.text_body,content.xma_text_body,n.text);
+ const ts=Number(n.timestamp_ms||0);
+ const own=typeof n.is_sent_by_viewer==='boolean'?n.is_sent_by_viewer:typeof n.is_from_me==='boolean'?n.is_from_me:!!uid&&uid===viewer;
+ return {id:mid,uid,own,text:text||('['+(type||'Unsupported message')+']'),ts:Number.isFinite(ts)?ts:0,who:firstText(user.username,sender.username,user.full_name)};
+}
+function readMessages(t,viewer){
+ t=obj(t);const who=firstID(t.viewer_id,viewer);
+ const nodes=arr(obj(t.slide_messages).edges).map(e=>obj(e).node).filter(Boolean);
+ const items=nodes.length?nodes:arr(t.items);
+ return items.map(n=>parseMessage(n,who)).filter(m=>m.id).sort((a,b)=>a.ts-b.ts);
+}
+function threadNodes(raw){
+ const root=obj(raw),folder=root.threads_by_folder;
+ let known=false;const out=[];
+ function visit(v,depth){
+  if(depth>8||!v||typeof v!=='object')return;
+  if(Array.isArray(v)){for(const x of v)visit(x,depth+1);return}
+  if(v.as_ig_direct_thread){known=true;out.push(v.as_ig_direct_thread);return}
+  if(v.thread_id&&(v.thread_key||v.thread_fbid)){known=true;out.push(v);return}
+  if(Array.isArray(v.edges))known=true;
+  for(const x of Object.values(v))if(typeof x==='object')visit(x,depth+1);
+ }
+ if(folder!==undefined)visit(folder,0);
+ if(!known&&Array.isArray(folder)&&folder.length===0)known=true;
+ if(!known)throw Error('Inbox format not recognized. The current protocol may have changed.');
+ return out;
+}
+function parseThreads(raw,account){
+ const seen=new Map();
+ for(const t of threadNodes(raw)){
+  const key=firstID(t.thread_key,t.thread_v2_id),long=firstID(t.thread_id),fbid=firstID(t.thread_fbid),viewer=firstID(t.viewer_id,account);
+  // Existing successful manual send used the long thread_id; detail uses thread_key.
+  const sendId=long||fbid,identity=long||fbid||key;if(!identity)continue;
+  const users=arr(t.users).map(u=>obj(u));
+  const others=users.filter(u=>firstID(u.pk,u.id,u.pk_id,u.igid)!==viewer);
+  const names=others.map(u=>firstText(u.username,u.full_name)).filter(Boolean);
+  const title=firstText(t.thread_title,t.title,names.join(', '))||'Conversation';
+  const msgs=readMessages(t,viewer),last=msgs.at(-1);
+  const latest=Number(t.last_activity_timestamp_ms||last?.ts||0);
+  seen.set(identity,{id:identity,key,sendId,fbid,long,viewer,title,users,names,group:t.is_group===true||others.length>1,messages:msgs,preview:last?.text||firstText(t.last_message_text)||'Open conversation',ts:Number.isFinite(latest)?latest:0});
+ }
+ return [...seen.values()].sort((a,b)=>b.ts-a.ts);
+}
+// END protocol adapters
+
+
+const el=id=>document.getElementById(id);
+let busy=false,status={},page='chats',threads=[],selected=null,messages=[],reply=null,sending=false,account='',inboxBusy=false,threadBusy=false,lastInbox=0,seenEvents=new Set(),epoch=0,detailEpoch=0,detailPending=false;
+const drafts=new Map(),confirmed=new Map(),deleted=new Map();
+async function api(path,method='GET',data){const r=await fetch(path,{method,credentials:'same-origin',headers:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data),cache:'no-store'});let j;try{j=await r.json()}catch{throw Error('HTTP '+r.status)}if(!r.ok)throw Error(j.error||'HTTP '+r.status);return j}
+const node=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n};
+const isConnected=()=>status.state==='CONNECTED';
+const fmt=ts=>ts>0?new Date(ts).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):'';
+const day=ts=>ts>0?new Date(ts).toLocaleDateString([], {month:'short',day:'numeric',year:'numeric'}):'';
+function showPage(next){page=next;for(const p of ['chats','dashboard','eventsPage','settings'])el(p).hidden=p!==next;document.querySelectorAll('[data-page]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.page===next)));el('pageTitle').textContent={chats:'Chats',dashboard:'Overview',eventsPage:'Events',settings:'Settings'}[next];if(next==='settings')loadSettings();else{el('revealedSecret').hidden=true;el('revealedSecret').textContent=''}if(next==='chats'&&isConnected()){loadInbox();if(selected)loadThread()}}
+document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>showPage(b.dataset.page));
+el('openConnection').onclick=()=>showPage('dashboard');el('openSettings').onclick=()=>showPage('settings');
+el('localAddress').textContent=location.host;
+let theme;try{theme=localStorage.getItem('gramrift-theme')}catch{}document.documentElement.dataset.theme=theme||((matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light');
+el('theme').onclick=()=>{const v=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=v;try{localStorage.setItem('gramrift-theme',v)}catch{}};
+function updateComposer(){el('send').disabled=!selected?.sendId||!isConnected()||sending;el('message').disabled=!selected||!isConnected();el('refreshThread').disabled=!selected?.key||!isConnected()}
+function renderList(){
+ const q=el('searchChats').value.trim().toLowerCase(),list=el('threadList');list.replaceChildren();
+ const visible=threads.filter(t=>[t.title,...t.names,t.preview].join(' ').toLowerCase().includes(q));
+ el('listMeta').textContent=isConnected()?visible.length+' conversation'+(visible.length===1?'':'s')+(inboxBusy?' · refreshing…':' · first inbox page'):'Instagram '+(status.state||'disconnected').toLowerCase();
+ for(const t of visible){
+  const b=node('button','chatrow');b.type='button';b.setAttribute('aria-pressed',String(selected?.id===t.id));b.append(node('span','avatar',t.title.slice(0,1).toUpperCase()));
+  const info=node('span','threadtext'),top=node('span','threadtop');top.append(node('span','threadname',t.title),node('span','chatdate',fmt(t.ts)));info.append(top,node('span','preview',t.preview));b.append(info);b.onclick=()=>choose(t);list.append(b);
+ }
+ if(!visible.length)list.append(node('div','empty',q?'No matching conversations.':isConnected()?(inboxBusy?'Loading inbox…':'No conversations loaded.'):'Connect Instagram from Overview.'));
+}
+async function loadInbox(){
+ if(!isConnected()||inboxBusy)return;
+ const e=epoch;inboxBusy=true;renderList();el('inbox').disabled=true;
+ try{
+  const next=parseThreads(await api('/chats'),account);if(e!==epoch)return;
+  const previous=new Map(threads.map(t=>[t.id,t]));threads=next.map(t=>{const old=previous.get(t.id);return old&&old.ts>t.ts?{...t,ts:old.ts,preview:old.preview}:t});lastInbox=Date.now();
+  if(selected){const match=threads.find(t=>t.id===selected.id);if(match)selected={...selected,...match}}
+  el('error').textContent='';
+ }catch(err){if(e===epoch)el('error').textContent=err.message}
+ finally{inboxBusy=false;el('inbox').disabled=!isConnected();renderList()}
+}
+function messageKey(m){return m.id}
+function mergeMessages(next,replace=false){
+ const map=new Map((replace?[]:messages).map(m=>[messageKey(m),m]));for(const m of next)map.set(messageKey(m),m);
+ for(const m of confirmed.get(selected?.id)||[])if(!map.has(m.id))map.set(m.id,m);
+ const gone=deleted.get(selected?.id)||new Set();messages=[...map.values()].filter(m=>!gone.has(m.id)).sort((a,b)=>a.ts-b.ts);
+}
+function setReply(m){reply=m;el('replyBar').hidden=!m;el('replyText').textContent=m?'Replying to '+(m.own?'your message':m.who||selected?.title||'message')+': '+m.text:''}
+function renderMessages(forceBottom=false){
+ const list=el('messageList'),near=list.scrollHeight-list.scrollTop-list.clientHeight<100,oldTop=list.scrollTop;
+ list.replaceChildren();let lastDay='';
+ for(const m of messages){
+  const d=day(m.ts);if(d&&d!==lastDay){list.append(node('div','day',d));lastDay=d}
+  const line=node('div','message'+(m.own?' me':'')),bubble=node('div','bubble');
+  if(!m.own&&selected?.group)bubble.append(node('span','who',m.who||m.uid||'Participant'));
+  bubble.append(document.createTextNode(m.text));bubble.append(node('time','',fmt(m.ts)));
+  const b=node('button','replybtn','↩');b.type='button';b.title='Reply';b.setAttribute('aria-label','Reply to message');b.onclick=()=>{setReply(m);el('message').focus()};
+  if(m.own)line.append(b,bubble);else line.append(bubble,b);list.append(line);
+ }
+ if(!messages.length)list.append(node('div','empty','No messages in the available history.'));
+ if(forceBottom||near)list.scrollTop=list.scrollHeight;else list.scrollTop=oldTop;
+}
+function choose(t){
+ if(selected&&selected.id!==t.id)drafts.set(selected.id,el('message').value);
+ const changed=selected?.id!==t.id;selected=t;detailEpoch++;
+ el('chats').dataset.selected='true';el('emptyChat').hidden=true;el('chatHeader').hidden=false;el('messageList').hidden=false;el('composer').hidden=false;el('chatAvatar').textContent=t.title.slice(0,1).toUpperCase();el('chatName').textContent=t.title;el('chatSubtitle').textContent=t.group?'Group conversation':t.names.length?'@'+t.names[0]:'Instagram Direct';
+ if(changed){messages=[];el('message').value=drafts.get(t.id)||'';setReply(null);mergeMessages(t.messages,true);renderMessages(true)}
+ el('chatNotice').textContent=t.key?'':'History unavailable: no thread key returned.';renderList();updateComposer();loadThread();
+}
+function closeChat(){if(selected)drafts.set(selected.id,el('message').value);selected=null;detailEpoch++;messages=[];setReply(null);el('chats').dataset.selected='false';el('emptyChat').hidden=false;el('chatHeader').hidden=true;el('messageList').hidden=true;el('messageList').replaceChildren();el('composer').hidden=true;el('message').value='';el('chatNotice').textContent='';renderList();updateComposer()}
+async function loadThread(){
+ if(!selected?.key||!isConnected())return;
+ if(threadBusy){detailPending=true;return}
+ const t=selected,e=epoch,d=detailEpoch;threadBusy=true;el('chatNotice').textContent='Loading recent messages…';
+ try{
+  const raw=await api('/chat/'+encodeURIComponent(t.key)+'/messages');if(e!==epoch||d!==detailEpoch)return;
+  mergeMessages(readMessages(raw,t.viewer||account));renderMessages();el('chatNotice').textContent='Latest available messages · media shown as placeholders';
+ }catch(err){if(e===epoch&&d===detailEpoch)el('chatNotice').textContent=err.message}
+ finally{threadBusy=false;if(detailPending){detailPending=false;if(selected)loadThread()}}
+}
+el('backChat').onclick=closeChat;el('searchChats').oninput=renderList;el('inbox').onclick=loadInbox;el('refreshThread').onclick=loadThread;el('cancelReply').onclick=()=>setReply(null);
+el('emojiToggle').onclick=()=>el('emojiPicker').hidden=!el('emojiPicker').hidden;
+for(const emoji of ['😀','😂','❤️','👍','🔥','😍','🙏','😅','🎉','🥹']){const b=node('button','',emoji);b.type='button';b.onclick=()=>{const t=el('message');t.setRangeText(emoji,t.selectionStart,t.selectionEnd,'end');t.focus();el('emojiPicker').hidden=true};el('emojiPicker').append(b)}
+el('message').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();el('composer').requestSubmit()}};
+el('composer').onsubmit=async e=>{
+ e.preventDefault();const t=selected,text=el('message').value.trim(),quote=reply,ep=epoch;if(!t?.sendId||!text||sending||!isConnected())return;
+ sending=true;updateComposer();el('chatNotice').textContent='Sending…';
+ try{
+  const result=await api('/send/message','POST',{chat_id:t.sendId,message:text,reply_to_message_id:quote?.id||''});
+  if(ep!==epoch)return;
+  const mid=firstID(result.message_id,result.id);if(!mid)throw Error('Send confirmation missing. Check the conversation before retrying.');
+  const m={id:mid,uid:account,own:true,text,ts:Number(result.timestamp_ms)||Date.now(),who:'You'};
+  const prior=confirmed.get(t.id)||[];confirmed.set(t.id,[...prior.filter(x=>x.id!==mid),m].slice(-100));drafts.delete(t.id);
+  const row=threads.find(x=>x.id===t.id);if(row){row.preview=text;row.ts=m.ts;threads.sort((a,b)=>b.ts-a.ts)}
+  if(selected?.id===t.id){if(el('message').value.trim()===text)el('message').value='';setReply(null);mergeMessages([m]);renderMessages(true);el('chatNotice').textContent='Sent';loadThread()}
+  renderList();
+ }catch(err){if(ep===epoch&&selected?.id===t.id)el('chatNotice').textContent=err.message+' · Check Instagram before retrying.'}
+ finally{sending=false;updateComposer()}
+};
+function applyEvents(events){
+ let reload=false;for(const ev of [...events].reverse()){
+  if(!ev.id||seenEvents.has(ev.id))continue;seenEvents.add(ev.id);
+  if(ev.account_id!==account)continue;
+  const data=obj(ev.data),tid=firstID(data.thread_fbid,data.thread_id),mid=firstID(data.message_id);
+  if(!tid||!mid)continue;
+  const t=threads.find(x=>[x.id,x.fbid,x.key,x.long].includes(tid));
+  if(!t){reload=true;continue}
+  if(ev.event==='message.deleted'){if(!deleted.has(t.id))deleted.set(t.id,new Set());deleted.get(t.id).add(mid);if(selected?.id===t.id){mergeMessages([]);renderMessages()}continue}
+  if(ev.event!=='message.received'&&ev.event!=='message.sent')continue;
+  const m={id:mid,uid:firstID(data.sender_id),own:ev.event==='message.sent',text:firstText(data.text)||'['+(firstText(data.content_type)||'Unsupported message')+']',ts:Number(data.timestamp_ms)||0,who:''};
+  if(m.ts>=t.ts){t.preview=m.text;t.ts=m.ts}
+  if(selected?.id===t.id){mergeMessages([m]);renderMessages()}
+ }
+ if(seenEvents.size>2000)seenEvents=new Set([...seenEvents].slice(-1000));threads.sort((a,b)=>b.ts-a.ts);renderList();if(reload&&Date.now()-lastInbox>15000&&page==='chats')loadInbox();
+}
+function renderEvents(events){el('events').textContent=JSON.stringify(events,null,2);const list=el('eventRows');list.replaceChildren();for(const ev of events){const r=node('div','eventrow'),info=node('div');info.append(node('strong','',ev.event||'Event'),node('small','',ev.timestamp||''));const d=obj(ev.delivery);r.append(info,node('span','delivery',d.dead?'Failed':d.delivered?'Delivered':d.configured?'Pending · '+(d.attempts||0):'Journaled'));list.append(r)}if(!events.length)list.append(node('p','muted','No events yet.'))}
+async function refresh(){
+ if(busy||document.hidden)return;busy=true;
+ try{
+  const s=await api('/app/status'),was=isConnected();status=s;
+  if(account!==(s.account_id||'')){epoch++;account=s.account_id||'';threads=[];seenEvents.clear();drafts.clear();confirmed.clear();deleted.clear();closeChat();lastInbox=0}
+  el('badge').textContent=s.state;el('badge').dataset.connected=String(isConnected());el('connectionStatus').textContent=s.state;el('info').textContent=[s.account_id?'Account '+s.account_id:'No account',s.reason,s.protocol].filter(Boolean).join(' · ');
+  el('login').disabled=s.active;el('reconnect').disabled=s.active;el('disconnect').disabled=!s.active;el('inbox').disabled=!isConnected()||inboxBusy;updateComposer();
+  if(isConnected()&&page==='chats'&&(!was||Date.now()-lastInbox>60000))loadInbox();
+  const events=await api('/app/events');renderEvents(events);applyEvents(events);
+ }catch(err){el('error').textContent=err.message}
+ finally{busy=false}
+}
 async function action(path){try{await api(path,'POST');el('error').textContent='';refresh()}catch(e){el('error').textContent=e.message}}
 el('login').onclick=()=>action('/app/login');el('reconnect').onclick=()=>action('/app/reconnect');el('disconnect').onclick=()=>action('/app/disconnect');
-el('inbox').onclick=async()=>{try{el('inboxResult').textContent=JSON.stringify(await api('/chats'),null,2)}catch(e){el('error').textContent=e.message}};
-el('send').onclick=async()=>{if(!confirm('Send this DM to the selected existing conversation?'))return;el('send').disabled=true;try{el('sendResult').textContent=JSON.stringify(await api('/send/message','POST',{chat_id:el('thread').value,message:el('message').value}),null,2);el('message').value=''}catch(e){el('sendResult').textContent=e.message}finally{refresh()}};
 el('testWebhook').onclick=async()=>{el('testWebhook').disabled=true;try{el('webhookResult').textContent=JSON.stringify(await api('/app/webhook/test','POST'),null,2)}catch(e){el('webhookResult').textContent=e.message}finally{el('testWebhook').disabled=false}};
-api('/app/info').then(s=>{el('webhookInfo').textContent=s.webhook_configured?'Enabled · '+s.webhook_events.join(', ')+' · Outgoing: '+s.webhook_include_outgoing:'Disabled · Configure Settings';el('testWebhook').disabled=!s.webhook_configured}).catch(e=>el('error').textContent=e.message);
+api('/app/info').then(s=>{el('webhookInfo').textContent=s.webhook_configured?'Enabled · '+s.webhook_events.join(', '):'Disabled · Configure Settings';el('testWebhook').disabled=!s.webhook_configured}).catch(e=>el('error').textContent=e.message);
+
 const values=()=>({host:el('setHost').value,port:Number(el('setPort').value),basic_auth:el('setAuth').value,ui_enabled:el('setUI').checked,chrome:el('setChrome').value,auto_reconnect:el('setAuto').checked,webhook_url:el('setURL').value,webhook_secret:el('setSecret').value,webhook_events:[['eventMessage','message'],['eventDelete','message.deleted'],['eventSnapshot','stream.resnapshot']].filter(([id])=>el(id).checked).map(([,name])=>name),include_outgoing:el('setOutgoing').checked});
 function renderSettings(s){el('setHost').value=s.host;el('setPort').value=s.port;el('setUI').checked=s.ui_enabled;el('setChrome').value=s.chrome;el('setAuto').checked=s.auto_reconnect;el('setURL').value=s.webhook_url;el('setSecret').value='';el('setAuth').value='';el('setOutgoing').checked=s.include_outgoing;el('currentUsers').textContent='Current users: '+s.usernames.join(', ');el('secretNotice').textContent=s.webhook_secret_set?'Signing secret is configured.':'A random secret will be generated when you enable webhook.';el('eventMessage').checked=s.webhook_events.includes('message');el('eventDelete').checked=s.webhook_events.includes('message.deleted');el('eventSnapshot').checked=s.webhook_events.includes('stream.resnapshot');el('runningAddr').textContent='Running: '+s.running_address+(s.restart_required?' · Restart required':'');el('settingsTest').disabled=!s.webhook_url;el('revealedSecret').hidden=true;el('revealedSecret').textContent=''}
 async function loadSettings(){try{renderSettings(await api('/app/settings'));el('settingsMessage').textContent=''}catch(e){el('settingsMessage').textContent=e.message}}
-function tab(settings){el('dashboard').hidden=settings;el('settings').hidden=!settings;el('overviewTab').setAttribute('aria-pressed',String(!settings));el('settingsTab').setAttribute('aria-pressed',String(settings));if(settings)loadSettings();else{el('revealedSecret').hidden=true;el('revealedSecret').textContent=''}}
-el('overviewTab').onclick=()=>tab(false);el('settingsTab').onclick=()=>tab(true);el('reloadSettings').onclick=loadSettings;
+el('reloadSettings').onclick=loadSettings;
 el('generateSecret').onclick=()=>{const b=new Uint8Array(32);crypto.getRandomValues(b);el('setSecret').value=Array.from(b,v=>v.toString(16).padStart(2,'0')).join('');el('setSecret').type='text'};
 el('revealSecret').onclick=async()=>{const p=el('revealedSecret');if(!p.hidden){p.hidden=true;p.textContent='';return}try{const s=await api('/app/settings/webhook-secret','POST');p.textContent=s.secret||'No secret configured';p.hidden=false}catch(e){el('settingsMessage').textContent=e.message}};
 el('settingsForm').onsubmit=async e=>{e.preventDefault();const v=values();if(!v.ui_enabled&&!confirm('Disable the dashboard after restart? You will need the REST API or local recovery to enable it again.'))return;el('saveSettings').disabled=true;try{const s=await api('/app/settings','PUT',v);renderSettings(s);el('setSecret').type='password';el('settingsMessage').textContent='Settings saved.'+(s.restart_required?' Restart GramRift to apply host/port/UI changes.':'')+(v.basic_auth?' Sign in again using the new credentials.':'');if(v.basic_auth){location.reload();return}refresh();const info=await api('/app/info');el('webhookInfo').textContent=info.webhook_configured?'Enabled · '+info.webhook_events.join(', '):'Disabled';el('testWebhook').disabled=!info.webhook_configured}catch(e){el('settingsMessage').textContent=e.message}finally{el('saveSettings').disabled=false}};
 el('settingsTest').onclick=async()=>{el('settingsTest').disabled=true;try{el('settingsTestResult').textContent=JSON.stringify(await api('/app/webhook/test','POST'),null,2)}catch(e){el('settingsTestResult').textContent=e.message}finally{el('settingsTest').disabled=false}};
-refresh();setInterval(refresh,2000);
+
+refresh();setInterval(refresh,2500);
 </script></body></html>
