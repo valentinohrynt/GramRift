@@ -37,3 +37,14 @@ Public payload example:
 Verify X-Hub-Signature-256 = "sha256=" + hex(HMAC-SHA256(secret, exact HTTP body)). X-GramRift-Event-ID is the stable delivery ID for deduplication. A successful 2xx acknowledges delivery. Durable at-least-once retries, up to 10 attempts, with dead-letter status. Filtered events remain journaled but are not delivered. Changing a webhook URL does not forward existing events to the new destination. Existing custom signature/envelope consumers must migrate to this format. Settings changes affect future deliveries; an in-flight request may finish. Server host/port/UI changes require restart. For PUT /app/settings use host, port, basic_auth, ui_enabled, chrome, auto_reconnect, webhook_url, webhook_secret, webhook_events (array), include_outgoing. Auth/secret are write-only unless the explicit webhook secret reveal endpoint is called.
 
 No guarantee of protocol completeness; recovery after a resnapshot may have gaps. No E2EE support. Not a drop-in WhatsApp API replacement.
+
+## Development endpoints (experimental)
+
+- GET /app/session: non-secret session metadata.
+- POST /app/session/validate: validate connected session with a read-only inbox request.
+- DELETE /app/session: remove local session and Chromium profile after disconnect; does not revoke the server session.
+- GET /chats/page?mailbox_id=...&cursor=...: older inbox entries.
+- GET /chat/{fbid}/history?cursor=...: older messages.
+- POST /app/events/{id}/retry: requeue a dead delivery for the current account and matching destination.
+
+Pagination needs live testing; the underlying protocol is not a stable API.

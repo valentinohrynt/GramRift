@@ -1,7 +1,6 @@
 package gateway
 import (
  "context"
- "encoding/json"
  "errors"
  "os"
  "path/filepath"
@@ -12,6 +11,7 @@ import (
 )
 type Gateway struct{
  mu sync.RWMutex
+ vaultMu sync.Mutex
  root context.Context
  dir,browser,target string
  state,account,reason string
@@ -27,8 +27,30 @@ func (g *Gateway) Status()map[string]any{g.mu.RLock();defer g.mu.RUnlock();retur
 func (g *Gateway) status(state,reason string){g.mu.Lock();g.state=state;g.reason=reason;g.mu.Unlock()}
 func (g *Gateway) Account()string{g.mu.RLock();defer g.mu.RUnlock();return g.account}
 func (g *Gateway) Client()(*instagram.Client,error){g.mu.RLock();defer g.mu.RUnlock();if g.client==nil||g.state!="CONNECTED"{return nil,errors.New("DM stream is not connected")};return g.client,nil}
-func (g *Gateway) save(s instagram.Session)error{
- b,e:=json.Marshal(s);if e!=nil{return e};p:=filepath.Join(g.dir,"session.json");if e=os.WriteFile(p+".tmp",b,0600);e!=nil{return e};return os.Rename(p+".tmp",p)
+func (g *Gateway) save(s instagram.Session)error{g.vaultMu.Lock();defer g.vaultMu.Unlock();return seal(g.dir,s)}
+func (g *Gateway) HasSession()bool{for _,name:=range []string{"session.enc","session.json"}{if _,e:=os.Stat(filepath.Join(g.dir,name));e==nil{return true}};return false}
+func (g *Gateway) SessionInfo()map[string]any{
+ g.mu.RLock();c:=g.client;state:=g.state;g.mu.RUnlock()
+ var s instagram.Session;var e error
+ if c!=nil{s=c.Session()}else{g.vaultMu.Lock();s,e=unseal(g.dir);g.vaultMu.Unlock()}
+ info:=map[string]any{"state":state,"saved":g.HasSession()}
+ if e!=nil{return info}
+ info["account_id"]=s.AccountID
+ for k,v:=range map[string]time.Time{"authenticated_at":s.AuthenticatedAt,"cookie_expires_at":s.CookieExpiresAt,"last_validated_at":s.LastValidatedAt}{if !v.IsZero(){info[k]=v}}
+ return info
+}
+func (g *Gateway) Validate(ctx context.Context)error{
+ c,e:=g.Client();if e!=nil{return e}
+ if _,e=c.Inbox(ctx);e!=nil{return e}
+ return g.save(c.Session())
+}
+func (g *Gateway) Forget()error{
+ g.mu.Lock();defer g.mu.Unlock()
+ if g.active{return errors.New("disconnect before removing the local session")}
+ g.vaultMu.Lock();defer g.vaultMu.Unlock()
+ for _,name:=range []string{"session.enc","session.json","session.key"}{if e:=os.Remove(filepath.Join(g.dir,name));e!=nil&&!os.IsNotExist(e){return e}}
+ if e:=os.RemoveAll(filepath.Join(g.dir,"browser-profile"));e!=nil{return e}
+ g.account="";g.state="DISCONNECTED";g.reason="";return nil
 }
 func (g *Gateway) Start(login bool)error{
  g.mu.Lock();if g.active{g.mu.Unlock();return errors.New("session operation already active")}
@@ -37,8 +59,8 @@ func (g *Gateway) Start(login bool)error{
   defer func(){g.mu.Lock();g.active=false;g.client=nil;g.cancel=nil;if ctx.Err()!=nil{g.state="DISCONNECTED";g.reason=""};g.mu.Unlock();cancel()}()
   var session instagram.Session;var e error
   if login{session,e=instagram.BrowserLogin(ctx,filepath.Join(g.dir,"browser-profile"),browser,func(s string){g.status(s,"")})}else{
-   var b []byte;b,e=os.ReadFile(filepath.Join(g.dir,"session.json"));if e==nil{e=json.Unmarshal(b,&session)}
-   if e!=nil{g.status("DISCONNECTED","No saved session");return}
+   g.vaultMu.Lock();session,e=unseal(g.dir);g.vaultMu.Unlock()
+   if e!=nil{if os.IsNotExist(e){g.status("DISCONNECTED","No saved session")}else{g.status("FAILED","Saved session cannot be read; login or recover local storage")};return}
   }
   if e!=nil{g.failure(e);return}
   if !session.Valid(){g.failure(instagram.ErrAuth);return}
@@ -57,6 +79,7 @@ func (g *Gateway) run(ctx context.Context,s instagram.Session){
  g.mu.Lock();g.client=c;g.mu.Unlock()
  g.status("VALIDATING_SESSION","")
  inbox,e:=c.Inbox(ctx);if e!=nil{g.failure(e);return}
+ if e=g.save(c.Session());e!=nil{g.failure(e);return}
  seq,snapshot,e:=g.store.Cursor(ctx,s.AccountID);if e!=nil{g.failure(e);return}
  freshSeq:=instagram.Int(inbox["iris_inactive_subscription_uq_seq_id"]);freshSnapshot:=instagram.Int(inbox["snapshot_at_ms"])
  if seq==0{seq=freshSeq;snapshot=freshSnapshot;if seq==0{g.failure(instagram.ErrDrift);return};if e=g.store.ResetCursor(ctx,s.AccountID,seq,snapshot);e!=nil{g.failure(e);return}}

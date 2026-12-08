@@ -52,6 +52,7 @@ func (c *Client) request(ctx context.Context,method,path string,form url.Values,
  res,e:=c.http.Do(r)
  if e!=nil{return nil,fmt.Errorf("Instagram transport failed: %w",e)}
  defer res.Body.Close()
+ for _,cookie:=range res.Cookies(){if cookie.Name=="sessionid"{if cookie.MaxAge>0{c.s.CookieExpiresAt=time.Now().Add(time.Duration(cookie.MaxAge)*time.Second).UTC()}else if cookie.MaxAge<0{c.s.CookieExpiresAt=time.Now().UTC()}else{c.s.CookieExpiresAt=cookie.Expires.UTC()}}}
  switch {case res.StatusCode==429:
   wait:=time.Minute*5
   if n,e:=strconv.Atoi(res.Header.Get("Retry-After"));e==nil&&n>0{wait=time.Duration(n)*time.Second}else if until,e:=http.ParseTime(res.Header.Get("Retry-After"));e==nil&&until.After(time.Now()){wait=time.Until(until)}
@@ -98,6 +99,7 @@ func (c *Client) Query(ctx context.Context,id,name string,vars Object)(Object,er
  if Int(m["error"])==1357001||Int(m["error"])==1357004{c.tokens=nil;return nil,fmt.Errorf("%w: expired page token; retry only after inspecting the operation",ErrDrift)}
  if m["error"]!=nil||m["errors"]!=nil{return nil,fmt.Errorf("%w: %s returned GraphQL errors",ErrDrift,name)}
  if Obj(m["data"])==nil{return nil,fmt.Errorf("%w: missing data",ErrDrift)}
+ c.s.LastValidatedAt=time.Now().UTC()
  return m,nil
 }
 func flags() Object{return Object{"__relay_internal__pv__IGDPinnedThreadsRenderEnabledGKrelayprovider":true,"__relay_internal__pv__IGDMaxUnreadMessagesCountrelayprovider":5,"__relay_internal__pv__IGDThreadListActionsEnabledGKrelayprovider":true}}
@@ -117,4 +119,15 @@ func (c *Client) SendText(ctx context.Context,thread,text,reply string)(Object,e
  var r any;if reply!=""{r=reply}
  m,e:=c.Query(ctx,c.p.Text,"IGDirectTextSendMutation",Object{"text":Object{"sensitive_string_value":text},"ig_thread_igid":thread,"recipient_igids":nil,"offline_threading_id":strconv.FormatInt(time.Now().UnixNano()>>1,10),"send_attribution":"igd_web_chat_tab:in_thread","mentions":[]string{},"mentioned_user_ids":[]string{},"commands":nil,"forwarded_from_thread_id":nil,"is_forwarded_from_own_message":nil,"replied_to_client_context":nil,"replied_to_item_id":nil,"reply_to_message_id":r,"sampled":nil})
  if e!=nil{return nil,e};out:=Obj(Obj(m["data"])["xig_direct_text_send_with_slide_messaging_response"]);if out==nil||Str(out["message_id"])==""{return nil,fmt.Errorf("%w: send confirmation missing; do not automatically retry",ErrDrift)};return out,nil
+}
+
+func (c *Client) InboxPage(ctx context.Context,mailbox,cursor string,limit int)(Object,error){
+ v:=flags();v["count"]=limit;v["cursor"]=cursor;v["folder"]="INBOX";v["id"]=mailbox;v["newer_than_timestamp_ms"]=nil
+ m,e:=c.Query(ctx,c.p.InboxPage,"IGDThreadListOffMsysPaginationQuery",v);if e!=nil{return nil,e}
+ out:=Obj(Obj(Obj(m["data"])["fetch__SlideMailbox"])["threads_by_folder"]);if out==nil{return nil,fmt.Errorf("%w: inbox page missing",ErrDrift)}
+ return Object{"threads_by_folder":out},nil
+}
+func (c *Client) History(ctx context.Context,fbid,cursor string,limit int)(Object,error){
+ m,e:=c.Query(ctx,c.p.History,"IGDMessageListOffMsysQuery",Object{"after":cursor,"before":nil,"first":limit,"last":nil,"id":fbid,"newer_than_message_id":nil,"older_than_message_id":nil,"__relay_internal__pv__IGDInitialMessagePageCountrelayprovider":limit});if e!=nil{return nil,e}
+ t:=Obj(Obj(Obj(m["data"])["fetch__SlideThread"])["as_ig_direct_thread"]);if t==nil||t["slide_messages"]==nil{return nil,fmt.Errorf("%w: history page missing",ErrDrift)};return t,nil
 }

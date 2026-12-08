@@ -51,3 +51,7 @@ A bind failure is reported explicitly; GramRift does not terminate other service
 ## Security
 
 Default admin:admin is for local development only. Loopback-only by design in this initial release. Account session data is stored locally in the data directory; restrict access using OS permissions and never publish it. Webhook forwarding is opt-in and transmits DM data to the configured endpoint. No automatic message blasting or account login retries.
+
+## Development branch additions
+
+Session export uses AES-256-GCM, with a local key in the same private data directory. Existing session.json migrates after successful save. This is not OS credential vault protection; protect the full directory, including Chromium's profile. Session metadata records observed expiration, not a guarantee of server validity. Local session removal does not revoke Instagram's server-side login. Experimental cursor pagination and manual dead-letter retry are available in the UI. Tagged versions run a binary prerelease workflow; no tag is created automatically.

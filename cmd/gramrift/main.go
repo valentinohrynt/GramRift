@@ -56,7 +56,7 @@ func main(){
  go webhook.RunDynamic(ctx,s,func()(string,string,webhook.Filter){
   c:=settings.Get();filter,_:=webhook.NewFilter(c.WebhookEvents,strconv.FormatBool(c.IncludeOutgoing));return c.WebhookURL,c.WebhookSecret,filter
  })
- if _,e=os.Stat(filepath.Join(dir,"session.json"));e==nil&&initial.AutoReconnect{_ =g.Start(false)}
+ if g.HasSession()&&initial.AutoReconnect{_ =g.Start(false)}
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /{$}",func(w http.ResponseWriter,r *http.Request){if !uiEnabled{http.NotFound(w,r);return};b,_:=web.ReadFile("index.html");w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b)})
  mux.HandleFunc("GET /health",func(w http.ResponseWriter,r *http.Request){write(w,200,map[string]string{"status":"ok"})})
@@ -92,6 +92,23 @@ func main(){
  mux.HandleFunc("GET /chat/{key}/messages",func(w http.ResponseWriter,r *http.Request){
   key:=r.PathValue("key");if strings.Contains(key,"/"){fail(w,400,"invalid chat ID");return}
   copy:=r.Clone(r.Context());copy.URL.Path="/api/v1/threads/"+key;api.ServeHTTP(w,copy)
+ })
+ mux.HandleFunc("GET /app/session",func(w http.ResponseWriter,r *http.Request){write(w,200,g.SessionInfo())})
+ mux.HandleFunc("POST /app/session/validate",func(w http.ResponseWriter,r *http.Request){if e:=g.Validate(r.Context());e!=nil{fail(w,409,"session validation failed; check connection");return};write(w,200,g.SessionInfo())})
+ mux.HandleFunc("DELETE /app/session",func(w http.ResponseWriter,r *http.Request){if e:=g.Forget();e!=nil{fail(w,409,"disconnect first or check local storage");return};write(w,200,g.SessionInfo())})
+ mux.HandleFunc("GET /chats/page",func(w http.ResponseWriter,r *http.Request){
+  mailbox,cursor:=r.URL.Query().Get("mailbox_id"),r.URL.Query().Get("cursor")
+  if mailbox==""||cursor==""||len(cursor)>4096{fail(w,400,"mailbox_id and cursor required");return}
+  c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.InboxPage(r.Context(),mailbox,cursor,20);if e!=nil{fail(w,502,"inbox page failed");return};write(w,200,v)
+ })
+ mux.HandleFunc("GET /chat/{fbid}/history",func(w http.ResponseWriter,r *http.Request){
+  cursor:=r.URL.Query().Get("cursor");if cursor==""||len(cursor)>4096{fail(w,400,"cursor required");return}
+  c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.History(r.Context(),r.PathValue("fbid"),cursor,20);if e!=nil{fail(w,502,"history page failed");return};write(w,200,v)
+ })
+ mux.HandleFunc("POST /app/events/{id}/retry",func(w http.ResponseWriter,r *http.Request){
+  target:=settings.Get().WebhookURL;if target==""{fail(w,409,"webhook disabled");return}
+  if e:=s.RetryDead(r.Context(),g.Account(),r.PathValue("id"),target);e!=nil{fail(w,409,"no failed delivery for this account and current webhook");return}
+  write(w,202,map[string]string{"status":"queued"})
  })
  mux.HandleFunc("GET /app/info",func(w http.ResponseWriter,r *http.Request){c:=settings.Get();filter,_:=webhook.NewFilter(c.WebhookEvents,strconv.FormatBool(c.IncludeOutgoing));write(w,200,map[string]any{"name":"GramRift","webhook_configured":c.WebhookURL!="","webhook_events":filter.Events(),"webhook_include_outgoing":filter.Outgoing})})
  mux.HandleFunc("POST /app/webhook/test",func(w http.ResponseWriter,r *http.Request){

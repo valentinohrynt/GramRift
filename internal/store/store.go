@@ -4,6 +4,7 @@ import (
  "context"
  "database/sql"
  "encoding/json"
+ "errors"
  "os"
  "time"
  _ "modernc.org/sqlite"
@@ -53,4 +54,10 @@ func (s *Store) Recent(ctx context.Context,account string)([]map[string]any,erro
  out:=[]map[string]any{}
  for rows.Next(){var b,target string;var n,delivered,dead int;if e=rows.Scan(&b,&n,&delivered,&dead,&target);e!=nil{return nil,e};var m map[string]any;if e=json.Unmarshal([]byte(b),&m);e!=nil{return nil,e};m["delivery"]=map[string]any{"attempts":n,"delivered":delivered==1,"dead":dead==1,"configured":target!=""};out=append(out,m)}
  return out,rows.Err()
+}
+
+func (s *Store) RetryDead(ctx context.Context,account,id,target string)error{
+ if account==""||target==""{return errors.New("account and target required")}
+ r,e:=s.DB.ExecContext(ctx,"UPDATE events SET attempts=0,dead=0,next=? WHERE id=? AND account=? AND target=? AND dead=1 AND delivered=0",time.Now().Unix(),id,account,target);if e!=nil{return e}
+ n,e:=r.RowsAffected();if e!=nil{return e};if n!=1{return errors.New("failed event not found")};return nil
 }
