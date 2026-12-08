@@ -25,6 +25,7 @@ type profileConfig struct {
  Events string `json:"events"`
  Outgoing bool `json:"include_outgoing"`
  AutoReconnect bool `json:"auto_reconnect"`
+ Archived bool `json:"archived"`
 }
 type runtimeProfile struct {
  id,dir string
@@ -32,10 +33,12 @@ type runtimeProfile struct {
  s *store.Store
  mu sync.RWMutex
  config profileConfig
+ workerCancel context.CancelFunc
 }
 func(p *runtimeProfile) get()profileConfig{p.mu.RLock();defer p.mu.RUnlock();return p.config}
 func(p *runtimeProfile) save(c profileConfig,chrome string)error{
  p.mu.Lock();defer p.mu.Unlock()
+ if p.config.Archived{return errors.New("profile archived")}
  if e:=validateProfile(c);e!=nil{return e}
  if e:=writeProfile(p.dir,c);e!=nil{return e}
  p.config=c;p.g.Configure(chrome,c.URL);return nil
@@ -75,8 +78,7 @@ func(p *profileManager) open(id,path string,c profileConfig)(*runtimeProfile,err
  s,e:=store.Open(filepath.Join(path,"gateway.db"));if e!=nil{return nil,e}
  g:=gateway.New(p.root,path,p.settings.Get().Chrome,c.URL,s)
  v:=&runtimeProfile{id:id,dir:path,g:g,s:s,config:c};p.profiles[id]=v
- go webhook.RunDynamic(p.root,s,func()(string,string,webhook.Filter){c:=v.get();f,_:=webhook.NewFilter(c.Events,strconv.FormatBool(c.Outgoing));return c.URL,c.Secret,f})
- if c.AutoReconnect&&g.HasSession(){_ =g.Start(false)}
+ if c.Archived{_ =g.Retire()}else{p.startWorker(v);if c.AutoReconnect&&g.HasSession(){_ =g.Start(false)}}
  return v,nil
 }
 func(p *profileManager) create(label string)(*runtimeProfile,error){
@@ -89,12 +91,28 @@ func(p *profileManager) create(label string)(*runtimeProfile,error){
  if e:=writeProfile(path,c);e!=nil{_ =os.RemoveAll(path);return nil,e}
  v,e:=p.open(id,path,c);if e!=nil{_ =os.RemoveAll(path);return nil,e};return v,nil
 }
-func(p *profileManager) lookup(id string)*runtimeProfile{if id==""{id="default"};p.mu.RLock();defer p.mu.RUnlock();return p.profiles[id]}
+func(p *profileManager) lookup(id string)*runtimeProfile{if id==""{id="default"};p.mu.RLock();defer p.mu.RUnlock();v:=p.profiles[id];if v!=nil&&v.get().Archived{return nil};return v}
 func(p *profileManager) list()[]map[string]any{
  p.mu.RLock();defer p.mu.RUnlock();out:=[]map[string]any{}
- for _,v:=range p.profiles{label:=v.get().Label;if v.id=="default"{label="Default account"};st:=v.g.Status();out=append(out,map[string]any{"id":v.id,"label":label,"state":st["state"],"account_id":st["account_id"],"active":st["active"],"saved":v.g.HasSession()})}
+ for _,v:=range p.profiles{label:=v.get().Label;if v.id=="default"{label="Default account"};st:=v.g.Status();out=append(out,map[string]any{"id":v.id,"label":label,"state":st["state"],"account_id":st["account_id"],"active":st["active"],"saved":v.g.HasSession(),"archived":v.get().Archived})}
  sort.Slice(out,func(i,j int)bool{a,b:=out[i]["id"].(string),out[j]["id"].(string);if a=="default"{return b!="default"};if b=="default"{return false};return a<b});return out
 }
 func(p *profileManager) configureChrome(chrome string){p.mu.RLock();defer p.mu.RUnlock();for id,v:=range p.profiles{if id!="default"{v.g.Configure(chrome,v.get().URL)}}}
 func(p *profileManager) stop(){p.mu.RLock();defer p.mu.RUnlock();for _,v:=range p.profiles{v.g.Stop()}}
 type profileContextKey struct{}
+
+func(p *profileManager) startWorker(v *runtimeProfile){
+ ctx,cancel:=context.WithCancel(p.root);v.workerCancel=cancel
+ go webhook.RunDynamic(ctx,v.s,func()(string,string,webhook.Filter){c:=v.get();f,_:=webhook.NewFilter(c.Events,strconv.FormatBool(c.Outgoing));if c.Archived{return "",c.Secret,f};return c.URL,c.Secret,f})
+}
+func(p *profileManager) archive(id string,archive bool)error{
+ if id=="default"||!profileID.MatchString(id){return errors.New("only additional profiles can be archived")}
+ p.mu.Lock();defer p.mu.Unlock();v:=p.profiles[id];if v==nil{return errors.New("profile not found")}
+ v.mu.Lock();defer v.mu.Unlock();c:=v.config;if c.Archived==archive{return nil}
+ if archive{if e:=v.g.Retire();e!=nil{return e}}
+ c.Archived=archive
+ if e:=writeProfile(v.dir,c);e!=nil{if archive{v.g.Unretire()};return e}
+ v.config=c
+ if archive{if v.workerCancel!=nil{v.workerCancel();v.workerCancel=nil}}else{v.g.Unretire();p.startWorker(v)}
+ return nil
+}

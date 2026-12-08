@@ -194,6 +194,19 @@ func main(){
   p:=current(r);c:=p.get();if p.id=="default"{v:=settings.Get();c=profileConfig{URL:v.WebhookURL,Secret:v.WebhookSecret}};if c.URL==""{fail(w,409,"configure webhook first");return}
   results:=webhook.TestAll(r.Context(),c.URL,c.Secret);status:="delivered";for _,v:=range results{if v.Status!="delivered"{status="partial_or_failed"}};write(w,200,map[string]any{"status":status,"destinations":results})
  })
+ mux.HandleFunc("GET /app/protocol",func(w http.ResponseWriter,r *http.Request){
+  v,e:=current(r).g.ProtocolRegistry();if e!=nil{fail(w,409,"invalid local registry; reset to defaults");return};write(w,200,v)
+ })
+ mux.HandleFunc("PUT /app/protocol",func(w http.ResponseWriter,r *http.Request){
+  var in instagram.Registry;if safeInput(r,&in)!=nil{fail(w,400,"invalid registry");return};if e:=current(r).g.SetRegistry(&in);e!=nil{fail(w,409,e.Error());return};write(w,200,map[string]string{"status":"saved"})
+ })
+ mux.HandleFunc("DELETE /app/protocol",func(w http.ResponseWriter,r *http.Request){
+  if e:=current(r).g.SetRegistry(nil);e!=nil{fail(w,409,e.Error());return};write(w,200,instagram.DefaultProfile.Registry())
+ })
+ mux.HandleFunc("POST /app/profiles/{id}/archive",func(w http.ResponseWriter,r *http.Request){
+  var in struct{Archived bool "json:\"archived\""};if safeInput(r,&in)!=nil{fail(w,400,"invalid archive request");return}
+  if e:=profiles.archive(r.PathValue("id"),in.Archived);e!=nil{fail(w,409,e.Error());return};write(w,200,map[string]bool{"archived":in.Archived})
+ })
  mux.HandleFunc("GET /app/profiles",func(w http.ResponseWriter,r *http.Request){write(w,200,profiles.list())})
  mux.HandleFunc("POST /app/profiles",func(w http.ResponseWriter,r *http.Request){
   var in struct{Label string "json:\"label\""}
@@ -236,7 +249,7 @@ func main(){
   basicMiddleware(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
    id:=r.Header.Get("X-GramRift-Profile")
    if r.URL.Path=="/ws/events"&&id==""{id=r.URL.Query().Get("profile")}
-   if r.URL.Path=="/app/profiles"||r.URL.Path=="/app/settings"||r.URL.Path=="/app/settings/webhook-secret"{id="default"}
+   if strings.HasPrefix(r.URL.Path,"/app/profiles/")||r.URL.Path=="/app/profiles"||r.URL.Path=="/app/settings"||r.URL.Path=="/app/settings/webhook-secret"{id="default"}
    p:=profiles.lookup(id);if p==nil{fail(w,404,"unknown profile");return}
    mux.ServeHTTP(w,r.WithContext(context.WithValue(r.Context(),profileContextKey{},p)))
   }),accounts).ServeHTTP(w,r)

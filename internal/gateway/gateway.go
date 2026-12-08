@@ -18,6 +18,7 @@ type Gateway struct{
  client *instagram.Client
  cancel context.CancelFunc
  active bool
+ retired bool
  transport string
  iris *instagram.Iris
  lastReady,lastDelta time.Time
@@ -28,11 +29,11 @@ type Gateway struct{
 func New(ctx context.Context,dir,browser,target string,s *store.Store)*Gateway{return &Gateway{root:ctx,dir:dir,browser:browser,target:target,state:"DISCONNECTED",store:s}}
 func (g *Gateway) Configure(browser,target string){g.mu.Lock();g.browser=browser;g.target=target;g.mu.Unlock()}
 func (g *Gateway) Target()string{g.mu.RLock();defer g.mu.RUnlock();return g.target}
-func (g *Gateway) Status()map[string]any{g.mu.RLock();defer g.mu.RUnlock();return map[string]any{"state":g.state,"account_id":g.account,"reason":g.reason,"active":g.active,"protocol":instagram.DefaultProfile.Version,"webhook_configured":g.target!="","transport":g.transport,"iris_actions":g.iris!=nil&&g.iris.Ready()}}
+func (g *Gateway) Status()map[string]any{g.mu.RLock();defer g.mu.RUnlock();return map[string]any{"state":g.state,"account_id":g.account,"reason":g.reason,"active":g.active,"protocol":g.protocolVersion(),"webhook_configured":g.target!="","transport":g.transport,"iris_actions":g.iris!=nil&&g.iris.Ready()}}
 // Diagnostics is deliberately metadata-only: no cookies, messages or raw deltas.
 func (g *Gateway) Diagnostics()map[string]any{
  g.mu.RLock();defer g.mu.RUnlock()
- out:=map[string]any{"transport":g.transport,"transport_mode":g.TransportMode(),"protocol_profile":instagram.DefaultProfile.Version,"state":g.state,"reason":g.reason,"cursor":g.cursor,"deltas":g.deltaCount,"unhandled_deltas":g.unknownCount,"reconnects":g.reconnectCount}
+ out:=map[string]any{"transport":g.transport,"transport_mode":g.TransportMode(),"protocol_profile":g.protocolVersion(),"state":g.state,"reason":g.reason,"cursor":g.cursor,"deltas":g.deltaCount,"unhandled_deltas":g.unknownCount,"reconnects":g.reconnectCount}
  if !g.lastReady.IsZero(){out["last_stream_ready"]=g.lastReady.UTC()}
  if !g.lastDelta.IsZero(){out["last_delta"]=g.lastDelta.UTC()}
  return out
@@ -66,7 +67,7 @@ func (g *Gateway) Forget()error{
  g.account="";g.state="DISCONNECTED";g.reason="";return nil
 }
 func (g *Gateway) Start(login bool)error{
- g.mu.Lock();if g.active{g.mu.Unlock();return errors.New("session operation already active")}
+ g.mu.Lock();if g.retired{g.mu.Unlock();return errors.New("profile archived")};if g.active{g.mu.Unlock();return errors.New("session operation already active")}
  browser:=g.browser;ctx,cancel:=context.WithCancel(g.root);g.active=true;g.cancel=cancel;g.state="STARTING";g.reason="";g.transport="DGW";g.lastReady=time.Time{};g.lastDelta=time.Time{};g.cursor=0;g.deltaCount=0;g.unknownCount=0;g.reconnectCount=0;g.mu.Unlock()
  go func(){
   defer func(){g.mu.Lock();g.active=false;g.client=nil;g.cancel=nil;if ctx.Err()!=nil{g.state="DISCONNECTED";g.reason=""};g.mu.Unlock();cancel()}()
@@ -88,7 +89,8 @@ func (g *Gateway) failure(e error){
  switch{case errors.Is(e,instagram.ErrAuth):g.status("SESSION_EXPIRED","Login again in the browser");case errors.Is(e,instagram.ErrRate):g.status("RATE_LIMITED","Instagram restricted requests; do not retry repeatedly");case errors.Is(e,instagram.ErrDrift):g.status("PROTOCOL_INCOMPATIBLE","The upstream protocol response does not match this profile");case errors.Is(e,instagram.ErrRejected):g.status("RELOGIN_REQUIRED","Stream rejected after one resnapshot; manual login required");default:g.status("FAILED","Connection or local storage failed")}
 }
 func (g *Gateway) run(ctx context.Context,s instagram.Session){
- c,e:=instagram.NewClient(s,instagram.DefaultProfile);if e!=nil{g.failure(e);return}
+ registry,e:=g.ProtocolRegistry();if e!=nil{g.failure(instagram.ErrDrift);return};protocol,e:=registry.Profile();if e!=nil{g.failure(instagram.ErrDrift);return}
+ c,e:=instagram.NewClient(s,protocol);if e!=nil{g.failure(e);return}
  g.mu.Lock();g.client=c;g.mu.Unlock()
  g.status("VALIDATING_SESSION","")
  inbox,e:=c.Inbox(ctx);if e!=nil{g.failure(e);return}
@@ -102,7 +104,7 @@ func (g *Gateway) run(ctx context.Context,s instagram.Session){
  for ctx.Err()==nil{
   g.status("CONNECTING","Waiting for Instagram stream acknowledgement")
   readyAt:=time.Time{}
-  e=instagram.Stream(ctx,c.Session(),instagram.DefaultProfile,seq,snapshot,func(){readyAt=time.Now();g.mu.Lock();g.lastReady=readyAt;g.mu.Unlock();g.status("CONNECTED","")},func(d instagram.Object)error{
+  e=instagram.Stream(ctx,c.Session(),protocol,seq,snapshot,func(){readyAt=time.Now();g.mu.Lock();g.lastReady=readyAt;g.mu.Unlock();g.status("CONNECTED","")},func(d instagram.Object)error{
    next:=instagram.Int(d["uq_seq_id"]);if next<seq{next=seq}
    kind:=instagram.Str(d["__typename"]);node:=instagram.Obj(d["message"]);id:=instagram.Str(node["message_id"]);if id==""{id=instagram.Str(node["id"])};if id==""{id=instagram.Str(d["message_id"])}
    event:="";var data any

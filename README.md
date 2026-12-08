@@ -81,3 +81,5 @@ Overview permits choosing DGW (default), native Iris/MQTT, or DGW with Iris fall
 Check sync in a conversation compares the newest 20 history messages with the local event journal for a selected time range. It reports unmatched IDs and does not replay events or guarantee complete reconciliation.
 
 Experimental GraphQL message actions (edit/unsend own messages, reactions) are accessible from the message menu. Text forwarding uses source attribution; media forwarding is not implemented. Group creation requires known messaging participant IDs from loaded conversations; rename/add/remove actions depend on Instagram permissions. Non-null mutation responses are reported as received, not proof of success; inspect actual Instagram state. Live validation remains required.
+
+Accounts can be archived/restored from the Accounts page when disconnected. Archiving disables new session connections and delivery scheduling, retains the data directory and never revokes an upstream login. In-flight deliveries may finish. Overview exposes per-profile protocol registry editing and reset; only observed document IDs should be used. Changes require reconnect and live validation.
