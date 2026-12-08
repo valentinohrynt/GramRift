@@ -867,6 +867,16 @@
           }
         }
       }
+    },
+    "/app/diagnostics": {
+      "get": {
+        "summary": "Current profile protocol telemetry",
+        "responses": {
+          "200": {
+            "description": "Sanitized connection diagnostics"
+          }
+        }
+      }
     }
   }
 }

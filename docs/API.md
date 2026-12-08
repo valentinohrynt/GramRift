@@ -62,3 +62,5 @@ GET /app/profiles lists local profiles. POST /app/profiles with {"label":"Shop"}
 ### Multiple webhook destinations
 
 The webhook_url setting accepts comma- or newline-separated URLs (up to eight distinct URLs per profile). Each event snapshots the destinations when first inserted; the delivery queue has one row per event and URL. Existing single-target deliveries migrate without losing retry status. GET /app/events includes per-destination status in delivery.destinations. Retry requeues failed deliveries for currently configured URLs only. POST /app/webhook/test returns individual destination results plus aggregate status. Each profile uses one signing secret for its destinations.
+
+GET /app/diagnostics returns metadata-only DGW health telemetry for the selected profile. Counters reset when starting a session. Unhandled deltas may represent unrelated events; this is an observation metric, not proof of incompatibility. The microphone recorder uses the existing multipart /send/media endpoint with voice=true and M4A audio.
