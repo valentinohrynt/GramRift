@@ -17,6 +17,7 @@ import(
  "path/filepath"
  "strings"
  "strconv"
+ "regexp"
  "time"
  "github.com/valentinohrynt/GramRift/internal/gateway"
  "github.com/valentinohrynt/GramRift/pkg/instagram"
@@ -128,6 +129,26 @@ func main(){
   var in struct{Thread string "json:\"thread_fbid\"";Seconds int "json:\"seconds\""}
   if safeInput(r,&in)!=nil||in.Thread==""||(in.Seconds!=0&&in.Seconds!=-1&&in.Seconds!=28800&&in.Seconds!=86400){fail(w,400,"thread_fbid and supported mute duration required");return}
   c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.Mute(r.Context(),in.Thread,in.Seconds);if e!=nil{fail(w,502,"mute operation failed");return};write(w,200,v)
+ })
+ mux.HandleFunc("GET /app/transport",func(w http.ResponseWriter,r *http.Request){write(w,200,map[string]string{"mode":current(r).g.TransportMode()})})
+ mux.HandleFunc("PUT /app/transport",func(w http.ResponseWriter,r *http.Request){
+  var in struct{Mode string "json:\"mode\""};if safeInput(r,&in)!=nil{fail(w,400,"invalid transport");return};if e:=current(r).g.SetTransport(in.Mode);e!=nil{fail(w,409,e.Error());return};write(w,200,map[string]string{"mode":in.Mode})
+ })
+ mux.HandleFunc("POST /chat/iris-action",func(w http.ResponseWriter,r *http.Request){
+  var in struct{Chat string "json:\"chat_id\"";Action string "json:\"action\"";Item string "json:\"item_id\"";Emoji string "json:\"emoji\"";Media string "json:\"media_id\"";Clip bool "json:\"is_clip\"";Active bool "json:\"active\""}
+  if safeInput(r,&in)!=nil||!regexp.MustCompile("^[0-9]{1,80}$").MatchString(in.Chat){fail(w,400,"valid chat_id required");return}
+  p:=instagram.Object{"thread_id":in.Chat}
+  switch in.Action{
+  case "typing":p["action"]="indicate_activity";p["activity_status"]="0";if in.Active{p["activity_status"]="1"}
+  case "reaction":
+   if in.Item==""||len(in.Item)>512||len(in.Emoji)>64{fail(w,400,"valid Iris item_id and emoji required");return}
+   p["action"]="send_item";p["item_type"]="reaction";p["item_id"]=in.Item;p["node_type"]="item";p["reaction_type"]="like";p["reaction_status"]="created";if in.Emoji==""{p["reaction_status"]="deleted"};p["target_item_type"]="text";p["emoji"]=in.Emoji
+  case "share":
+   if !regexp.MustCompile("^[0-9]{1,30}$").MatchString(in.Media){fail(w,400,"valid Instagram media ID required");return}
+   p["action"]="send_item";p["item_type"]="media_share";if in.Clip{p["item_type"]="clip_share"};p["media_id"]=in.Media
+  default:fail(w,400,"unsupported Iris action");return
+  }
+  g:=current(r).g;v,e:=g.IrisAction(r.Context(),p);if e!=nil{fail(w,502,e.Error());return};write(w,200,map[string]any{"status":"acknowledged","payload":v})
  })
  mux.HandleFunc("GET /app/diagnostics",func(w http.ResponseWriter,r *http.Request){write(w,200,current(r).g.Diagnostics())})
  mux.HandleFunc("GET /app/session",func(w http.ResponseWriter,r *http.Request){g:=current(r).g;write(w,200,g.SessionInfo())})

@@ -877,6 +877,75 @@
           }
         }
       }
+    },
+    "/app/transport": {
+      "get": {
+        "summary": "Selected messaging transport mode",
+        "responses": {
+          "200": {
+            "description": "Mode"
+          }
+        }
+      },
+      "put": {
+        "summary": "Change transport while disconnected",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "dgw",
+                      "iris",
+                      "auto"
+                    ]
+                  }
+                }
+              },
+              "example": {
+                "mode": "dgw"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved"
+          }
+        }
+      }
+    },
+    "/chat/iris-action": {
+      "post": {
+        "summary": "Experimental acknowledged Iris typing, text reaction or post/reel share",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "chat_id": "",
+                "action": "typing",
+                "active": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Action acknowledged"
+          },
+          "502": {
+            "description": "Unavailable or ambiguous outcome"
+          }
+        }
+      }
     }
   }
 }

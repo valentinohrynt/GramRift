@@ -18,6 +18,8 @@ type Gateway struct{
  client *instagram.Client
  cancel context.CancelFunc
  active bool
+ transport string
+ iris *instagram.Iris
  lastReady,lastDelta time.Time
  cursor int64
  deltaCount,unknownCount,reconnectCount uint64
@@ -26,11 +28,11 @@ type Gateway struct{
 func New(ctx context.Context,dir,browser,target string,s *store.Store)*Gateway{return &Gateway{root:ctx,dir:dir,browser:browser,target:target,state:"DISCONNECTED",store:s}}
 func (g *Gateway) Configure(browser,target string){g.mu.Lock();g.browser=browser;g.target=target;g.mu.Unlock()}
 func (g *Gateway) Target()string{g.mu.RLock();defer g.mu.RUnlock();return g.target}
-func (g *Gateway) Status()map[string]any{g.mu.RLock();defer g.mu.RUnlock();return map[string]any{"state":g.state,"account_id":g.account,"reason":g.reason,"active":g.active,"protocol":instagram.DefaultProfile.Version,"webhook_configured":g.target!=""}}
+func (g *Gateway) Status()map[string]any{g.mu.RLock();defer g.mu.RUnlock();return map[string]any{"state":g.state,"account_id":g.account,"reason":g.reason,"active":g.active,"protocol":instagram.DefaultProfile.Version,"webhook_configured":g.target!="","transport":g.transport,"iris_actions":g.iris!=nil&&g.iris.Ready()}}
 // Diagnostics is deliberately metadata-only: no cookies, messages or raw deltas.
 func (g *Gateway) Diagnostics()map[string]any{
  g.mu.RLock();defer g.mu.RUnlock()
- out:=map[string]any{"transport":"DGW","protocol_profile":instagram.DefaultProfile.Version,"state":g.state,"reason":g.reason,"cursor":g.cursor,"deltas":g.deltaCount,"unhandled_deltas":g.unknownCount,"reconnects":g.reconnectCount}
+ out:=map[string]any{"transport":g.transport,"transport_mode":g.TransportMode(),"protocol_profile":instagram.DefaultProfile.Version,"state":g.state,"reason":g.reason,"cursor":g.cursor,"deltas":g.deltaCount,"unhandled_deltas":g.unknownCount,"reconnects":g.reconnectCount}
  if !g.lastReady.IsZero(){out["last_stream_ready"]=g.lastReady.UTC()}
  if !g.lastDelta.IsZero(){out["last_delta"]=g.lastDelta.UTC()}
  return out
@@ -65,7 +67,7 @@ func (g *Gateway) Forget()error{
 }
 func (g *Gateway) Start(login bool)error{
  g.mu.Lock();if g.active{g.mu.Unlock();return errors.New("session operation already active")}
- browser:=g.browser;ctx,cancel:=context.WithCancel(g.root);g.active=true;g.cancel=cancel;g.state="STARTING";g.reason="";g.lastReady=time.Time{};g.lastDelta=time.Time{};g.cursor=0;g.deltaCount=0;g.unknownCount=0;g.reconnectCount=0;g.mu.Unlock()
+ browser:=g.browser;ctx,cancel:=context.WithCancel(g.root);g.active=true;g.cancel=cancel;g.state="STARTING";g.reason="";g.transport="DGW";g.lastReady=time.Time{};g.lastDelta=time.Time{};g.cursor=0;g.deltaCount=0;g.unknownCount=0;g.reconnectCount=0;g.mu.Unlock()
  go func(){
   defer func(){g.mu.Lock();g.active=false;g.client=nil;g.cancel=nil;if ctx.Err()!=nil{g.state="DISCONNECTED";g.reason=""};g.mu.Unlock();cancel()}()
   var session instagram.Session;var e error
@@ -91,6 +93,7 @@ func (g *Gateway) run(ctx context.Context,s instagram.Session){
  g.status("VALIDATING_SESSION","")
  inbox,e:=c.Inbox(ctx);if e!=nil{g.failure(e);return}
  if e=g.save(c.Session());e!=nil{g.failure(e);return}
+ mode:=g.TransportMode();if mode=="iris"{g.runIris(ctx,c,s,inbox);return}
  seq,snapshot,e:=g.store.Cursor(ctx,s.AccountID);if e!=nil{g.failure(e);return}
  freshSeq:=instagram.Int(inbox["iris_inactive_subscription_uq_seq_id"]);freshSnapshot:=instagram.Int(inbox["snapshot_at_ms"])
  if seq==0{seq=freshSeq;snapshot=freshSnapshot;if seq==0{g.failure(instagram.ErrDrift);return};if e=g.store.ResetCursor(ctx,s.AccountID,seq,snapshot);e!=nil{g.failure(e);return}}
@@ -128,7 +131,7 @@ func (g *Gateway) run(ctx context.Context,s instagram.Session){
    if e=g.store.ResetCursor(ctx,s.AccountID,seq,snapshot);e!=nil{g.failure(e);return}
    continue
   }
-  failures++;if failures>=6{g.status("FAILED","Repeated transport failures; reconnect manually");return}
+  failures++;if failures>=6{if mode=="auto"{g.status("CONNECTING","DGW transport exhausted; trying Iris");fresh,err:=c.Inbox(ctx);if err!=nil{g.failure(err);return};g.runIris(ctx,c,s,fresh);return};g.status("FAILED","Repeated transport failures; reconnect manually");return}
   g.mu.Lock();g.reconnectCount++;g.mu.Unlock();g.status("RECONNECTING","Temporary transport interruption")
   timer:=time.NewTimer(backoff);select{case <-ctx.Done():timer.Stop();return;case <-timer.C:}
   backoff=min(backoff*2,30*time.Second)
