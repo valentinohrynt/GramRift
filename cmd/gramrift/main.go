@@ -24,7 +24,7 @@ import(
  "github.com/valentinohrynt/GramRift/internal/webhook"
 )
 
-//go:embed index.html
+//go:embed index.html openapi.json
 var web embed.FS
 func env(k,fallback string)string{if v:=os.Getenv(k);v!=""{return v};return fallback}
 func webhookSecret(dir string)(string,error){
@@ -60,6 +60,8 @@ func main(){
  if g.HasSession()&&initial.AutoReconnect{_ =g.Start(false)}
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /{$}",func(w http.ResponseWriter,r *http.Request){if !uiEnabled{http.NotFound(w,r);return};b,_:=web.ReadFile("index.html");w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b)})
+ mux.HandleFunc("GET /openapi.json",func(w http.ResponseWriter,r *http.Request){b,_:=web.ReadFile("openapi.json");w.Header().Set("Content-Type","application/json");_,_=w.Write(b)})
+ mux.HandleFunc("GET /ws/events",liveEvents(ctx,g,s))
  mux.HandleFunc("GET /health",func(w http.ResponseWriter,r *http.Request){write(w,200,map[string]string{"status":"ok"})})
  api:=http.NewServeMux()
  api.HandleFunc("GET /api/v1/status",func(w http.ResponseWriter,r *http.Request){write(w,200,g.Status())})
@@ -95,7 +97,7 @@ func main(){
   copy:=r.Clone(r.Context());copy.URL.Path="/api/v1/threads/"+key;api.ServeHTTP(w,copy)
  })
  mux.HandleFunc("POST /send/media",func(w http.ResponseWriter,r *http.Request){
-  r.Body=http.MaxBytesReader(w,r.Body,instagram.MaxMediaSize+1<<20)
+  r.Body=http.MaxBytesReader(w,r.Body,instagram.MaxMediaSize+(1<<20))
   if e:=r.ParseMultipartForm(1<<20);e!=nil{fail(w,400,"invalid or oversized media upload");return}
   defer r.MultipartForm.RemoveAll()
   thread:=r.FormValue("thread_fbid");if thread==""{fail(w,400,"thread_fbid required");return}

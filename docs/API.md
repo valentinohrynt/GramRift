@@ -52,3 +52,5 @@ Pagination needs live testing; the underlying protocol is not a stable API.
 - POST /send/media: multipart file (up to 24 MiB), thread_fbid, optional voice=true for M4A and reply_to_message_id. Captions are not supported; send separately. Experimental.
 - POST /chat/read: JSON chat_id and message_id.
 - POST /chat/mute: JSON thread_fbid and seconds (-1, 0, 28800 or 86400).
+
+GET /openapi.json serves the embedded OpenAPI specification. The dashboard includes a local API Explorer (not Swagger UI). GET /ws/events upgrades to an authenticated WebSocket; optional `after` is a decimal journal cursor, and omitted means start at the latest event. Messages contain a string cursor and internal journal event. Reconnect with the last cursor to replay; clients must deduplicate. Account changes close the stream. WebSocket event delivery is limited to events that reached the journal.

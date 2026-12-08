@@ -55,3 +55,7 @@ Default admin:admin is for local development only. Loopback-only by design in th
 ## Development branch additions
 
 Session export uses AES-256-GCM, with a local key in the same private data directory. Existing session.json migrates after successful save. This is not OS credential vault protection; protect the full directory, including Chromium's profile. Session metadata records observed expiration, not a guarantee of server validity. Local session removal does not revoke Instagram's server-side login. Experimental cursor pagination and manual dead-letter retry are available in the UI. Tagged versions run a binary prerelease workflow; no tag is created automatically.
+
+### Experimental deployment
+
+The Dockerfile and compose.yaml build a non-root Linux gateway for an existing authorized saved session. Host networking is required because the server binds only to loopback; this is not a public/VPS browser-login solution. The container has no Chromium or display. Stop the native process before sharing its data directory; ensure the container UID 10001 can access that directory. Remote login, full Windows Docker networking and container publishing are not verified. Use SSH port forwarding for private server access; do not expose default credentials. The API Explorer and OpenAPI JSON are embedded; the explorer is not Swagger UI. Authenticated /ws/events streams journal events for the current account; reconnect using the last cursor.

@@ -61,3 +61,12 @@ func (s *Store) RetryDead(ctx context.Context,account,id,target string)error{
  r,e:=s.DB.ExecContext(ctx,"UPDATE events SET attempts=0,dead=0,next=? WHERE id=? AND account=? AND target=? AND dead=1 AND delivered=0",time.Now().Unix(),id,account,target);if e!=nil{return e}
  n,e:=r.RowsAffected();if e!=nil{return e};if n!=1{return errors.New("failed event not found")};return nil
 }
+
+type StreamEvent struct{Cursor int64;Body json.RawMessage}
+func(s *Store) LatestCursor(ctx context.Context,account string)(int64,error){
+ var n int64;e:=s.DB.QueryRowContext(ctx,"SELECT COALESCE(MAX(rowid),0) FROM events WHERE account=?",account).Scan(&n);return n,e
+}
+func(s *Store) After(ctx context.Context,account string,cursor int64)([]StreamEvent,error){
+ rows,e:=s.DB.QueryContext(ctx,"SELECT rowid,body FROM events WHERE account=? AND rowid>? ORDER BY rowid LIMIT 100",account,cursor);if e!=nil{return nil,e};defer rows.Close()
+ out:=[]StreamEvent{};for rows.Next(){var v StreamEvent;var b string;if e=rows.Scan(&v.Cursor,&b);e!=nil{return nil,e};v.Body=json.RawMessage(b);out=append(out,v)};return out,rows.Err()
+}
