@@ -263,7 +263,7 @@ el('composer').onsubmit=async e=>{
  e.preventDefault();const t=selected,text=el('message').value.trim(),quote=reply,ep=epoch,file=voiceFile||el('attachment').files[0];if(!t||(!file&&!text)||!(file?t.fbid:t.sendId)||sending||recording||recordPending||!isConnected())return;if(file&&text){el('chatNotice').textContent='Send media and text separately; captions are not supported.';return}
  sending=true;updateComposer();el('chatNotice').textContent='Sending…';
  try{
-  let result;if(file){const data=new FormData();data.append('thread_fbid',t.fbid);data.append('file',file);data.append('voice',String(!!voiceFile||el('voiceClip').checked));data.append('reply_to_message_id',quote?.id||'');const res=await fetch('/send/media',{method:'POST',credentials:'same-origin',headers:{'X-GramRift-Profile':profile},body:data});result=await res.json();if(!res.ok)throw Error(result.error||'Upload failed')}else{result=await api('/send/message','POST',{chat_id:t.sendId,message:text,reply_to_message_id:quote?.id||''})}
+  let result;if(file){const data=new FormData();data.append('thread_fbid',t.fbid);data.append('file',file);data.append('voice',String(!!voiceFile||el('voiceClip').checked));data.append('reply_to_message_id',quote?.id||'');const res=await fetch('/send/media',{method:'POST',credentials:'same-origin',headers:{'X-GramRift-Profile':profile},body:data});result=await res.json();if(!res.ok){const err=Error(result.error||'Upload failed');err.outcomeUnknown=result.outcome_unknown!==false;throw err}}else{result=await api('/send/message','POST',{chat_id:t.sendId,message:text,reply_to_message_id:quote?.id||''})}
   if(ep!==epoch)return;
   const mid=firstID(result.message_id,result.id);if(!mid)throw Error('Send confirmation missing. Check the conversation before retrying.');
   const m={id:mid,uid:account,own:true,text:file?'[Attachment]':text,ts:Number(result.timestamp_ms)||Date.now(),who:'You'};
@@ -271,7 +271,7 @@ el('composer').onsubmit=async e=>{
   const row=threads.find(x=>x.id===t.id);if(row){row.preview=m.text;row.ts=m.ts;threads.sort((a,b)=>b.ts-a.ts)}
   if(selected?.id===t.id){if(el('message').value.trim()===text)el('message').value='';clearAttachment();setReply(null);mergeMessages([m]);renderMessages(true);el('chatNotice').textContent='Sent';loadThread()}
   renderList();
- }catch(err){if(ep===epoch&&selected?.id===t.id)el('chatNotice').textContent=err.message+' · Check Instagram before retrying.'}
+ }catch(err){if(ep===epoch&&selected?.id===t.id)el('chatNotice').textContent=err.message+(err.outcomeUnknown===false?' · No DM send was attempted.':' · Check Instagram before retrying.')}
  finally{sending=false;updateComposer()}
 };
 function applyEvents(events){

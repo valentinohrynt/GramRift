@@ -119,13 +119,13 @@ func main(){
   r.Body=http.MaxBytesReader(w,r.Body,instagram.MaxMediaSize+(1<<20))
   if e:=r.ParseMultipartForm(1<<20);e!=nil{fail(w,400,"invalid or oversized media upload");return}
   defer r.MultipartForm.RemoveAll()
-  thread:=r.FormValue("thread_fbid");if thread==""{fail(w,400,"thread_fbid required");return}
+  thread:=r.FormValue("thread_fbid");if !instagram.ValidThreadID(thread){fail(w,400,"valid thread_fbid required");return}
   file,h,e:=r.FormFile("file");if e!=nil{fail(w,400,"file required");return};defer file.Close()
   b,e:=io.ReadAll(io.LimitReader(file,instagram.MaxMediaSize+1));if e!=nil||len(b)>instagram.MaxMediaSize{fail(w,400,"media exceeds 24 MiB");return}
   voice:=r.FormValue("voice")=="true"
   if _,e=instagram.MediaType(h.Filename,b,voice);e!=nil{fail(w,400,e.Error());return}
   c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return}
-  out,e:=c.SendMedia(r.Context(),thread,h.Filename,b,voice,r.FormValue("reply_to_message_id"));if e!=nil{fail(w,502,"media operation failed or outcome unknown; check conversation before retry");return};write(w,200,out)
+  out,e:=c.SendMedia(r.Context(),thread,h.Filename,b,voice,r.FormValue("reply_to_message_id"));if e!=nil{stage,reason,unknown:=instagram.ExplainMediaError(e);log.Printf("media failure stage=%s reason=%s outcome_unknown=%t",stage,reason,unknown);write(w,502,map[string]any{"error":"Media "+stage+": "+reason,"stage":stage,"outcome_unknown":unknown});return};write(w,200,out)
  })
  mux.HandleFunc("POST /chat/read",func(w http.ResponseWriter,r *http.Request){g:=current(r).g;
   var in struct{Chat string "json:\"chat_id\"";Message string "json:\"message_id\""}

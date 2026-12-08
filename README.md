@@ -97,3 +97,5 @@ Opt-in recovery (Overview) checks at most five recent inbox threads and 20 messa
 ## Preview and live acceptance
 
 The release/preview branch triggers a gated Windows/Linux test, binary build and two GHCR image publications. The resulting GitHub Release is explicitly a prerelease; it is not a stable release and does not require merging the experimental branch into main. Package visibility and permissions are controlled by GitHub. See [live acceptance](docs/LIVE-ACCEPTANCE.md) and scripts/live-check.ps1 for 24–72 hour observational testing on an authorized local session. These tests have not yet been executed.
+
+Media troubleshooting: failures now identify preparation, attachment upload or message-send stage. Upload errors include only sanitized HTTP/error codes or schema details; no raw upstream body or session secrets. A send-stage failure may have applied upstream; inspect Instagram before retrying. Media upload uses the authenticated web request headers and millisecond-based offline context ID. Actual compatibility still requires a live send test.
