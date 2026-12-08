@@ -27,3 +27,5 @@ SOFTWARE.
 Other protocol-maintenance design references: mautrix/meta (AGPL, behavior and public changelogs consulted; no source code incorporated), and GOWA (gateway design reference).
 
 Additional observed GraphQL operation identifiers and request field names were consulted from [ashsawtech/igrapiweb](https://github.com/ashsawtech/igrapiweb). GramRift uses its own Go implementation; no Python runtime dependency or source code from that repository is incorporated.
+
+Pending inbox endpoint names were consulted from [subzeroid/instagrapi](https://github.com/subzeroid/instagrapi). No source or mobile authentication implementation is incorporated.

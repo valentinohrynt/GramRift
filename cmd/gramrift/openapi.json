@@ -1144,6 +1144,68 @@
           }
         }
       }
+    },
+    "/chats/requests": {
+      "get": {
+        "summary": "Experimental pending inbox",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pending requests"
+          }
+        }
+      }
+    },
+    "/chat/request/approve": {
+      "post": {
+        "summary": "Explicitly approve one pending request",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "thread_id": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Approved"
+          }
+        }
+      }
+    },
+    "/chat/{thread}/receipts": {
+      "get": {
+        "summary": "Fetch exact last seen item IDs",
+        "parameters": [
+          {
+            "name": "thread",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Receipt map"
+          }
+        }
+      }
     }
   }
 }

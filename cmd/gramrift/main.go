@@ -131,6 +131,16 @@ func main(){
   if safeInput(r,&in)!=nil||in.Thread==""||(in.Seconds!=0&&in.Seconds!=-1&&in.Seconds!=28800&&in.Seconds!=86400){fail(w,400,"thread_fbid and supported mute duration required");return}
   c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.Mute(r.Context(),in.Thread,in.Seconds);if e!=nil{fail(w,502,"mute operation failed");return};write(w,200,v)
  })
+ mux.HandleFunc("GET /chats/requests",func(w http.ResponseWriter,r *http.Request){
+  c,e:=current(r).g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.PendingRequests(r.Context(),r.URL.Query().Get("cursor"));if e!=nil{fail(w,502,"message requests unavailable in this web session");return};write(w,200,v)
+ })
+ mux.HandleFunc("POST /chat/request/approve",func(w http.ResponseWriter,r *http.Request){
+  var in struct{Thread string "json:\"thread_id\""};if safeInput(r,&in)!=nil||!instagram.ValidThreadID(in.Thread){fail(w,400,"valid request thread required");return}
+  c,e:=current(r).g.Client();if e!=nil{fail(w,409,e.Error());return};if e=c.ApproveRequest(r.Context(),in.Thread);e!=nil{fail(w,502,"approval not confirmed; inspect Instagram before retrying");return};write(w,200,map[string]string{"status":"approved"})
+ })
+ mux.HandleFunc("GET /chat/{thread}/receipts",func(w http.ResponseWriter,r *http.Request){
+  c,e:=current(r).g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.ReadReceipts(r.Context(),r.PathValue("thread"));if e!=nil{fail(w,502,"read receipt map unavailable");return};write(w,200,v)
+ })
  mux.HandleFunc("POST /chat/message-action",func(w http.ResponseWriter,r *http.Request){
   var in instagram.MessageAction;if safeInput(r,&in)!=nil{fail(w,400,"invalid action");return}
   c,e:=current(r).g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.MessageAction(r.Context(),in);if e!=nil{fail(w,502,"action rejected or outcome unknown; inspect Instagram before retrying");return};write(w,200,v)
