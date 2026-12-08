@@ -42,7 +42,7 @@ func (g *Gateway) SessionInfo()map[string]any{
 func (g *Gateway) Validate(ctx context.Context)error{
  c,e:=g.Client();if e!=nil{return e}
  if _,e=c.Inbox(ctx);e!=nil{return e}
- return g.save(c.Session())
+ g.mu.RLock();defer g.mu.RUnlock();if g.client!=c||!g.active{return errors.New("session changed during validation")};return g.save(c.Session())
 }
 func (g *Gateway) Forget()error{
  g.mu.Lock();defer g.mu.Unlock()

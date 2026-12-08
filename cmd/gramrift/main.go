@@ -19,6 +19,7 @@ import(
  "strconv"
  "time"
  "github.com/valentinohrynt/GramRift/internal/gateway"
+ "github.com/valentinohrynt/GramRift/pkg/instagram"
  "github.com/valentinohrynt/GramRift/internal/store"
  "github.com/valentinohrynt/GramRift/internal/webhook"
 )
@@ -93,6 +94,28 @@ func main(){
   key:=r.PathValue("key");if strings.Contains(key,"/"){fail(w,400,"invalid chat ID");return}
   copy:=r.Clone(r.Context());copy.URL.Path="/api/v1/threads/"+key;api.ServeHTTP(w,copy)
  })
+ mux.HandleFunc("POST /send/media",func(w http.ResponseWriter,r *http.Request){
+  r.Body=http.MaxBytesReader(w,r.Body,instagram.MaxMediaSize+1<<20)
+  if e:=r.ParseMultipartForm(1<<20);e!=nil{fail(w,400,"invalid or oversized media upload");return}
+  defer r.MultipartForm.RemoveAll()
+  thread:=r.FormValue("thread_fbid");if thread==""{fail(w,400,"thread_fbid required");return}
+  file,h,e:=r.FormFile("file");if e!=nil{fail(w,400,"file required");return};defer file.Close()
+  b,e:=io.ReadAll(io.LimitReader(file,instagram.MaxMediaSize+1));if e!=nil||len(b)>instagram.MaxMediaSize{fail(w,400,"media exceeds 24 MiB");return}
+  voice:=r.FormValue("voice")=="true"
+  if _,e=instagram.MediaType(h.Filename,b,voice);e!=nil{fail(w,400,e.Error());return}
+  c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return}
+  out,e:=c.SendMedia(r.Context(),thread,h.Filename,b,voice,r.FormValue("reply_to_message_id"));if e!=nil{fail(w,502,"media operation failed or outcome unknown; check conversation before retry");return};write(w,200,out)
+ })
+ mux.HandleFunc("POST /chat/read",func(w http.ResponseWriter,r *http.Request){
+  var in struct{Chat string "json:\"chat_id\"";Message string "json:\"message_id\""}
+  if safeInput(r,&in)!=nil||in.Chat==""||in.Message==""{fail(w,400,"chat_id and message_id required");return}
+  c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.MarkRead(r.Context(),in.Chat,in.Message);if e!=nil{fail(w,502,"mark read failed");return};write(w,200,v)
+ })
+ mux.HandleFunc("POST /chat/mute",func(w http.ResponseWriter,r *http.Request){
+  var in struct{Thread string "json:\"thread_fbid\"";Seconds int "json:\"seconds\""}
+  if safeInput(r,&in)!=nil||in.Thread==""||(in.Seconds!=0&&in.Seconds!=-1&&in.Seconds!=28800&&in.Seconds!=86400){fail(w,400,"thread_fbid and supported mute duration required");return}
+  c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.Mute(r.Context(),in.Thread,in.Seconds);if e!=nil{fail(w,502,"mute operation failed");return};write(w,200,v)
+ })
  mux.HandleFunc("GET /app/session",func(w http.ResponseWriter,r *http.Request){write(w,200,g.SessionInfo())})
  mux.HandleFunc("POST /app/session/validate",func(w http.ResponseWriter,r *http.Request){if e:=g.Validate(r.Context());e!=nil{fail(w,409,"session validation failed; check connection");return};write(w,200,g.SessionInfo())})
  mux.HandleFunc("DELETE /app/session",func(w http.ResponseWriter,r *http.Request){if e:=g.Forget();e!=nil{fail(w,409,"disconnect first or check local storage");return};write(w,200,g.SessionInfo())})
@@ -132,7 +155,7 @@ func main(){
   // Protect local browser endpoints from cross-origin form submissions and DNS rebinding.
   host:=r.Host;if h,_,e:=net.SplitHostPort(host);e==nil{host=h}
   if host!="localhost"&&host!="127.0.0.1"&&host!="[::1]"&&host!="::1"{fail(w,403,"local host required");return}
-  w.Header().Set("Cache-Control","no-store");w.Header().Set("X-Content-Type-Options","nosniff");w.Header().Set("X-Frame-Options","DENY");w.Header().Set("Referrer-Policy","no-referrer");w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'")
+  w.Header().Set("Cache-Control","no-store");w.Header().Set("X-Content-Type-Options","nosniff");w.Header().Set("X-Frame-Options","DENY");w.Header().Set("Referrer-Policy","no-referrer");w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' https://*.cdninstagram.com https://*.fbcdn.net; media-src 'self' https://*.cdninstagram.com https://*.fbcdn.net; frame-ancestors 'none'")
   accounts,_:=parseAuth(settings.Get().Auth);basicMiddleware(mux,accounts).ServeHTTP(w,r)
  })
  server:=&http.Server{Addr:addr,Handler:handler,ReadHeaderTimeout:5*time.Second,ReadTimeout:20*time.Second,WriteTimeout:60*time.Second,IdleTimeout:60*time.Second}

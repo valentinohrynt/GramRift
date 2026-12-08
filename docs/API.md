@@ -48,3 +48,7 @@ No guarantee of protocol completeness; recovery after a resnapshot may have gaps
 - POST /app/events/{id}/retry: requeue a dead delivery for the current account and matching destination.
 
 Pagination needs live testing; the underlying protocol is not a stable API.
+
+- POST /send/media: multipart file (up to 24 MiB), thread_fbid, optional voice=true for M4A and reply_to_message_id. Captions are not supported; send separately. Experimental.
+- POST /chat/read: JSON chat_id and message_id.
+- POST /chat/mute: JSON thread_fbid and seconds (-1, 0, 28800 or 86400).

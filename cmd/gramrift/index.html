@@ -9,7 +9,7 @@
 </style></head><body><div class="window"><aside class="sidebar"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><div class="brand"><div class="mark">GR</div><div><strong>GramRift</strong><small>Instagram gateway</small></div></div><div class="navgroup">WORKSPACE</div><button class="navbtn" data-page="chats" aria-pressed="true" title="Chats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l1.8-4.4A8.5 8.5 0 1 1 21 11.5Z"/><path d="M8 10h8M8 14h5"/></svg><span>Chats</span></button><button class="navbtn" data-page="dashboard" aria-pressed="false" title="Overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Overview</span></button><button class="navbtn" data-page="eventsPage" aria-pressed="false" title="Events"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Events</span></button><button class="navbtn" data-page="settings" aria-pressed="false" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg><span>Settings</span></button><div class="sidefoot" id="localAddress"></div></aside>
 <main class="workspace"><header class="toolbar"><strong id="pageTitle">Chats</strong><span class="spacer"></span><span class="state" id="badge">CONNECTING</span><button id="theme" title="Toggle light/dark theme" aria-label="Toggle theme">◐</button></header><p class="error" id="error" role="alert"></p>
 <div class="chats" id="chats" data-selected="false"><aside class="chatlist"><div class="listhead"><div class="row"><h1>Messages</h1><button id="inbox" aria-label="Refresh inbox" title="Refresh inbox">↻</button></div><input id="searchChats" type="search" placeholder="Search conversations" aria-label="Search conversations"></div><p class="listmeta" id="listMeta">Waiting for connection…</p><div id="threadList" class="threadlist"></div><button id="moreChats" hidden style="margin:8px">Load older conversations</button></aside>
-<div class="chatpane"><div class="empty" id="emptyChat"><strong>Direct messages</strong><span>Select a conversation to get started.</span><button id="openConnection">Manage connection</button></div><header class="chatheader" id="chatHeader" hidden><button class="back" id="backChat" aria-label="Back to chats">←</button><span class="avatar" id="chatAvatar"></span><div class="threadtext"><strong id="chatName"></strong><small id="chatSubtitle"></small></div><button id="refreshThread" title="Reload messages" aria-label="Reload messages">↻</button></header><button id="olderMessages" hidden style="margin:8px auto">Load older messages</button><div class="chatbody" id="messageList" role="log" aria-label="Conversation messages" hidden></div><p id="chatNotice" class="chatnotice" role="status"></p><form id="composer" class="composer" hidden><div class="replybar" id="replyBar" hidden><span id="replyText"></span><button type="button" id="cancelReply" aria-label="Cancel reply">×</button></div><div class="emoji" id="emojiPicker" hidden></div><div class="composebar"><button type="button" id="emojiToggle" aria-label="Insert emoji">☺</button><textarea id="message" rows="1" placeholder="Message…" aria-label="Message"></textarea><button class="primary send" id="send" type="submit">Send</button></div><small>Enter to send · Shift+Enter for newline</small></form></div></div>
+<div class="chatpane"><div class="empty" id="emptyChat"><strong>Direct messages</strong><span>Select a conversation to get started.</span><button id="openConnection">Manage connection</button></div><header class="chatheader" id="chatHeader" hidden><button class="back" id="backChat" aria-label="Back to chats">←</button><span class="avatar" id="chatAvatar"></span><div class="threadtext"><strong id="chatName"></strong><small id="chatSubtitle"></small></div><button id="markRead" title="Mark conversation as read">Read</button><button id="muteChat" title="Mute / unmute conversation">Mute</button><button id="refreshThread" title="Reload messages" aria-label="Reload messages">↻</button></header><button id="olderMessages" hidden style="margin:8px auto">Load older messages</button><div class="chatbody" id="messageList" role="log" aria-label="Conversation messages" hidden></div><p id="chatNotice" class="chatnotice" role="status"></p><form id="composer" class="composer" hidden><div class="replybar" id="replyBar" hidden><span id="replyText"></span><button type="button" id="cancelReply" aria-label="Cancel reply">×</button></div><div class="emoji" id="emojiPicker" hidden></div><div id="attachmentBar" class="replybar" hidden><span id="attachmentName"></span><label><input id="voiceClip" type="checkbox">Voice note (M4A)</label><button type="button" id="clearAttachment">×</button></div><input id="attachment" type="file" accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,audio/*,.m4a" hidden><div class="composebar"><button type="button" id="attachBtn" title="Attach media" aria-label="Attach media">＋</button><button type="button" id="emojiToggle" aria-label="Insert emoji">☺</button><textarea id="message" rows="1" placeholder="Message…" aria-label="Message"></textarea><button class="primary send" id="send" type="submit">Send</button></div><small>Enter to send · Shift+Enter for newline</small></form></div></div>
 <div id="dashboard" class="page" hidden><h1>Overview</h1><p class="muted">Manage your Instagram connection and integrations.</p><div class="grid"><section><h2>Instagram session</h2><div id="connectionStatus" class="statusbig">Connecting</div><p id="info">Not connected</p><div class="row"><button class="primary" id="login">Connect Instagram</button><button id="reconnect">Reconnect</button><button id="disconnect">Disconnect / cancel</button></div><p>Complete login and any verification in Chrome. There is no automatic login deadline.</p><div class="row"><button id="sessionDetails">Session details</button><button id="validateSession">Validate session</button><button id="forgetSession">Remove local session</button></div><pre id="sessionInfo"></pre></section><section><h2>Webhook</h2><p id="webhookInfo">Loading configuration…</p><div class="row"><button id="testWebhook">Test webhook</button><button id="openSettings">Settings</button></div><pre id="webhookResult"></pre></section></div><section><h2>REST API</h2><p>Basic Auth · Use your configured username and password.</p><pre>GET /app/status
 GET /chats
 GET /chat/{key}/messages
@@ -33,6 +33,12 @@ const id=v=>typeof v==='string'?v:typeof v==='number'&&Number.isSafeInteger(v)?S
 const str=v=>typeof v==='string'?v:'';
 const firstID=(...v)=>v.map(id).find(Boolean)||'';
 const firstText=(...v)=>v.map(str).find(Boolean)||'';
+function cdn(v){try{const u=new URL(v);return u.protocol==='https:'&&(u.hostname.endsWith('.cdninstagram.com')||u.hostname.endsWith('.fbcdn.net'))&&!u.username&&!u.password?u.href:''}catch{return ''}}
+function parseMedia(c){
+ c=obj(c);const a=obj(c.attachment||c.animated_media||arr(c.attachments)[0]||arr(c.videos)[0]||arr(c.audio_attachments)[0]);
+ const url=cdn(firstText(a.attachment_cdn_url,a.url)),type=firstText(c.__typename).toLowerCase();
+ if(!url)return null;return {url,kind:type.includes('video')?'video':type.includes('audio')||type.includes('voice')?'audio':'image'};
+}
 function parseMessage(n,viewer){
  n=obj(n);const content=obj(n.content),sender=obj(n.sender),user=obj(sender.user_dict);
  const mid=firstID(n.message_id,n.id,n.item_id),uid=firstID(sender.igid,user.id,sender.id,n.user_id);
@@ -40,7 +46,7 @@ function parseMessage(n,viewer){
  const text=firstText(n.text_body,content.text_body,content.xma_text_body,n.text);
  const ts=Number(n.timestamp_ms||0);
  const own=typeof n.is_sent_by_viewer==='boolean'?n.is_sent_by_viewer:typeof n.is_from_me==='boolean'?n.is_from_me:!!uid&&uid===viewer;
- return {id:mid,uid,own,text:text||('['+(type||'Unsupported message')+']'),ts:Number.isFinite(ts)?ts:0,who:firstText(user.username,sender.username,user.full_name)};
+ return {id:mid,uid,own,media:parseMedia(content),text:text||('['+(type||'Unsupported message')+']'),ts:Number.isFinite(ts)?ts:0,who:firstText(user.username,sender.username,user.full_name)};
 }
 function pageCursor(conn){const p=obj(obj(conn).page_info);return p.has_next_page===true?firstText(p.end_cursor):''}
 function readMessages(t,viewer){
@@ -98,7 +104,7 @@ el('openConnection').onclick=()=>showPage('dashboard');el('openSettings').onclic
 el('localAddress').textContent=location.host;
 let theme;try{theme=localStorage.getItem('gramrift-theme')}catch{}document.documentElement.dataset.theme=theme||((matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light');
 el('theme').onclick=()=>{const v=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=v;try{localStorage.setItem('gramrift-theme',v)}catch{}};
-function updateComposer(){el('send').disabled=!selected?.sendId||!isConnected()||sending;el('message').disabled=!selected||!isConnected();el('refreshThread').disabled=!selected?.key||!isConnected()}
+function updateComposer(){el('send').disabled=!(el('attachment').files.length?selected?.fbid:selected?.sendId)||!isConnected()||sending;el('attachBtn').disabled=!selected?.fbid||!isConnected()||sending;el('message').disabled=!selected||!isConnected();el('refreshThread').disabled=!selected?.key||!isConnected()}
 function renderList(){
  const q=el('searchChats').value.trim().toLowerCase(),list=el('threadList');const scroll=list.scrollTop;list.replaceChildren();
  const visible=threads.filter(t=>[t.title,...t.names,t.preview].join(' ').toLowerCase().includes(q));
@@ -134,7 +140,7 @@ function renderMessages(forceBottom=false){
   const d=day(m.ts);if(d&&d!==lastDay){list.append(node('div','day',d));lastDay=d}
   const line=node('div','message'+(m.own?' me':'')),bubble=node('div','bubble');
   if(!m.own&&selected?.group)bubble.append(node('span','who',m.who||m.uid||'Participant'));
-  bubble.append(document.createTextNode(m.text));bubble.append(node('time','',fmt(m.ts)));
+  if(m.media?.url){const media=node(m.media.kind==='image'?'img':m.media.kind);media.src=m.media.url;media.style.cssText='display:block;max-width:100%;max-height:320px;border-radius:8px;margin-bottom:5px';media.referrerPolicy='no-referrer';if(m.media.kind==='image'){media.loading='lazy';media.alt='Message attachment'}else{media.controls=true;media.preload='none'}bubble.append(media)}bubble.append(document.createTextNode(m.text));bubble.append(node('time','',fmt(m.ts)));
   const b=node('button','replybtn','↩');b.type='button';b.title='Reply';b.setAttribute('aria-label','Reply to message');b.onclick=()=>{setReply(m);el('message').focus()};
   if(m.own)line.append(b,bubble);else line.append(bubble,b);list.append(line);
  }
@@ -145,17 +151,17 @@ function choose(t){
  if(selected&&selected.id!==t.id)drafts.set(selected.id,el('message').value);
  const changed=selected?.id!==t.id;selected=t;detailEpoch++;
  el('chats').dataset.selected='true';el('emptyChat').hidden=true;el('chatHeader').hidden=false;el('messageList').hidden=false;el('composer').hidden=false;el('chatAvatar').textContent=t.title.slice(0,1).toUpperCase();el('chatName').textContent=t.title;el('chatSubtitle').textContent=t.group?'Group conversation':t.names.length?'@'+t.names[0]:'Instagram Direct';
- if(changed){historyCursor='';el('olderMessages').hidden=true;messages=[];el('message').value=drafts.get(t.id)||'';setReply(null);mergeMessages(t.messages,true);renderMessages(true)}
+ if(changed){clearAttachment();historyCursor='';el('olderMessages').hidden=true;messages=[];el('message').value=drafts.get(t.id)||'';setReply(null);mergeMessages(t.messages,true);renderMessages(true)}
  el('chatNotice').textContent=t.key?'':'History unavailable: no thread key returned.';renderList();updateComposer();loadThread();
 }
-function closeChat(){if(selected)drafts.set(selected.id,el('message').value);selected=null;detailEpoch++;historyCursor='';el('olderMessages').hidden=true;messages=[];setReply(null);el('chats').dataset.selected='false';el('emptyChat').hidden=false;el('chatHeader').hidden=true;el('messageList').hidden=true;el('messageList').replaceChildren();el('composer').hidden=true;el('message').value='';el('chatNotice').textContent='';renderList();updateComposer()}
+function closeChat(){if(selected)drafts.set(selected.id,el('message').value);selected=null;clearAttachment();detailEpoch++;historyCursor='';el('olderMessages').hidden=true;messages=[];setReply(null);el('chats').dataset.selected='false';el('emptyChat').hidden=false;el('chatHeader').hidden=true;el('messageList').hidden=true;el('messageList').replaceChildren();el('composer').hidden=true;el('message').value='';el('chatNotice').textContent='';renderList();updateComposer()}
 async function loadThread(){
  if(!selected?.key||!isConnected())return;
  if(threadBusy){detailPending=true;return}
  const t=selected,e=epoch,d=detailEpoch;threadBusy=true;el('chatNotice').textContent='Loading recent messages…';
  try{
   const raw=await api('/chat/'+encodeURIComponent(t.key)+'/messages');if(e!==epoch||d!==detailEpoch)return;
-  historyCursor=pageCursor(raw.slide_messages);el('olderMessages').hidden=!historyCursor||!t.fbid;mergeMessages(readMessages(raw,t.viewer||account));renderMessages();el('chatNotice').textContent='Latest available messages · media shown as placeholders';
+  historyCursor=pageCursor(raw.slide_messages);el('olderMessages').hidden=!historyCursor||!t.fbid;mergeMessages(readMessages(raw,t.viewer||account));renderMessages();el('chatNotice').textContent='Latest available messages';
  }catch(err){if(e===epoch&&d===detailEpoch)el('chatNotice').textContent=err.message}
  finally{threadBusy=false;if(detailPending){detailPending=false;if(selected)loadThread()}}
 }
@@ -174,17 +180,23 @@ el('backChat').onclick=closeChat;el('searchChats').oninput=renderList;el('inbox'
 el('emojiToggle').onclick=()=>el('emojiPicker').hidden=!el('emojiPicker').hidden;
 for(const emoji of ['😀','😂','❤️','👍','🔥','😍','🙏','😅','🎉','🥹']){const b=node('button','',emoji);b.type='button';b.onclick=()=>{const t=el('message');t.setRangeText(emoji,t.selectionStart,t.selectionEnd,'end');t.focus();el('emojiPicker').hidden=true};el('emojiPicker').append(b)}
 el('message').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();el('composer').requestSubmit()}};
+function clearAttachment(){el('attachment').value='';el('attachmentBar').hidden=true;el('voiceClip').checked=false}
+el('attachBtn').onclick=()=>el('attachment').click();
+el('clearAttachment').onclick=()=>{clearAttachment();updateComposer()};
+el('attachment').onchange=()=>{const file=el('attachment').files[0];el('attachmentBar').hidden=!file;el('attachmentName').textContent=file?.name||'';el('voiceClip').checked=false;updateComposer()};
+el('markRead').onclick=async()=>{const t=selected,last=messages.at(-1);if(!t?.sendId||!last)return;try{await api('/chat/read','POST',{chat_id:t.sendId,message_id:last.id});el('chatNotice').textContent='Read request accepted'}catch(e){el('chatNotice').textContent=e.message}};
+el('muteChat').onclick=async()=>{const t=selected;if(!t?.fbid)return;const input=prompt('Mute duration: -1 forever, 0 unmute, 28800 eight hours, 86400 one day','-1');if(input===null||!['-1','0','28800','86400'].includes(input))return;try{await api('/chat/mute','POST',{thread_fbid:t.fbid,seconds:Number(input)});el('chatNotice').textContent='Mute request accepted'}catch(e){el('chatNotice').textContent=e.message}};
 el('composer').onsubmit=async e=>{
- e.preventDefault();const t=selected,text=el('message').value.trim(),quote=reply,ep=epoch;if(!t?.sendId||!text||sending||!isConnected())return;
+ e.preventDefault();const t=selected,text=el('message').value.trim(),quote=reply,ep=epoch,file=el('attachment').files[0];if(!t||(!file&&!text)||!(file?t.fbid:t.sendId)||sending||!isConnected())return;if(file&&text){el('chatNotice').textContent='Send media and text separately; captions are not supported.';return}
  sending=true;updateComposer();el('chatNotice').textContent='Sending…';
  try{
-  const result=await api('/send/message','POST',{chat_id:t.sendId,message:text,reply_to_message_id:quote?.id||''});
+  let result;if(file){const data=new FormData();data.append('thread_fbid',t.fbid);data.append('file',file);data.append('voice',String(el('voiceClip').checked));data.append('reply_to_message_id',quote?.id||'');const res=await fetch('/send/media',{method:'POST',credentials:'same-origin',body:data});result=await res.json();if(!res.ok)throw Error(result.error||'Upload failed')}else{result=await api('/send/message','POST',{chat_id:t.sendId,message:text,reply_to_message_id:quote?.id||''})}
   if(ep!==epoch)return;
   const mid=firstID(result.message_id,result.id);if(!mid)throw Error('Send confirmation missing. Check the conversation before retrying.');
-  const m={id:mid,uid:account,own:true,text,ts:Number(result.timestamp_ms)||Date.now(),who:'You'};
+  const m={id:mid,uid:account,own:true,text:file?'[Attachment]':text,ts:Number(result.timestamp_ms)||Date.now(),who:'You'};
   const prior=confirmed.get(t.id)||[];confirmed.set(t.id,[...prior.filter(x=>x.id!==mid),m].slice(-100));drafts.delete(t.id);
-  const row=threads.find(x=>x.id===t.id);if(row){row.preview=text;row.ts=m.ts;threads.sort((a,b)=>b.ts-a.ts)}
-  if(selected?.id===t.id){if(el('message').value.trim()===text)el('message').value='';setReply(null);mergeMessages([m]);renderMessages(true);el('chatNotice').textContent='Sent';loadThread()}
+  const row=threads.find(x=>x.id===t.id);if(row){row.preview=m.text;row.ts=m.ts;threads.sort((a,b)=>b.ts-a.ts)}
+  if(selected?.id===t.id){if(el('message').value.trim()===text)el('message').value='';clearAttachment();setReply(null);mergeMessages([m]);renderMessages(true);el('chatNotice').textContent='Sent';loadThread()}
   renderList();
  }catch(err){if(ep===epoch&&selected?.id===t.id)el('chatNotice').textContent=err.message+' · Check Instagram before retrying.'}
  finally{sending=false;updateComposer()}
