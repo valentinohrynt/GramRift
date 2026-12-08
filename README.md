@@ -15,7 +15,7 @@ Install Go 1.23+ and Chrome or Chromium. In PowerShell:
     go mod tidy
     go run ./cmd/gramrift
 
-Open http://127.0.0.1:8080. Read the gateway access key locally with Get-Content .\data\api-key. Unlock the dashboard, click Connect Instagram, complete login and any verification in the browser, then wait for CONNECTED. Do not share the key, session or browser profile.
+Open http://127.0.0.1:18743. Read the gateway access key locally with Get-Content .\data\api-key. Unlock the dashboard, click Connect Instagram, complete login and any verification in the browser, then wait for CONNECTED. Do not share the key, session or browser profile.
 
 Optional environment: GRAMRIFT_CHROME (browser executable), GRAMRIFT_DATA, GRAMRIFT_ADDR (loopback only), GRAMRIFT_API_KEY (minimum 32 characters), GRAMRIFT_WEBHOOK_URL, GRAMRIFT_WEBHOOK_SECRET (minimum 32 characters).
 
@@ -33,6 +33,15 @@ Optional environment: GRAMRIFT_CHROME (browser executable), GRAMRIFT_DATA, GRAMR
 Media sending/download, MQTT fallback, full chat UI, message pagination, reactions/read receipts, multi-account, Docker remote authentication, protocol fixture regression and verified long-running live reliability. See [protocol maintenance](docs/PROTOCOL.md) for scope and live test gates.
 
 [API documentation](docs/API.md) · [Protocol maintenance](docs/PROTOCOL.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+## Local port configuration
+
+GramRift defaults to 127.0.0.1:18743, separate from common Laravel (8000), Next.js/Node.js (3000), Vite (5173) and GOWA (3000/8080 depending on configuration) development ports. Set a different port if needed before launching:
+
+    $env:GRAMRIFT_ADDR = "127.0.0.1:18744"
+    go run ./cmd/gramrift
+
+A bind failure is reported explicitly; GramRift does not terminate other services or silently move to a different port. The API and GUI share the same listener. Actual port availability depends on the host.
 
 ## Security
 

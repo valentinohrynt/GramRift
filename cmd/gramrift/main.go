@@ -69,9 +69,11 @@ func main(){
   w.Header().Set("Cache-Control","no-store");w.Header().Set("X-Content-Type-Options","nosniff");w.Header().Set("X-Frame-Options","DENY");w.Header().Set("Referrer-Policy","no-referrer");w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'")
   mux.ServeHTTP(w,r)
  })
- addr:=env("GRAMRIFT_ADDR","127.0.0.1:8080");h,_,e:=net.SplitHostPort(addr);if e!=nil||(h!="127.0.0.1"&&h!="localhost"&&h!="::1"){log.Fatal("initial release only supports loopback bind")}
+ addr:=env("GRAMRIFT_ADDR","127.0.0.1:18743");h,_,e:=net.SplitHostPort(addr);if e!=nil||(h!="127.0.0.1"&&h!="localhost"&&h!="::1"){log.Fatal("initial release only supports loopback bind")}
  server:=&http.Server{Addr:addr,Handler:handler,ReadHeaderTimeout:5*time.Second,ReadTimeout:20*time.Second,WriteTimeout:60*time.Second,IdleTimeout:60*time.Second}
  go func(){<-ctx.Done();g.Stop();c,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel();_ =server.Shutdown(c)}()
- fmt.Printf("GramRift: http://%s\nAPI key: read %s or GRAMRIFT_API_KEY\n",addr,filepath.Join(dir,"api-key"))
- if e=server.ListenAndServe();e!=nil&&e!=http.ErrServerClosed{log.Fatal(e)}
+ listener,e:=net.Listen("tcp",addr);if e!=nil{log.Fatalf("Cannot bind GramRift to %s: %v. Stop the conflicting service or set GRAMRIFT_ADDR to another loopback port (example: 127.0.0.1:18744).",addr,e)}
+ defer listener.Close()
+ fmt.Printf("GramRift: http://%s\nAPI key: read %s or GRAMRIFT_API_KEY\n",listener.Addr(),filepath.Join(dir,"api-key"))
+ if e=server.Serve(listener);e!=nil&&e!=http.ErrServerClosed{log.Fatal(e)}
 }

@@ -1,6 +1,6 @@
 # API v1 (experimental)
 
-Default: http://127.0.0.1:8080. All /api/v1 routes require Authorization: Bearer YOUR_KEY. /health is public on loopback.
+Default: http://127.0.0.1:18743. Override with GRAMRIFT_ADDR if necessary. All /api/v1 routes require Authorization: Bearer YOUR_KEY. /health is public on loopback.
 
 | Method | Path | Behavior |
 |---|---|---|
