@@ -20,7 +20,7 @@ const fixtures={
  '/app/settings':settings,
  '/app/events':[{id:'fixture-event',event:'message.received',account_id:'1',timestamp:new Date(now-1000).toISOString(),data:{thread_id:thread.thread_id,message_id:'mid.1',text:'Hello'},delivery:{configured:true,delivered:true,total:1,completed:1}}],
  '/chats':{id:'1',threads_by_folder:{edges:[{node:{as_ig_direct_thread:thread}}],page_info:{has_next_page:false}}},
- '/chat/'+thread.thread_key+'/messages':thread
+ ['/chat/'+thread.thread_key+'/messages']:thread
 };
 const server=createServer((req,res)=>{
  const url=new URL(req.url,'http://127.0.0.1');
