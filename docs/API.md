@@ -14,6 +14,9 @@ Base URL: http://127.0.0.1:18743. All routes except /health use HTTP Basic Authe
 | POST | /send/message | Send text to an existing Instagram thread FBID |
 | GET | /app/events | Recent events and delivery states |
 | POST | /app/webhook/test | Send a synthetic test event |
+| GET | /app/settings | Read settings without credentials or secret |
+| PUT | /app/settings | Validate and persist full settings object; blank secret/auth preserve existing values |
+| POST | /app/settings/webhook-secret | Explicit authenticated reveal of current signing secret |
 
 Example (PowerShell):
 
@@ -23,7 +26,7 @@ Send JSON to /send/message: {"chat_id":"THREAD_FBID","message":"Hello","reply_to
 
 ## Webhook
 
-Copy .env.example to .env. Set INSTAGRAM_WEBHOOK to your HTTPS endpoint or local HTTP endpoint. Optional INSTAGRAM_WEBHOOK_SECRET must contain at least 32 characters. If unset, a random key is generated and persisted in data/webhook-secret. Legacy GRAMRIFT_WEBHOOK_URL / GRAMRIFT_WEBHOOK_SECRET variables remain accepted.
+Use dashboard Settings to configure the HTTPS or local HTTP webhook endpoint. Before the first UI save, .env can also seed INSTAGRAM_WEBHOOK. Optional INSTAGRAM_WEBHOOK_SECRET must contain at least 32 characters. If unset when enabling webhook, a random key is generated and persisted locally. UI settings override initial environment values. Legacy GRAMRIFT_WEBHOOK_URL / GRAMRIFT_WEBHOOK_SECRET variables remain accepted.
 
 INSTAGRAM_WEBHOOK_EVENTS controls message, message.deleted and stream.resnapshot. INSTAGRAM_WEBHOOK_INCLUDE_OUTGOING defaults to false. A synthetic webhook.test event is sent only by the explicit test action.
 
@@ -31,6 +34,6 @@ Public payload example:
 
     {"event":"message","device_id":"123","session_id":"default","event_id":"123:message.received:456","payload":{"id":"456","chat_id":"789","from":"321","is_from_me":false,"body":"Hello","timestamp":"2026-12-08T12:00:00Z"}}
 
-Verify X-Hub-Signature-256 = "sha256=" + hex(HMAC-SHA256(secret, exact HTTP body)). X-GramRift-Event-ID is the stable delivery ID for deduplication. A successful 2xx acknowledges delivery. Durable at-least-once retries, up to 10 attempts, with dead-letter status. Filtered events remain journaled but are not delivered. Changing a webhook URL does not forward existing events to the new destination. Existing custom signature/envelope consumers must migrate to this format.
+Verify X-Hub-Signature-256 = "sha256=" + hex(HMAC-SHA256(secret, exact HTTP body)). X-GramRift-Event-ID is the stable delivery ID for deduplication. A successful 2xx acknowledges delivery. Durable at-least-once retries, up to 10 attempts, with dead-letter status. Filtered events remain journaled but are not delivered. Changing a webhook URL does not forward existing events to the new destination. Existing custom signature/envelope consumers must migrate to this format. Settings changes affect future deliveries; an in-flight request may finish. Server host/port/UI changes require restart. For PUT /app/settings use host, port, basic_auth, ui_enabled, chrome, auto_reconnect, webhook_url, webhook_secret, webhook_events (array), include_outgoing. Auth/secret are write-only unless the explicit webhook secret reveal endpoint is called.
 
 No guarantee of protocol completeness; recovery after a resnapshot may have gaps. No E2EE support. Not a drop-in WhatsApp API replacement.

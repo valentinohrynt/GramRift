@@ -16,6 +16,7 @@ import(
  "os/signal"
  "path/filepath"
  "strings"
+ "strconv"
  "time"
  "github.com/valentinohrynt/GramRift/internal/gateway"
  "github.com/valentinohrynt/GramRift/internal/store"
@@ -40,19 +41,24 @@ func safeInput(r *http.Request,v any)error{d:=json.NewDecoder(io.LimitReader(r.B
 func main(){
  if e:=loadDotEnv(".env");e!=nil{log.Fatal(e)}
  addr,e:=localAddr();if e!=nil{log.Fatal(e)}
- accounts,e:=parseAuth(env("APP_BASIC_AUTH","admin:admin"));if e!=nil{log.Fatal(e)}
  dir,e:=filepath.Abs(env("GRAMRIFT_DATA","data"));if e!=nil{log.Fatal(e)};if e=os.MkdirAll(dir,0700);e!=nil{log.Fatal(e)}
  target:=strings.TrimSpace(env("INSTAGRAM_WEBHOOK",os.Getenv("GRAMRIFT_WEBHOOK_URL")))
  secret:="";if target!=""{secret,e=webhookSecret(dir);if e!=nil{log.Fatal(e)}}
- if e=webhook.Validate(target,secret);e!=nil{log.Fatal(e)}
- filter,e:=webhook.NewFilter(os.Getenv("INSTAGRAM_WEBHOOK_EVENTS"),env("INSTAGRAM_WEBHOOK_INCLUDE_OUTGOING","false"));if e!=nil{log.Fatal(e)}
+ host,portText,_:=net.SplitHostPort(addr);port,e:=strconv.Atoi(portText);if e!=nil{log.Fatal("invalid APP_PORT")}
+ uiEnabled,e:=strconv.ParseBool(env("APP_UI_ENABLED","true"));if e!=nil{log.Fatal("invalid APP_UI_ENABLED")}
+ outgoing,e:=strconv.ParseBool(env("INSTAGRAM_WEBHOOK_INCLUDE_OUTGOING","false"));if e!=nil{log.Fatal("invalid INSTAGRAM_WEBHOOK_INCLUDE_OUTGOING")}
+ auto,e:=strconv.ParseBool(env("INSTAGRAM_AUTO_RECONNECT","true"));if e!=nil{log.Fatal("invalid INSTAGRAM_AUTO_RECONNECT")}
+ settings,e:=OpenSettings(dir,Settings{Host:host,Port:port,Auth:env("APP_BASIC_AUTH","admin:admin"),UIEnabled:uiEnabled,Chrome:os.Getenv("GRAMRIFT_CHROME"),AutoReconnect:auto,WebhookURL:target,WebhookSecret:secret,WebhookEvents:os.Getenv("INSTAGRAM_WEBHOOK_EVENTS"),IncludeOutgoing:outgoing});if e!=nil{log.Fatal(e)}
+ initial:=settings.Get();addr=initial.Address();uiEnabled=initial.UIEnabled
  s,e:=store.Open(filepath.Join(dir,"gateway.db"));if e!=nil{log.Fatal(e)};defer s.DB.Close()
  ctx,cancel:=signal.NotifyContext(context.Background(),os.Interrupt);defer cancel()
- g:=gateway.New(ctx,dir,os.Getenv("GRAMRIFT_CHROME"),target,s)
- go webhook.Run(ctx,s,target,secret,filter)
- if _,e=os.Stat(filepath.Join(dir,"session.json"));e==nil{_ =g.Start(false)}
+ g:=gateway.New(ctx,dir,initial.Chrome,initial.WebhookURL,s)
+ go webhook.RunDynamic(ctx,s,func()(string,string,webhook.Filter){
+  c:=settings.Get();filter,_:=webhook.NewFilter(c.WebhookEvents,strconv.FormatBool(c.IncludeOutgoing));return c.WebhookURL,c.WebhookSecret,filter
+ })
+ if _,e=os.Stat(filepath.Join(dir,"session.json"));e==nil&&initial.AutoReconnect{_ =g.Start(false)}
  mux:=http.NewServeMux()
- mux.HandleFunc("GET /{$}",func(w http.ResponseWriter,r *http.Request){if env("APP_UI_ENABLED","true")=="false"{http.NotFound(w,r);return};b,_:=web.ReadFile("index.html");w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b)})
+ mux.HandleFunc("GET /{$}",func(w http.ResponseWriter,r *http.Request){if !uiEnabled{http.NotFound(w,r);return};b,_:=web.ReadFile("index.html");w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b)})
  mux.HandleFunc("GET /health",func(w http.ResponseWriter,r *http.Request){write(w,200,map[string]string{"status":"ok"})})
  api:=http.NewServeMux()
  api.HandleFunc("GET /api/v1/status",func(w http.ResponseWriter,r *http.Request){write(w,200,g.Status())})
@@ -87,24 +93,36 @@ func main(){
   key:=r.PathValue("key");if strings.Contains(key,"/"){fail(w,400,"invalid chat ID");return}
   copy:=r.Clone(r.Context());copy.URL.Path="/api/v1/threads/"+key;api.ServeHTTP(w,copy)
  })
- mux.HandleFunc("GET /app/info",func(w http.ResponseWriter,r *http.Request){write(w,200,map[string]any{"name":"GramRift","webhook_configured":target!="","webhook_events":filter.Events(),"webhook_include_outgoing":filter.Outgoing})})
+ mux.HandleFunc("GET /app/info",func(w http.ResponseWriter,r *http.Request){c:=settings.Get();filter,_:=webhook.NewFilter(c.WebhookEvents,strconv.FormatBool(c.IncludeOutgoing));write(w,200,map[string]any{"name":"GramRift","webhook_configured":c.WebhookURL!="","webhook_events":filter.Events(),"webhook_include_outgoing":filter.Outgoing})})
  mux.HandleFunc("POST /app/webhook/test",func(w http.ResponseWriter,r *http.Request){
-  if target==""{fail(w,409,"configure INSTAGRAM_WEBHOOK first");return}
-  if e:=webhook.Test(r.Context(),target,secret);e!=nil{fail(w,502,"webhook test failed: "+e.Error());return}
+  c:=settings.Get();if c.WebhookURL==""{fail(w,409,"configure webhook in Settings first");return}
+  if e:=webhook.Test(r.Context(),c.WebhookURL,c.WebhookSecret);e!=nil{fail(w,502,"webhook test failed: "+e.Error());return}
   write(w,200,map[string]string{"status":"delivered"})
+ })
+ mux.HandleFunc("GET /app/settings",func(w http.ResponseWriter,r *http.Request){write(w,200,settings.Get().Public(addr,uiEnabled))})
+ mux.HandleFunc("PUT /app/settings",func(w http.ResponseWriter,r *http.Request){
+  var in SettingsInput
+  if e:=safeInput(r,&in);e!=nil{fail(w,400,"invalid settings JSON");return}
+  updated,e:=settings.Update(in,addr);if e!=nil{fail(w,400,e.Error());return}
+  g.Configure(updated.Chrome,updated.WebhookURL)
+  write(w,200,updated.Public(addr,uiEnabled))
+ })
+ mux.HandleFunc("POST /app/settings/webhook-secret",func(w http.ResponseWriter,r *http.Request){
+  // Explicit admin action; never include the secret in the normal settings response.
+  write(w,200,map[string]string{"secret":settings.Get().WebhookSecret})
  })
  handler:=http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   // Protect local browser endpoints from cross-origin form submissions and DNS rebinding.
   host:=r.Host;if h,_,e:=net.SplitHostPort(host);e==nil{host=h}
   if host!="localhost"&&host!="127.0.0.1"&&host!="[::1]"&&host!="::1"{fail(w,403,"local host required");return}
   w.Header().Set("Cache-Control","no-store");w.Header().Set("X-Content-Type-Options","nosniff");w.Header().Set("X-Frame-Options","DENY");w.Header().Set("Referrer-Policy","no-referrer");w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'")
-  basicMiddleware(mux,accounts).ServeHTTP(w,r)
+  accounts,_:=parseAuth(settings.Get().Auth);basicMiddleware(mux,accounts).ServeHTTP(w,r)
  })
  server:=&http.Server{Addr:addr,Handler:handler,ReadHeaderTimeout:5*time.Second,ReadTimeout:20*time.Second,WriteTimeout:60*time.Second,IdleTimeout:60*time.Second}
  go func(){<-ctx.Done();g.Stop();c,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel();_ =server.Shutdown(c)}()
  listener,e:=net.Listen("tcp",addr);if e!=nil{log.Fatalf("Cannot bind GramRift to %s: %v. Stop the conflicting service or set GRAMRIFT_ADDR to another loopback port (example: 127.0.0.1:18744).",addr,e)}
  defer listener.Close()
  fmt.Printf("GramRift: http://%s\nAuthentication: HTTP Basic (APP_BASIC_AUTH)\n",listener.Addr())
- if target!=""{log.Print("Webhook enabled; configure INSTAGRAM_WEBHOOK_SECRET or read data/webhook-secret locally") }
+ if initial.WebhookURL!=""{log.Print("Webhook enabled; manage it in dashboard Settings") }
  if e=server.Serve(listener);e!=nil&&e!=http.ErrServerClosed{log.Fatal(e)}
 }

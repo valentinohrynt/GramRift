@@ -71,9 +71,12 @@ func Test(ctx context.Context,target,secret string)error{
  return deliver(ctx,httpClient(),target,secret,id,string(b))
 }
 func Run(ctx context.Context,s *store.Store,target,secret string,filter Filter){
- if target==""{return}
+ RunDynamic(ctx,s,func()(string,string,Filter){return target,secret,filter})
+}
+func RunDynamic(ctx context.Context,s *store.Store,configuration func()(string,string,Filter)){
  client:=httpClient();t:=time.NewTicker(time.Second);defer t.Stop()
  for {select{case <-ctx.Done():return;case <-t.C:}
+  target,secret,filter:=configuration();if target==""{continue}
   d,e:=s.Due(ctx);if e!=nil{if e!=sql.ErrNoRows{log.Print("webhook queue read error")};continue}
   // Never forward historical events to a different target.
   if d.Target!=target{if e=s.Complete(ctx,d,false);e!=nil{log.Print("webhook queue update error")};continue}

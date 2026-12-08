@@ -17,9 +17,11 @@ Install Go 1.23+ and Chrome or Chromium. In PowerShell:
 
 Open http://127.0.0.1:18743. The browser prompts for HTTP Basic Authentication. Default local credentials: admin / admin. Click Connect Instagram, complete the official browser login and any security verification, then wait for CONNECTED.
 
-To customize configuration, copy .env.example to .env (PowerShell: Copy-Item .env.example .env). Environment variables override .env. APP_BASIC_AUTH accepts username:password or comma-separated accounts. The GUI and REST API use the same Basic Auth. No separate API key is required. Change the default password before sharing access.
+Open **Settings** in the dashboard to manage server host/port, dashboard availability, Basic Auth credentials, Chrome executable, automatic session reconnect, webhook URL/signing secret/event filters and outgoing events. Webhook and credential changes apply immediately; host, port and UI availability require restart. Browser path applies on the next login.
 
-To receive webhooks, set INSTAGRAM_WEBHOOK to your backend endpoint. Optionally set INSTAGRAM_WEBHOOK_SECRET to your own random secret (32+ characters); otherwise a random secret is saved locally in data/webhook-secret. Restart and use Test webhook in the dashboard.
+Settings are stored in data/settings.json and override the initial .env configuration on subsequent starts. No manual .env edits are required for normal operation. The storage directory (GRAMRIFT_DATA) remains a startup-only option. To recover from an incorrect setting, stop GramRift and rename data/settings.json, then restart using the .env/default configuration. This preserves the session and event database. Change the default password before sharing access.
+
+For webhook integration, enter the destination URL in Settings, save, and click Test saved webhook. Generate or explicitly reveal the signing secret only when configuring your trusted receiver.
 
 ## Implemented (experimental)
 
@@ -38,7 +40,7 @@ Media sending/download, MQTT fallback, full chat UI, message pagination, reactio
 
 ## Local port configuration
 
-GramRift defaults to 127.0.0.1:18743, separate from common Laravel (8000), Next.js/Node.js (3000), Vite (5173) and GOWA (3000/8080 depending on configuration) development ports. Set a different port if needed before launching:
+GramRift defaults to 127.0.0.1:18743, separate from common Laravel (8000), Next.js/Node.js (3000), Vite (5173) and GOWA (3000/8080 depending on configuration) development ports. Change the port in Settings (restart required). Before the first saved UI configuration, it can also be set before launching:
 
     $env:APP_PORT = "18744"
     go run ./cmd/gramrift

@@ -21,6 +21,8 @@ type Gateway struct{
  store *store.Store
 }
 func New(ctx context.Context,dir,browser,target string,s *store.Store)*Gateway{return &Gateway{root:ctx,dir:dir,browser:browser,target:target,state:"DISCONNECTED",store:s}}
+func (g *Gateway) Configure(browser,target string){g.mu.Lock();g.browser=browser;g.target=target;g.mu.Unlock()}
+func (g *Gateway) Target()string{g.mu.RLock();defer g.mu.RUnlock();return g.target}
 func (g *Gateway) Status()map[string]any{g.mu.RLock();defer g.mu.RUnlock();return map[string]any{"state":g.state,"account_id":g.account,"reason":g.reason,"active":g.active,"protocol":instagram.DefaultProfile.Version,"webhook_configured":g.target!=""}}
 func (g *Gateway) status(state,reason string){g.mu.Lock();g.state=state;g.reason=reason;g.mu.Unlock()}
 func (g *Gateway) Account()string{g.mu.RLock();defer g.mu.RUnlock();return g.account}
@@ -30,11 +32,11 @@ func (g *Gateway) save(s instagram.Session)error{
 }
 func (g *Gateway) Start(login bool)error{
  g.mu.Lock();if g.active{g.mu.Unlock();return errors.New("session operation already active")}
- ctx,cancel:=context.WithCancel(g.root);g.active=true;g.cancel=cancel;g.state="STARTING";g.reason="";g.mu.Unlock()
+ browser:=g.browser;ctx,cancel:=context.WithCancel(g.root);g.active=true;g.cancel=cancel;g.state="STARTING";g.reason="";g.mu.Unlock()
  go func(){
   defer func(){g.mu.Lock();g.active=false;g.client=nil;g.cancel=nil;if ctx.Err()!=nil{g.state="DISCONNECTED";g.reason=""};g.mu.Unlock();cancel()}()
   var session instagram.Session;var e error
-  if login{session,e=instagram.BrowserLogin(ctx,filepath.Join(g.dir,"browser-profile"),g.browser,func(s string){g.status(s,"")})}else{
+  if login{session,e=instagram.BrowserLogin(ctx,filepath.Join(g.dir,"browser-profile"),browser,func(s string){g.status(s,"")})}else{
    var b []byte;b,e=os.ReadFile(filepath.Join(g.dir,"session.json"));if e==nil{e=json.Unmarshal(b,&session)}
    if e!=nil{g.status("DISCONNECTED","No saved session");return}
   }
@@ -75,7 +77,7 @@ func (g *Gateway) run(ctx context.Context,s instagram.Session){
     data=map[string]any{"message_id":id,"thread_fbid":thread,"sender_id":uid,"text":text,"timestamp_ms":instagram.Int(node["timestamp_ms"]),"content_type":instagram.Str(content["__typename"])}
    }else if kind=="SlideUQPPDeleteMessage"&&id!=""{event="message.deleted";data=map[string]any{"message_id":id,"thread_fbid":instagram.Str(d["thread_fbid"])}}
    eid:="";if event!=""{eid=s.AccountID+":"+event+":"+id}
-   if err:=g.store.Save(ctx,s.AccountID,next,snapshot,eid,event,data,g.target);err!=nil{return err};seq=next;return nil
+   if err:=g.store.Save(ctx,s.AccountID,next,snapshot,eid,event,data,g.Target());err!=nil{return err};seq=next;return nil
   })
   _=g.save(c.Session())
   if ctx.Err()!=nil{return}
@@ -87,7 +89,7 @@ func (g *Gateway) run(ctx context.Context,s instagram.Session){
    inbox,e=c.Inbox(ctx);if e!=nil{g.failure(e);return}
    seq=instagram.Int(inbox["iris_inactive_subscription_uq_seq_id"]);snapshot=instagram.Int(inbox["snapshot_at_ms"]);if seq==0{g.failure(instagram.ErrDrift);return}
    // A new cursor can skip events: expose an explicit reconciliation warning.
-   if e=g.store.Save(ctx,s.AccountID,0,0,s.AccountID+":resnapshot:"+instagram.ID(),"stream.resnapshot",map[string]string{"warning":"Possible gap: reconcile inbox history"},g.target);e!=nil{g.failure(e);return}
+   if e=g.store.Save(ctx,s.AccountID,0,0,s.AccountID+":resnapshot:"+instagram.ID(),"stream.resnapshot",map[string]string{"warning":"Possible gap: reconcile inbox history"},g.Target());e!=nil{g.failure(e);return}
    if e=g.store.ResetCursor(ctx,s.AccountID,seq,snapshot);e!=nil{g.failure(e);return}
    continue
   }
