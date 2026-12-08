@@ -58,7 +58,7 @@ func(g *Gateway) runIris(ctx context.Context,c *instagram.Client,s instagram.Ses
   if ctx.Err()!=nil{return}
   if errors.Is(e,instagram.ErrAuth)||errors.Is(e,instagram.ErrRate)||errors.Is(e,instagram.ErrDrift)||errors.Is(e,instagram.ErrRejected){g.failure(e);return}
   if !readyAt.IsZero()&&time.Since(readyAt)>time.Minute{attempt=0;backoff=time.Second}
-  g.mu.Lock();g.reconnectCount++;g.mu.Unlock();g.status("RECONNECTING","Iris transport interrupted")
+  g.mu.Lock();g.reconnectCount++;g.mu.Unlock();g.status("RECONNECTING","Iris transport interrupted");g.recoverAfterGap(ctx,c,s.AccountID)
   timer:=time.NewTimer(backoff);select{case <-ctx.Done():timer.Stop();return;case <-timer.C:};backoff=min(30*time.Second,backoff*2)
  }
  if ctx.Err()==nil{g.status("FAILED","Iris transport repeatedly failed")}

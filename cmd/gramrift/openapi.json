@@ -1325,6 +1325,42 @@
           }
         }
       }
+    },
+    "/app/recovery": {
+      "get": {
+        "summary": "Read opt-in bounded recovery setting",
+        "responses": {
+          "200": {
+            "description": "Recovery setting"
+          }
+        }
+      },
+      "put": {
+        "summary": "Enable or disable recent text event recovery",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "example": {
+                "enabled": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved"
+          }
+        }
+      }
     }
   }
 }

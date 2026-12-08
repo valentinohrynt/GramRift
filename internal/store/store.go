@@ -26,6 +26,8 @@ func Open(path string)(*Store,error){
  "CREATE TABLE IF NOT EXISTS cursors(account TEXT PRIMARY KEY, seq INTEGER NOT NULL, snapshot INTEGER NOT NULL)",
  "CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY, account TEXT NOT NULL, kind TEXT NOT NULL, created INTEGER NOT NULL, body TEXT NOT NULL, target TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next INTEGER NOT NULL DEFAULT 0, delivered INTEGER NOT NULL DEFAULT 0, dead INTEGER NOT NULL DEFAULT 0)",
  "CREATE INDEX IF NOT EXISTS events_delivery ON events(delivered,dead,next,created)",
+ "CREATE INDEX IF NOT EXISTS events_message_alias ON events(account,json_extract(body,'$.data.message_id')) WHERE kind IN ('message.received','message.sent')",
+ "CREATE INDEX IF NOT EXISTS events_item_alias ON events(account,json_extract(body,'$.data.item_id')) WHERE kind IN ('message.received','message.sent')",
  "CREATE TABLE IF NOT EXISTS webhook_deliveries(event_id TEXT NOT NULL, target TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next INTEGER NOT NULL DEFAULT 0, delivered INTEGER NOT NULL DEFAULT 0, dead INTEGER NOT NULL DEFAULT 0, skipped INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(event_id,target))",
  "CREATE INDEX IF NOT EXISTS webhook_deliveries_due ON webhook_deliveries(delivered,dead,skipped,next)",
  "INSERT OR IGNORE INTO webhook_deliveries(event_id,target,attempts,next,delivered,dead) SELECT id,target,attempts,next,delivered,dead FROM events WHERE target<>\x27\x27",
@@ -39,6 +41,13 @@ func (s *Store) Cursor(ctx context.Context,account string)(seq,snapshot int64,e 
 }
 func (s *Store) Save(ctx context.Context,account string,seq,snapshot int64,id,kind string,data any,target string)error{
  tx,e:=s.DB.BeginTx(ctx,nil);if e!=nil{return e};defer tx.Rollback()
+ if id!=""&&(kind=="message.received"||kind=="message.sent"){
+  if m,ok:=data.(map[string]any);ok{for _,key:=range []string{"message_id","item_id"}{
+   alias,_:=m[key].(string);if alias==""{continue};var found int
+   if e=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM events WHERE account=? AND kind IN ('message.received','message.sent') AND (json_extract(body,'$.data.message_id')=? OR json_extract(body,'$.data.item_id')=?))",account,alias,alias).Scan(&found);e!=nil{return e}
+   if found==1{id="";break}
+  }}
+ }
  if id!=""{
   b,e:=json.Marshal(map[string]any{"id":id,"event":kind,"account_id":account,"timestamp":time.Now().UTC().Format(time.RFC3339Nano),"data":data});if e!=nil{return e}
   res,e:=tx.ExecContext(ctx,"INSERT OR IGNORE INTO events(id,account,kind,created,body,target,next) VALUES(?,?,?,?,?,?,?)",id,account,kind,time.Now().UnixMilli(),string(b),"",time.Now().Unix());if e!=nil{return e}

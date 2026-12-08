@@ -22,6 +22,9 @@ type Gateway struct{
  transport string
  iris *instagram.Iris
  lastReady,lastDelta time.Time
+ recoveryAt time.Time
+ recoveryCount int
+ recoveryResult string
  cursor int64
  deltaCount,unknownCount,reconnectCount uint64
  store *store.Store
@@ -34,6 +37,7 @@ func (g *Gateway) Status()map[string]any{g.mu.RLock();defer g.mu.RUnlock();retur
 func (g *Gateway) Diagnostics()map[string]any{
  g.mu.RLock();defer g.mu.RUnlock()
  out:=map[string]any{"transport":g.transport,"transport_mode":g.TransportMode(),"protocol_profile":g.protocolVersion(),"state":g.state,"reason":g.reason,"cursor":g.cursor,"deltas":g.deltaCount,"unhandled_deltas":g.unknownCount,"reconnects":g.reconnectCount}
+ out["recovery_enabled"]=g.RecoveryEnabled();out["recovery_result"]=g.recoveryResult;out["recovery_count"]=g.recoveryCount;if !g.recoveryAt.IsZero(){out["recovery_at"]=g.recoveryAt.UTC()}
  if !g.lastReady.IsZero(){out["last_stream_ready"]=g.lastReady.UTC()}
  if !g.lastDelta.IsZero(){out["last_delta"]=g.lastDelta.UTC()}
  return out
@@ -114,7 +118,7 @@ func (g *Gateway) run(ctx context.Context,s instagram.Session){
     content:=instagram.Obj(node["content"]);text:=instagram.Str(node["text_body"]);if text==""{text=instagram.Str(content["text_body"])};if text==""{text=instagram.Str(content["xma_text_body"])}
     thread:=instagram.Str(d["thread_fbid"]);if thread==""{thread=instagram.Str(node["thread_fbid"])}
     event="message.received";if uid==s.AccountID{event="message.sent"}
-    data=map[string]any{"message_id":id,"thread_fbid":thread,"sender_id":uid,"text":text,"timestamp_ms":instagram.Int(node["timestamp_ms"]),"content_type":instagram.Str(content["__typename"])}
+    data=map[string]any{"message_id":id,"item_id":instagram.Str(node["item_id"]),"thread_fbid":thread,"sender_id":uid,"text":text,"timestamp_ms":instagram.Int(node["timestamp_ms"]),"content_type":instagram.Str(content["__typename"])}
    }else if kind=="SlideUQPPDeleteMessage"&&id!=""{event="message.deleted";data=map[string]any{"message_id":id,"thread_fbid":instagram.Str(d["thread_fbid"])}}
    eid:="";if event!=""{eid=s.AccountID+":"+event+":"+id}else if extra,p:=extendedDGW(d);extra!=""{event=extra;data=p;eid=derivedID(s.AccountID,event,"dgw",next,0,p)}
    if err:=g.store.Save(ctx,s.AccountID,next,snapshot,eid,event,data,g.Target());err!=nil{return err};seq=next;g.mu.Lock();g.cursor=seq;g.deltaCount++;g.lastDelta=time.Now();if event==""{g.unknownCount++};g.mu.Unlock();return nil
@@ -131,10 +135,11 @@ func (g *Gateway) run(ctx context.Context,s instagram.Session){
    // A new cursor can skip events: expose an explicit reconciliation warning.
    if e=g.store.Save(ctx,s.AccountID,0,0,s.AccountID+":resnapshot:"+instagram.ID(),"stream.resnapshot",map[string]string{"warning":"Possible gap: reconcile inbox history"},g.Target());e!=nil{g.failure(e);return}
    if e=g.store.ResetCursor(ctx,s.AccountID,seq,snapshot);e!=nil{g.failure(e);return}
+   g.recoverAfterGap(ctx,c,s.AccountID)
    continue
   }
   failures++;if failures>=6{if mode=="auto"{g.status("CONNECTING","DGW transport exhausted; trying Iris");fresh,err:=c.Inbox(ctx);if err!=nil{g.failure(err);return};g.runIris(ctx,c,s,fresh);return};g.status("FAILED","Repeated transport failures; reconnect manually");return}
-  g.mu.Lock();g.reconnectCount++;g.mu.Unlock();g.status("RECONNECTING","Temporary transport interruption")
+  g.mu.Lock();g.reconnectCount++;g.mu.Unlock();g.status("RECONNECTING","Temporary transport interruption");g.recoverAfterGap(ctx,c,s.AccountID)
   timer:=time.NewTimer(backoff);select{case <-ctx.Done():timer.Stop();return;case <-timer.C:}
   backoff=min(backoff*2,30*time.Second)
  }
