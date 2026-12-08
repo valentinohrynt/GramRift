@@ -1,0 +1,25 @@
+# Live acceptance (not yet executed)
+
+Use two authorized Instagram test accounts, not production conversations. Record commit SHA, browser version, transport, operating system, and test time. Never put cookies, credentials, raw inbox exports, or webhook signing secrets in GitHub.
+
+## Controlled integration
+- Login, verify current session and account, disconnect/reconnect, restart process, confirm encrypted session remains usable.
+- From the second account send unique labeled text and media. Verify the actual Instagram conversation, GramRift history, event journal, and webhook receiver independently.
+- Send one text, photo, video, audio and recorded voice clip from GramRift, verifying actual recipient delivery. Test reply, edit, unsend, reaction, read and mute.
+- Test native sticker using an existing permitted sticker ID, and share an accessible post, reel and story. Forward text and supported attachment; verify attribution.
+- Test pending request view, accept and decline with separate approved test conversations. Verify group create, rename, members, promote/demote, nicknames and permissions. Never test against third-party accounts without consent.
+- Test infinite scroll and search with old conversations; compare with Instagram's actual inbox. Exercise account switching, archive/restore and deletion on disposable profiles only.
+- Configure two controlled webhook receivers; verify HMAC, independent retry, event types, no duplicate logical event for identical IDs and no cross-account leakage.
+- Test DGW and experimental Iris separately. For a controlled interruption, send labeled messages, restore connectivity, check bounded recovery and deduplication. Do not intentionally trigger Instagram restrictions.
+- Test Linux private remote browser login using SSH tunnel; keep loopback services private.
+- Open local Swagger UI and verify a read-only endpoint and the selected profile.
+
+## 24–72 hour observation
+In PowerShell from the repository:
+    powershell -NoProfile -File scripts/live-check.ps1 -Hours 24
+Use -Hours 48 or 72 if required. The tool only samples local status/diagnostics. It does not log cookies, usernames, message bodies, or secrets, and does not send automated DMs. It needs the gateway and test account to remain connected.
+
+At spaced intervals, manually exchange uniquely labeled messages and log the expected IDs at the controlled webhook receiver. Include a restart and a short network interruption. Compare each expected event to journal and receiver; distinguish expected at-least-once webhook retries from duplicate logical events. Record gaps, failures and unsupported upstream operations. The JSONL observation report alone cannot establish no missed messages or continuous uptime between samples.
+
+## Acceptance gate
+All required operations must be demonstrated, or explicitly scoped out by the project owner. CI and preview publication are not evidence of live integration. Do not merge as a completed production release until the acceptance issue is satisfied.
