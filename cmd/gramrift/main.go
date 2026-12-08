@@ -24,7 +24,7 @@ import(
  "github.com/valentinohrynt/GramRift/internal/webhook"
 )
 
-//go:embed index.html openapi.json
+//go:embed index.html openapi.json icon.svg
 var web embed.FS
 func env(k,fallback string)string{if v:=os.Getenv(k);v!=""{return v};return fallback}
 func webhookSecret(dir string)(string,error){
@@ -60,6 +60,15 @@ func main(){
  if g.HasSession()&&initial.AutoReconnect{_ =g.Start(false)}
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /{$}",func(w http.ResponseWriter,r *http.Request){if !uiEnabled{http.NotFound(w,r);return};b,_:=web.ReadFile("index.html");w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b)})
+ mux.HandleFunc("GET /icon.svg",func(w http.ResponseWriter,r *http.Request){b,_:=web.ReadFile("icon.svg");w.Header().Set("Content-Type","image/svg+xml");_,_=w.Write(b)})
+ mux.HandleFunc("GET /user/{username}",func(w http.ResponseWriter,r *http.Request){
+  c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.LookupUser(r.Context(),r.PathValue("username"));if e!=nil{fail(w,502,"profile lookup failed; verify username or check protocol");return};write(w,200,v)
+ })
+ mux.HandleFunc("POST /send/new",func(w http.ResponseWriter,r *http.Request){
+  var in struct{Username string "json:\"username\"";ID string "json:\"recipient_id\"";Message string "json:\"message\""}
+  if safeInput(r,&in)!=nil||in.Username==""||in.ID==""||strings.TrimSpace(in.Message)==""||len(in.Message)>10000{fail(w,400,"confirmed recipient and message required");return}
+  c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.SendNew(r.Context(),in.Username,in.ID,in.Message);if e!=nil{fail(w,502,"send not confirmed; check Instagram before retrying");return};write(w,200,v)
+ })
  mux.HandleFunc("GET /openapi.json",func(w http.ResponseWriter,r *http.Request){b,_:=web.ReadFile("openapi.json");w.Header().Set("Content-Type","application/json");_,_=w.Write(b)})
  mux.HandleFunc("GET /ws/events",liveEvents(ctx,g,s))
  mux.HandleFunc("GET /health",func(w http.ResponseWriter,r *http.Request){write(w,200,map[string]string{"status":"ok"})})

@@ -24,14 +24,14 @@ const StreamURL = "wss://gateway.instagram.com/ws/lightspeed"
 // Profile is versioned separately from the gateway's public API. Document
 // identifiers are observed protocol values, not a promise of compatibility.
 type Profile struct {
- Version, AppID, Inbox, InboxPage, Thread, History, Text, Delta, MediaSend, MarkRead, Mute string
+ Version, AppID, Inbox, InboxPage, Thread, History, Text, Delta, MediaSend, MarkRead, Mute, UserProfile string
  Database int
 }
 var DefaultProfile = Profile{
  Version:"web-slide-2026-10-10", AppID:"936619743392459",
  Inbox:"27909866362025854", InboxPage:"28774058922187457",
  Thread:"29432273173041378", History:"29380270148264352",
- Text:"26911679871773184", Delta:"28859056920377149", Database:223, MediaSend:"25766288509716264", MarkRead:"27399783383056109", Mute:"26360506043651125",
+ Text:"26911679871773184", Delta:"28859056920377149", Database:223, MediaSend:"25766288509716264", MarkRead:"27399783383056109", Mute:"26360506043651125", UserProfile:"28036671149327607",
 }
 
 type Object = map[string]any

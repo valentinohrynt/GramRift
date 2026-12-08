@@ -17,3 +17,5 @@ assert.equal(ctx.parseThreads({threads_by_folder:{edges:[]}},'1').length,0);
 assert.throws(()=>ctx.parseThreads({},'1'));
 assert.equal(ctx.parseThreads({threads_by_folder:{edges:[{node:{as_ig_direct_thread:{...t,thread_id:1e30}}}]}},'1')[0].sendId,t.thread_fbid);
 console.log('Dashboard parser and script syntax passed');
+
+const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length,'duplicate UI IDs');for(const [,name] of script.matchAll(/\bel\('([^']+)'\)/g))assert.ok(ids.includes(name),'missing UI element '+name);

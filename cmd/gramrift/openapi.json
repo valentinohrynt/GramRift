@@ -747,6 +747,57 @@
           }
         }
       }
+    },
+    "/user/{username}": {
+      "get": {
+        "summary": "Resolve a single Instagram username",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Confirmed profile"
+          },
+          "502": {
+            "description": "Lookup unavailable"
+          }
+        }
+      }
+    },
+    "/send/new": {
+      "post": {
+        "summary": "Send text to an explicitly confirmed Instagram recipient",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "username": "",
+                "recipient_id": "",
+                "message": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Confirmed send"
+          },
+          "502": {
+            "description": "Send not confirmed"
+          }
+        }
+      }
     }
   }
 }

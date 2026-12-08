@@ -116,8 +116,11 @@ func (c *Client) Thread(ctx context.Context,key string,limit int)(Object,error){
  if e!=nil{return nil,e};v:=Obj(Obj(Obj(m["data"])["get_slide_thread_nullable"])["as_ig_direct_thread"]);if v==nil{return nil,fmt.Errorf("%w: missing thread",ErrDrift)};return v,nil
 }
 func (c *Client) SendText(ctx context.Context,thread,text,reply string)(Object,error){
- var r any;if reply!=""{r=reply}
- m,e:=c.Query(ctx,c.p.Text,"IGDirectTextSendMutation",Object{"text":Object{"sensitive_string_value":text},"ig_thread_igid":thread,"recipient_igids":nil,"offline_threading_id":strconv.FormatInt(time.Now().UnixNano()>>1,10),"send_attribution":"igd_web_chat_tab:in_thread","mentions":[]string{},"mentioned_user_ids":[]string{},"commands":nil,"forwarded_from_thread_id":nil,"is_forwarded_from_own_message":nil,"replied_to_client_context":nil,"replied_to_item_id":nil,"reply_to_message_id":r,"sampled":nil})
+ return c.sendText(ctx,thread,nil,text,reply)
+}
+func (c *Client) sendText(ctx context.Context,thread string,recipients []string,text,reply string)(Object,error){
+ var r,tid any;if reply!=""{r=reply};if thread!=""{tid=thread}
+ m,e:=c.Query(ctx,c.p.Text,"IGDirectTextSendMutation",Object{"text":Object{"sensitive_string_value":text},"ig_thread_igid":tid,"recipient_igids":recipients,"offline_threading_id":strconv.FormatInt(time.Now().UnixNano()>>1,10),"send_attribution":"igd_web_chat_tab:in_thread","mentions":[]string{},"mentioned_user_ids":[]string{},"commands":nil,"forwarded_from_thread_id":nil,"is_forwarded_from_own_message":nil,"replied_to_client_context":nil,"replied_to_item_id":nil,"reply_to_message_id":r,"sampled":nil})
  if e!=nil{return nil,e};out:=Obj(Obj(m["data"])["xig_direct_text_send_with_slide_messaging_response"]);if out==nil||Str(out["message_id"])==""{return nil,fmt.Errorf("%w: send confirmation missing; do not automatically retry",ErrDrift)};return out,nil
 }
 
@@ -130,4 +133,25 @@ func (c *Client) InboxPage(ctx context.Context,mailbox,cursor string,limit int)(
 func (c *Client) History(ctx context.Context,fbid,cursor string,limit int)(Object,error){
  m,e:=c.Query(ctx,c.p.History,"IGDMessageListOffMsysQuery",Object{"after":cursor,"before":nil,"first":limit,"last":nil,"id":fbid,"newer_than_message_id":nil,"older_than_message_id":nil,"__relay_internal__pv__IGDInitialMessagePageCountrelayprovider":limit});if e!=nil{return nil,e}
  t:=Obj(Obj(Obj(m["data"])["fetch__SlideThread"])["as_ig_direct_thread"]);if t==nil||t["slide_messages"]==nil{return nil,fmt.Errorf("%w: history page missing",ErrDrift)};return t,nil
+}
+
+var usernamePattern=regexp.MustCompile("^[A-Za-z0-9._]{1,30}$")
+var profileIDPatterns=[]*regexp.Regexp{regexp.MustCompile("\"profile_id\":\"([0-9]+)\""),regexp.MustCompile("\"page_id\":\"profilePage_([0-9]+)\"")}
+func(c *Client) LookupUser(ctx context.Context,username string)(Object,error){
+ username=strings.TrimPrefix(strings.TrimSpace(username),"@");if !usernamePattern.MatchString(username){return nil,fmt.Errorf("invalid username")}
+ c.mu.Lock()
+ b,e:=c.request(ctx,"GET","/"+username+"/",nil,map[string]string{"Accept":"text/html,application/xhtml+xml"})
+ c.mu.Unlock()
+ if e!=nil{return nil,e}
+ uid:="";for _,p:=range profileIDPatterns{m:=p.FindSubmatch(b);if len(m)>1{uid=string(m[1]);break}}
+ if uid==""{return nil,fmt.Errorf("%w: profile not found or unsupported",ErrDrift)}
+ raw,e:=c.Query(ctx,c.p.UserProfile,"PolarisProfilePageContentQuery",Object{"enable_integrity_filters":true,"id":uid,"__relay_internal__pv__PolarisCannesGuardianExperienceEnabledrelayprovider":true,"__relay_internal__pv__PolarisCASB976ProfileEnabledrelayprovider":false,"__relay_internal__pv__PolarisWebSchoolsEnabledrelayprovider":false,"__relay_internal__pv__PolarisRepostsConsumptionEnabledrelayprovider":true,"__relay_internal__pv__PolarisShortDramaEnabledrelayprovider":false})
+ if e!=nil{return nil,e};u:=Obj(Obj(raw["data"])["user"])
+ if !strings.EqualFold(Str(u["username"]),username){return nil,fmt.Errorf("%w: username confirmation failed",ErrDrift)}
+ return Object{"id":uid,"username":Str(u["username"]),"full_name":Str(u["full_name"]),"profile_pic_url":Str(u["profile_pic_url"])},nil
+}
+func(c *Client) SendNew(ctx context.Context,username,expectedID,text string)(Object,error){
+ u,e:=c.LookupUser(ctx,username);if e!=nil{return nil,e};uid:=Str(u["id"])
+ if uid==""||uid!=expectedID{return nil,fmt.Errorf("recipient changed; resolve username again")}
+ return c.sendText(ctx,"",[]string{uid},text,"")
 }
