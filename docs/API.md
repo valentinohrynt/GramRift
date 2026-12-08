@@ -58,3 +58,7 @@ GET /openapi.json serves the embedded OpenAPI specification. The dashboard inclu
 ### Account profiles
 
 GET /app/profiles lists local profiles. POST /app/profiles with {"label":"Shop"} creates an independent profile. Select it with X-GramRift-Profile (default omitted), then use the same login, chat, send and event endpoints. For WebSocket clients use ?profile=ID or the header. Each additional profile has its own database, browser profile, session key and webhook settings. GET/PUT /app/profile/settings manages label, webhook_url, webhook_secret, webhook_events, include_outgoing and auto_reconnect for a non-default profile. POST /app/profile/webhook-secret explicitly reveals its signing secret. Global gateway settings and default webhook remain in /app/settings. All profiles are administered by the same Basic Auth users. No profile deletion or account-level authorization yet. Do not connect the same Instagram account to multiple profiles.
+
+### Multiple webhook destinations
+
+The webhook_url setting accepts comma- or newline-separated URLs (up to eight distinct URLs per profile). Each event snapshots the destinations when first inserted; the delivery queue has one row per event and URL. Existing single-target deliveries migrate without losing retry status. GET /app/events includes per-destination status in delivery.destinations. Retry requeues failed deliveries for currently configured URLs only. POST /app/webhook/test returns individual destination results plus aggregate status. Each profile uses one signing secret for its destinations.

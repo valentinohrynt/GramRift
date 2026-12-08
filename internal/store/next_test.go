@@ -3,7 +3,7 @@ import("testing";"context";"path/filepath")
 func TestRetryAndStream(t *testing.T){
  s,e:=Open(filepath.Join(t.TempDir(),"journal.db"));if e!=nil{t.Fatal(e)};defer s.DB.Close();ctx:=context.Background()
  if e=s.Save(ctx,"1",1,1,"event1","message.received",map[string]string{"text":"hello"},"https://example.com");e!=nil{t.Fatal(e)}
- if _,e=s.DB.Exec("UPDATE events SET dead=1,attempts=10 WHERE id='event1'");e!=nil{t.Fatal(e)}
+ if _,e=s.DB.Exec("UPDATE webhook_deliveries SET dead=1,attempts=10 WHERE event_id='event1'");e!=nil{t.Fatal(e)}
  if e=s.RetryDead(ctx,"2","event1","https://example.com");e==nil{t.Fatal("cross account retry accepted")}
  if e=s.RetryDead(ctx,"1","event1","https://other.example");e==nil{t.Fatal("changed destination accepted")}
  if e=s.RetryDead(ctx,"1","event1","https://example.com");e!=nil{t.Fatal(e)}

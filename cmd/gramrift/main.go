@@ -152,8 +152,7 @@ func main(){
  })
  mux.HandleFunc("POST /app/webhook/test",func(w http.ResponseWriter,r *http.Request){
   p:=current(r);c:=p.get();if p.id=="default"{v:=settings.Get();c=profileConfig{URL:v.WebhookURL,Secret:v.WebhookSecret}};if c.URL==""{fail(w,409,"configure webhook first");return}
-  if e:=webhook.Test(r.Context(),c.URL,c.Secret);e!=nil{fail(w,502,"webhook test failed: "+e.Error());return}
-  write(w,200,map[string]string{"status":"delivered"})
+  results:=webhook.TestAll(r.Context(),c.URL,c.Secret);status:="delivered";for _,v:=range results{if v.Status!="delivered"{status="partial_or_failed"}};write(w,200,map[string]any{"status":status,"destinations":results})
  })
  mux.HandleFunc("GET /app/profiles",func(w http.ResponseWriter,r *http.Request){write(w,200,profiles.list())})
  mux.HandleFunc("POST /app/profiles",func(w http.ResponseWriter,r *http.Request){

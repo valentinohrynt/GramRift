@@ -19,11 +19,15 @@ import (
  "github.com/valentinohrynt/GramRift/internal/store"
 )
 func Validate(target,secret string)error{
- if target==""{return nil}
- if strings.Contains(target,","){return errors.New("this version supports one INSTAGRAM_WEBHOOK URL")}
- u,e:=url.Parse(target)
- if e!=nil||u.Hostname()==""||u.User!=nil||u.Fragment!=""||(u.Scheme!="https"&&!(u.Scheme=="http"&&(u.Hostname()=="localhost"||u.Hostname()=="127.0.0.1"||u.Hostname()=="::1"))){return errors.New("webhook requires HTTPS or loopback HTTP")}
- if len(secret)<32{return errors.New("webhook secret must contain at least 32 characters")};return nil
+ urls:=store.Targets(target)
+ if len(urls)==0{if strings.TrimSpace(target)!=""{return errors.New("invalid webhook URL list")};return nil}
+ if len(urls)>8{return errors.New("maximum eight webhook destinations per account")}
+ if len(secret)<32{return errors.New("webhook secret must contain at least 32 characters")}
+ for _,target:=range urls{
+  u,e:=url.Parse(target)
+  if e!=nil||u.Hostname()==""||u.User!=nil||u.Fragment!=""||(u.Scheme!="https"&&!(u.Scheme=="http"&&(u.Hostname()=="localhost"||u.Hostname()=="127.0.0.1"||u.Hostname()=="::1"))){return errors.New("webhook requires HTTPS or loopback HTTP")}
+ }
+ return nil
 }
 // Signature matches the common X-Hub-Signature-256 format.
 func Signature(secret,body string)string{m:=hmac.New(sha256.New,[]byte(secret));m.Write([]byte(body));return "sha256="+hex.EncodeToString(m.Sum(nil))}
@@ -79,10 +83,17 @@ func RunDynamic(ctx context.Context,s *store.Store,configuration func()(string,s
   target,secret,filter:=configuration();if target==""{continue}
   d,e:=s.Due(ctx);if e!=nil{if e!=sql.ErrNoRows{log.Print("webhook queue read error")};continue}
   // Never forward historical events to a different target.
-  if d.Target!=target{if e=s.Complete(ctx,d,false);e!=nil{log.Print("webhook queue update error")};continue}
+  if !store.ContainsTarget(target,d.Target){if e=s.SkipDelivery(ctx,d);e!=nil{log.Print("webhook queue update error")};continue}
   body,allowed,e:=filter.Format(d.Body)
-  if e==nil&&!allowed{if e=s.Skip(ctx,d.ID);e!=nil{log.Print("webhook queue update error")};continue}
-  ok:=e==nil&&deliver(ctx,client,target,secret,d.ID,body)==nil
+  if e==nil&&!allowed{if e=s.SkipDelivery(ctx,d);e!=nil{log.Print("webhook queue update error")};continue}
+  ok:=e==nil&&deliver(ctx,client,d.Target,secret,d.ID,body)==nil
   if e=s.Complete(ctx,d,ok);e!=nil{log.Print("webhook queue update error")}
  }
+}
+
+type TestResult struct{Target string "json:\"target\"";Status string "json:\"status\"";Error string "json:\"error,omitempty\""}
+func TestAll(ctx context.Context,targets,secret string)[]TestResult{
+ urls:=store.Targets(targets);results:=make([]TestResult,len(urls));done:=make(chan int,len(urls))
+ for i,target:=range urls{go func(i int,target string){r:=TestResult{Target:target,Status:"delivered"};if e:=Test(ctx,target,secret);e!=nil{r.Status="failed";r.Error=e.Error()};results[i]=r;done<-i}(i,target)}
+ for range urls{<-done};return results
 }
