@@ -45,6 +45,9 @@ func (s *Store) Complete(ctx context.Context,d Delivery,ok bool)error{
  n:=d.Attempts+1;dead:=n>=10&&!ok;wait:=int64(1<<min(n,10))*5
  _,e:=s.DB.ExecContext(ctx,"UPDATE events SET attempts=?,delivered=?,dead=?,next=? WHERE id=?",n,ok,dead,time.Now().Unix()+wait,d.ID);return e
 }
+func (s *Store) Skip(ctx context.Context,id string)error{
+ _,e:=s.DB.ExecContext(ctx,"UPDATE events SET target='' WHERE id=?",id);return e
+}
 func (s *Store) Recent(ctx context.Context,account string)([]map[string]any,error){
  rows,e:=s.DB.QueryContext(ctx,"SELECT body,attempts,delivered,dead,target FROM events WHERE account=? ORDER BY created DESC LIMIT 100",account);if e!=nil{return nil,e};defer rows.Close()
  out:=[]map[string]any{}

@@ -1,10 +1,13 @@
 package webhook
+
 import (
  "context"
  "crypto/hmac"
  "crypto/sha256"
  "encoding/hex"
+ "encoding/json"
  "errors"
+ "fmt"
  "io"
  "log"
  "net/http"
@@ -16,23 +19,67 @@ import (
  "github.com/valentinohrynt/GramRift/internal/store"
 )
 func Validate(target,secret string)error{
- if target==""{return nil};u,e:=url.Parse(target)
+ if target==""{return nil}
+ if strings.Contains(target,","){return errors.New("this version supports one INSTAGRAM_WEBHOOK URL")}
+ u,e:=url.Parse(target)
  if e!=nil||u.Hostname()==""||u.User!=nil||u.Fragment!=""||(u.Scheme!="https"&&!(u.Scheme=="http"&&(u.Hostname()=="localhost"||u.Hostname()=="127.0.0.1"||u.Hostname()=="::1"))){return errors.New("webhook requires HTTPS or loopback HTTP")}
  if len(secret)<32{return errors.New("webhook secret must contain at least 32 characters")};return nil
 }
-func Signature(secret,ts,body string)string{m:=hmac.New(sha256.New,[]byte(secret));m.Write([]byte(ts+"."+body));return "sha256="+hex.EncodeToString(m.Sum(nil))}
-func Run(ctx context.Context,s *store.Store,target,secret string){
+// Signature matches the common X-Hub-Signature-256 format.
+func Signature(secret,body string)string{m:=hmac.New(sha256.New,[]byte(secret));m.Write([]byte(body));return "sha256="+hex.EncodeToString(m.Sum(nil))}
+type Filter struct{allowed map[string]bool;Outgoing bool}
+func NewFilter(raw,outgoing string)(Filter,error){
+ b,e:=strconv.ParseBool(outgoing);if e!=nil{return Filter{},errors.New("INSTAGRAM_WEBHOOK_INCLUDE_OUTGOING must be true or false")}
+ f:=Filter{map[string]bool{},b}
+ if strings.TrimSpace(raw)==""{raw="message,message.deleted,stream.resnapshot"}
+ for _,v:=range strings.Split(raw,","){v=strings.ToLower(strings.TrimSpace(v));switch v{case "message","message.deleted","stream.resnapshot":f.allowed[v]=true;default:return Filter{},fmt.Errorf("unsupported webhook event %q",v)}}
+ return f,nil
+}
+func(f Filter) Events()[]string{out:=[]string{};for _,v:=range []string{"message","message.deleted","stream.resnapshot"}{if f.allowed[v]{out=append(out,v)}};return out}
+// Format converts durable internal events into the stable public envelope.
+func(f Filter) Format(body string)(string,bool,error){
+ var raw struct{ID string "json:\"id\"";Event string "json:\"event\"";Account string "json:\"account_id\"";Timestamp string "json:\"timestamp\"";Data map[string]any "json:\"data\""}
+ d:=json.NewDecoder(strings.NewReader(body));d.UseNumber()
+ if e:=d.Decode(&raw);e!=nil{return "",false,e}
+ event:=raw.Event
+ switch event{case "message.received","message.sent":event="message"}
+ if !f.allowed[event]||(raw.Event=="message.sent"&&!f.Outgoing){return "",false,nil}
+ p:=raw.Data;if p==nil{p=map[string]any{}}
+ if event=="message"||event=="message.deleted"{
+  p["id"]=p["message_id"];p["chat_id"]=p["thread_fbid"]
+  if event=="message"{p["from"]=p["sender_id"];p["is_from_me"]=raw.Event=="message.sent";p["body"]=p["text"];p["timestamp"]=raw.Timestamp
+   if n,ok:=p["timestamp_ms"].(json.Number);ok{if ms,e:=n.Int64();e==nil&&ms>0{p["timestamp"]=time.UnixMilli(ms).UTC().Format(time.RFC3339Nano)}}
+  }
+ }
+ b,e:=json.Marshal(map[string]any{"event":event,"device_id":raw.Account,"session_id":"default","event_id":raw.ID,"payload":p});return string(b),true,e
+}
+func httpClient()*http.Client{return &http.Client{Timeout:15*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}}
+func deliver(ctx context.Context,client *http.Client,target,secret,id,body string)error{
+ r,e:=http.NewRequestWithContext(ctx,"POST",target,strings.NewReader(body));if e!=nil{return errors.New("invalid webhook request")}
+ r.Header.Set("Content-Type","application/json")
+ r.Header.Set("X-Hub-Signature-256",Signature(secret,body))
+ r.Header.Set("X-GramRift-Event-ID",id)
+ r.Header.Set("X-GramRift-Timestamp",strconv.FormatInt(time.Now().Unix(),10))
+ res,e:=client.Do(r);if e!=nil{return errors.New("destination unreachable")}
+ defer res.Body.Close();_,_=io.Copy(io.Discard,io.LimitReader(res.Body,4096))
+ if res.StatusCode<200||res.StatusCode>=300{return fmt.Errorf("destination returned HTTP %d",res.StatusCode)}
+ return nil
+}
+func Test(ctx context.Context,target,secret string)error{
+ id:="test-"+strconv.FormatInt(time.Now().UnixNano(),10)
+ b,_:=json.Marshal(map[string]any{"event":"webhook.test","device_id":"","session_id":"default","event_id":id,"payload":map[string]string{"message":"GramRift webhook test"}})
+ return deliver(ctx,httpClient(),target,secret,id,string(b))
+}
+func Run(ctx context.Context,s *store.Store,target,secret string,filter Filter){
  if target==""{return}
- client:=&http.Client{Timeout:15*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
- t:=time.NewTicker(time.Second);defer t.Stop()
+ client:=httpClient();t:=time.NewTicker(time.Second);defer t.Stop()
  for {select{case <-ctx.Done():return;case <-t.C:}
   d,e:=s.Due(ctx);if e!=nil{if e!=sql.ErrNoRows{log.Print("webhook queue read error")};continue}
-  // Never send historical messages to a newly configured endpoint without review.
+  // Never forward historical events to a different target.
   if d.Target!=target{if e=s.Complete(ctx,d,false);e!=nil{log.Print("webhook queue update error")};continue}
-  ts:=strconv.FormatInt(time.Now().Unix(),10)
-  r,e:=http.NewRequestWithContext(ctx,"POST",target,strings.NewReader(d.Body));if e!=nil{continue}
-  r.Header.Set("Content-Type","application/json");r.Header.Set("X-GramRift-Event-ID",d.ID);r.Header.Set("X-GramRift-Timestamp",ts);r.Header.Set("X-GramRift-Signature",Signature(secret,ts,d.Body))
-  res,e:=client.Do(r);ok:=false;if e==nil{ok=res.StatusCode>=200&&res.StatusCode<300;_,_=io.Copy(io.Discard,io.LimitReader(res.Body,4096));res.Body.Close()}
+  body,allowed,e:=filter.Format(d.Body)
+  if e==nil&&!allowed{if e=s.Skip(ctx,d.ID);e!=nil{log.Print("webhook queue update error")};continue}
+  ok:=e==nil&&deliver(ctx,client,target,secret,d.ID,body)==nil
   if e=s.Complete(ctx,d,ok);e!=nil{log.Print("webhook queue update error")}
  }
 }

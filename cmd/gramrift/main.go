@@ -3,7 +3,6 @@ package main
 import(
  "context"
  "crypto/rand"
- "crypto/subtle"
  "embed"
  "encoding/hex"
  "encoding/json"
@@ -26,25 +25,34 @@ import(
 //go:embed index.html
 var web embed.FS
 func env(k,fallback string)string{if v:=os.Getenv(k);v!=""{return v};return fallback}
-func key(dir string)(string,error){
- if v:=os.Getenv("GRAMRIFT_API_KEY");v!=""{if len(v)<32{return "",errors.New("API key must contain at least 32 characters")};return v,nil}
- p:=filepath.Join(dir,"api-key");if b,e:=os.ReadFile(p);e==nil{v:=strings.TrimSpace(string(b));if len(v)<32{return "",errors.New("invalid API key file")};return v,nil}else if !os.IsNotExist(e){return "",e}
- var b [32]byte;if _,e:=rand.Read(b[:]);e!=nil{return "",e};v:=hex.EncodeToString(b[:]);return v,os.WriteFile(p,[]byte(v+"\n"),0600)
+func webhookSecret(dir string)(string,error){
+ if v:=env("INSTAGRAM_WEBHOOK_SECRET",os.Getenv("GRAMRIFT_WEBHOOK_SECRET"));v!=""{
+  if len(v)<32{return "",errors.New("webhook secret must contain at least 32 characters")};return v,nil
+ }
+ p:=filepath.Join(dir,"webhook-secret")
+ if b,e:=os.ReadFile(p);e==nil{v:=strings.TrimSpace(string(b));if len(v)<32{return "",errors.New("invalid webhook secret file")};return v,nil}else if !os.IsNotExist(e){return "",e}
+ var b [32]byte;if _,e:=rand.Read(b[:]);e!=nil{return "",e}
+ v:=hex.EncodeToString(b[:]);return v,os.WriteFile(p,[]byte(v+"\n"),0600)
 }
 func write(w http.ResponseWriter,status int,v any){w.Header().Set("Content-Type","application/json");w.WriteHeader(status);_ =json.NewEncoder(w).Encode(v)}
 func fail(w http.ResponseWriter,status int,msg string){write(w,status,map[string]string{"error":msg})}
 func safeInput(r *http.Request,v any)error{d:=json.NewDecoder(io.LimitReader(r.Body,64<<10));d.DisallowUnknownFields();if e:=d.Decode(v);e!=nil{return e};var extra any;if d.Decode(&extra)!=io.EOF{return errors.New("unexpected trailing JSON")};return nil}
 func main(){
+ if e:=loadDotEnv(".env");e!=nil{log.Fatal(e)}
+ addr,e:=localAddr();if e!=nil{log.Fatal(e)}
+ accounts,e:=parseAuth(env("APP_BASIC_AUTH","admin:admin"));if e!=nil{log.Fatal(e)}
  dir,e:=filepath.Abs(env("GRAMRIFT_DATA","data"));if e!=nil{log.Fatal(e)};if e=os.MkdirAll(dir,0700);e!=nil{log.Fatal(e)}
- token,e:=key(dir);if e!=nil{log.Fatal(e)}
- target:=os.Getenv("GRAMRIFT_WEBHOOK_URL");secret:=os.Getenv("GRAMRIFT_WEBHOOK_SECRET");if e=webhook.Validate(target,secret);e!=nil{log.Fatal(e)}
+ target:=strings.TrimSpace(env("INSTAGRAM_WEBHOOK",os.Getenv("GRAMRIFT_WEBHOOK_URL")))
+ secret:="";if target!=""{secret,e=webhookSecret(dir);if e!=nil{log.Fatal(e)}}
+ if e=webhook.Validate(target,secret);e!=nil{log.Fatal(e)}
+ filter,e:=webhook.NewFilter(os.Getenv("INSTAGRAM_WEBHOOK_EVENTS"),env("INSTAGRAM_WEBHOOK_INCLUDE_OUTGOING","false"));if e!=nil{log.Fatal(e)}
  s,e:=store.Open(filepath.Join(dir,"gateway.db"));if e!=nil{log.Fatal(e)};defer s.DB.Close()
  ctx,cancel:=signal.NotifyContext(context.Background(),os.Interrupt);defer cancel()
  g:=gateway.New(ctx,dir,os.Getenv("GRAMRIFT_CHROME"),target,s)
- go webhook.Run(ctx,s,target,secret)
+ go webhook.Run(ctx,s,target,secret,filter)
  if _,e=os.Stat(filepath.Join(dir,"session.json"));e==nil{_ =g.Start(false)}
  mux:=http.NewServeMux()
- mux.HandleFunc("GET /{$}",func(w http.ResponseWriter,r *http.Request){b,_:=web.ReadFile("index.html");w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b)})
+ mux.HandleFunc("GET /{$}",func(w http.ResponseWriter,r *http.Request){if env("APP_UI_ENABLED","true")=="false"{http.NotFound(w,r);return};b,_:=web.ReadFile("index.html");w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b)})
  mux.HandleFunc("GET /health",func(w http.ResponseWriter,r *http.Request){write(w,200,map[string]string{"status":"ok"})})
  api:=http.NewServeMux()
  api.HandleFunc("GET /api/v1/status",func(w http.ResponseWriter,r *http.Request){write(w,200,g.Status())})
@@ -55,25 +63,48 @@ func main(){
  api.HandleFunc("GET /api/v1/inbox",func(w http.ResponseWriter,r *http.Request){c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.Inbox(r.Context());if e!=nil{fail(w,502,"inbox request failed; check session and protocol");return};write(w,200,v)})
  api.HandleFunc("GET /api/v1/threads/{key}",func(w http.ResponseWriter,r *http.Request){c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.Thread(r.Context(),r.PathValue("key"),20);if e!=nil{fail(w,502,"thread request failed");return};write(w,200,v)})
  api.HandleFunc("POST /api/v1/messages/text",func(w http.ResponseWriter,r *http.Request){
-  var in struct{Thread string "json:\"thread_fbid\"";Text string "json:\"text\"";Reply string "json:\"reply_to_message_id\""}
-  if e:=safeInput(r,&in);e!=nil||strings.TrimSpace(in.Thread)==""||strings.TrimSpace(in.Text)==""||len(in.Text)>10000{fail(w,400,"valid thread_fbid and text required");return}
+  var in struct{Thread string "json:\"thread_fbid\"";Chat string "json:\"chat_id\"";Text string "json:\"text\"";Message string "json:\"message\"";Reply string "json:\"reply_to_message_id\""}
+  if e:=safeInput(r,&in);e!=nil{fail(w,400,"invalid JSON");return};if in.Thread==""{in.Thread=in.Chat};if in.Text==""{in.Text=in.Message};if strings.TrimSpace(in.Thread)==""||strings.TrimSpace(in.Text)==""||len(in.Text)>10000{fail(w,400,"valid chat_id and message required");return}
   c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.SendText(r.Context(),in.Thread,in.Text,in.Reply);if e!=nil{fail(w,502,"send failed or outcome unknown; check inbox before retrying");return};write(w,200,v)
  })
- mux.Handle("/api/",http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
-  if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")),[]byte("Bearer "+token))!=1{fail(w,401,"unauthorized");return};api.ServeHTTP(w,r)
- }))
+ // Preserve the initial versioned paths; short paths follow the GOWA convention.
+ mux.Handle("/api/",api)
+ for _,route:=range []struct{method,external,internal string}{
+  {"GET","/app/status","/api/v1/status"},
+  {"POST","/app/login","/api/v1/session/login"},
+  {"POST","/app/reconnect","/api/v1/session/reconnect"},
+  {"POST","/app/disconnect","/api/v1/session/disconnect"},
+  {"GET","/chats","/api/v1/inbox"},
+  {"GET","/app/events","/api/v1/events"},
+  {"POST","/send/message","/api/v1/messages/text"},
+ }{
+  route:=route
+  mux.HandleFunc(route.method+" "+route.external,func(w http.ResponseWriter,r *http.Request){
+   copy:=r.Clone(r.Context());copy.URL.Path=route.internal;api.ServeHTTP(w,copy)
+  })
+ }
+ mux.HandleFunc("GET /chat/{key}/messages",func(w http.ResponseWriter,r *http.Request){
+  key:=r.PathValue("key");if strings.Contains(key,"/"){fail(w,400,"invalid chat ID");return}
+  copy:=r.Clone(r.Context());copy.URL.Path="/api/v1/threads/"+key;api.ServeHTTP(w,copy)
+ })
+ mux.HandleFunc("GET /app/info",func(w http.ResponseWriter,r *http.Request){write(w,200,map[string]any{"name":"GramRift","webhook_configured":target!="","webhook_events":filter.Events(),"webhook_include_outgoing":filter.Outgoing})})
+ mux.HandleFunc("POST /app/webhook/test",func(w http.ResponseWriter,r *http.Request){
+  if target==""{fail(w,409,"configure INSTAGRAM_WEBHOOK first");return}
+  if e:=webhook.Test(r.Context(),target,secret);e!=nil{fail(w,502,"webhook test failed: "+e.Error());return}
+  write(w,200,map[string]string{"status":"delivered"})
+ })
  handler:=http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   // Protect local browser endpoints from cross-origin form submissions and DNS rebinding.
   host:=r.Host;if h,_,e:=net.SplitHostPort(host);e==nil{host=h}
   if host!="localhost"&&host!="127.0.0.1"&&host!="[::1]"&&host!="::1"{fail(w,403,"local host required");return}
   w.Header().Set("Cache-Control","no-store");w.Header().Set("X-Content-Type-Options","nosniff");w.Header().Set("X-Frame-Options","DENY");w.Header().Set("Referrer-Policy","no-referrer");w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'")
-  mux.ServeHTTP(w,r)
+  basicMiddleware(mux,accounts).ServeHTTP(w,r)
  })
- addr:=env("GRAMRIFT_ADDR","127.0.0.1:18743");h,_,e:=net.SplitHostPort(addr);if e!=nil||(h!="127.0.0.1"&&h!="localhost"&&h!="::1"){log.Fatal("initial release only supports loopback bind")}
  server:=&http.Server{Addr:addr,Handler:handler,ReadHeaderTimeout:5*time.Second,ReadTimeout:20*time.Second,WriteTimeout:60*time.Second,IdleTimeout:60*time.Second}
  go func(){<-ctx.Done();g.Stop();c,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel();_ =server.Shutdown(c)}()
  listener,e:=net.Listen("tcp",addr);if e!=nil{log.Fatalf("Cannot bind GramRift to %s: %v. Stop the conflicting service or set GRAMRIFT_ADDR to another loopback port (example: 127.0.0.1:18744).",addr,e)}
  defer listener.Close()
- fmt.Printf("GramRift: http://%s\nAPI key: read %s or GRAMRIFT_API_KEY\n",listener.Addr(),filepath.Join(dir,"api-key"))
+ fmt.Printf("GramRift: http://%s\nAuthentication: HTTP Basic (APP_BASIC_AUTH)\n",listener.Addr())
+ if target!=""{log.Print("Webhook enabled; configure INSTAGRAM_WEBHOOK_SECRET or read data/webhook-secret locally") }
  if e=server.Serve(listener);e!=nil&&e!=http.ErrServerClosed{log.Fatal(e)}
 }

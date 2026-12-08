@@ -1,23 +1,36 @@
-# API v1 (experimental)
+# REST API (experimental)
 
-Default: http://127.0.0.1:18743. Override with GRAMRIFT_ADDR if necessary. All /api/v1 routes require Authorization: Bearer YOUR_KEY. /health is public on loopback.
+Base URL: http://127.0.0.1:18743. All routes except /health use HTTP Basic Authentication with APP_BASIC_AUTH (local default admin:admin). The dashboard uses the same credentials. Existing /api/v1 paths remain aliases; old Bearer authentication is removed.
 
 | Method | Path | Behavior |
 |---|---|---|
-| GET | /api/v1/status | Engine state, account ID, protocol profile |
-| POST | /api/v1/session/login | Starts interactive browser flow asynchronously; 202 |
-| POST | /api/v1/session/reconnect | Starts a saved session; 202 |
-| POST | /api/v1/session/disconnect | Cancels login/connection; 202 |
-| GET | /api/v1/inbox | Experimental raw mailbox response |
-| GET | /api/v1/threads/{key} | Experimental raw thread response |
-| POST | /api/v1/messages/text | Send to an existing thread_fbid; no automatic mutation retry |
-| GET | /api/v1/events | Last 100 journaled events and delivery states |
+| GET | /app/status | Connection state |
+| GET | /app/info | Gateway and webhook configuration summary |
+| POST | /app/login | Launch browser, return 202 while waiting |
+| POST | /app/reconnect | Reconnect saved session |
+| POST | /app/disconnect | Disconnect or cancel login |
+| GET | /chats | First inbox page |
+| GET | /chat/{key}/messages | Thread detail, using Instagram thread key |
+| POST | /send/message | Send text to an existing Instagram thread FBID |
+| GET | /app/events | Recent events and delivery states |
+| POST | /app/webhook/test | Send a synthetic test event |
 
-Text body: {"thread_fbid":"THREAD_ID","text":"Hello","reply_to_message_id":""}
+Example (PowerShell):
 
-A 502 on send can mean an ambiguous outcome. Read the conversation before any retry. Inbox/thread response schema is not yet stable. Current release supports one account.
+    curl.exe -u admin:admin http://127.0.0.1:18743/app/status
+
+Send JSON to /send/message: {"chat_id":"THREAD_FBID","message":"Hello","reply_to_message_id":""}. Legacy thread_fbid/text fields are also accepted. Instagram identifiers are not WhatsApp JIDs or phone numbers. A 502 on send may mean an ambiguous outcome: inspect the thread before retrying. Inbox and thread detail remain experimental raw responses. Only one account and one webhook destination are supported.
 
 ## Webhook
-Set GRAMRIFT_WEBHOOK_URL and GRAMRIFT_WEBHOOK_SECRET (minimum 32 characters) before launching. Only HTTPS or loopback HTTP accepted. No redirects. Incoming DM, own outgoing DM, deletion, and resnapshot warning events are durably journaled in SQLite. At-least-once delivery, up to 10 attempts, exponential delay. Use event ID for idempotency. A 2xx acknowledges delivery; a failed delivery is retained as dead. The consumer should verify HMAC-SHA256 over timestamp + "." + exact request body, using X-GramRift-Timestamp and X-GramRift-Signature, and reject stale timestamps. X-GramRift-Event-ID is the delivery ID. No default external destination. No automated DM replies.
 
-Delivery guarantees apply after an event has reached the journal; protocol gaps are possible. Stream resnapshot can skip messages and emits a warning. No E2EE support.
+Copy .env.example to .env. Set INSTAGRAM_WEBHOOK to your HTTPS endpoint or local HTTP endpoint. Optional INSTAGRAM_WEBHOOK_SECRET must contain at least 32 characters. If unset, a random key is generated and persisted in data/webhook-secret. Legacy GRAMRIFT_WEBHOOK_URL / GRAMRIFT_WEBHOOK_SECRET variables remain accepted.
+
+INSTAGRAM_WEBHOOK_EVENTS controls message, message.deleted and stream.resnapshot. INSTAGRAM_WEBHOOK_INCLUDE_OUTGOING defaults to false. A synthetic webhook.test event is sent only by the explicit test action.
+
+Public payload example:
+
+    {"event":"message","device_id":"123","session_id":"default","event_id":"123:message.received:456","payload":{"id":"456","chat_id":"789","from":"321","is_from_me":false,"body":"Hello","timestamp":"2026-12-08T12:00:00Z"}}
+
+Verify X-Hub-Signature-256 = "sha256=" + hex(HMAC-SHA256(secret, exact HTTP body)). X-GramRift-Event-ID is the stable delivery ID for deduplication. A successful 2xx acknowledges delivery. Durable at-least-once retries, up to 10 attempts, with dead-letter status. Filtered events remain journaled but are not delivered. Changing a webhook URL does not forward existing events to the new destination. Existing custom signature/envelope consumers must migrate to this format.
+
+No guarantee of protocol completeness; recovery after a resnapshot may have gaps. No E2EE support. Not a drop-in WhatsApp API replacement.

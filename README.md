@@ -15,9 +15,11 @@ Install Go 1.23+ and Chrome or Chromium. In PowerShell:
     go mod tidy
     go run ./cmd/gramrift
 
-Open http://127.0.0.1:18743. Read the gateway access key locally with Get-Content .\data\api-key. Unlock the dashboard, click Connect Instagram, complete login and any verification in the browser, then wait for CONNECTED. Do not share the key, session or browser profile.
+Open http://127.0.0.1:18743. The browser prompts for HTTP Basic Authentication. Default local credentials: admin / admin. Click Connect Instagram, complete the official browser login and any security verification, then wait for CONNECTED.
 
-Optional environment: GRAMRIFT_CHROME (browser executable), GRAMRIFT_DATA, GRAMRIFT_ADDR (loopback only), GRAMRIFT_API_KEY (minimum 32 characters), GRAMRIFT_WEBHOOK_URL, GRAMRIFT_WEBHOOK_SECRET (minimum 32 characters).
+To customize configuration, copy .env.example to .env (PowerShell: Copy-Item .env.example .env). Environment variables override .env. APP_BASIC_AUTH accepts username:password or comma-separated accounts. The GUI and REST API use the same Basic Auth. No separate API key is required. Change the default password before sharing access.
+
+To receive webhooks, set INSTAGRAM_WEBHOOK to your backend endpoint. Optionally set INSTAGRAM_WEBHOOK_SECRET to your own random secret (32+ characters); otherwise a random secret is saved locally in data/webhook-secret. Restart and use Test webhook in the dashboard.
 
 ## Implemented (experimental)
 
@@ -25,7 +27,7 @@ Optional environment: GRAMRIFT_CHROME (browser executable), GRAMRIFT_DATA, GRAMR
 - Versioned GraphQL profile, inbox, thread detail and text send.
 - Native DGW framing and real-time event receiver with bounded reconnect and resnapshot.
 - SQLite durable event journal, deduplication and signed webhook retries.
-- Embedded local web dashboard and bearer-protected REST API.
+- Embedded local web dashboard and Basic Auth-protected REST API.
 - Unit tests and Windows/Linux CI configuration.
 
 ## Roadmap
@@ -38,11 +40,11 @@ Media sending/download, MQTT fallback, full chat UI, message pagination, reactio
 
 GramRift defaults to 127.0.0.1:18743, separate from common Laravel (8000), Next.js/Node.js (3000), Vite (5173) and GOWA (3000/8080 depending on configuration) development ports. Set a different port if needed before launching:
 
-    $env:GRAMRIFT_ADDR = "127.0.0.1:18744"
+    $env:APP_PORT = "18744"
     go run ./cmd/gramrift
 
 A bind failure is reported explicitly; GramRift does not terminate other services or silently move to a different port. The API and GUI share the same listener. Actual port availability depends on the host.
 
 ## Security
 
-Loopback-only by design in this initial release. Account session data is stored locally in the data directory; restrict access using OS permissions and never publish it. Webhook forwarding is opt-in and transmits DM data to the configured endpoint. No automatic message blasting or account login retries.
+Default admin:admin is for local development only. Loopback-only by design in this initial release. Account session data is stored locally in the data directory; restrict access using OS permissions and never publish it. Webhook forwarding is opt-in and transmits DM data to the configured endpoint. No automatic message blasting or account login retries.
