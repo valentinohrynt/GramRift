@@ -986,6 +986,91 @@
           }
         }
       }
+    },
+    "/chat/message-action": {
+      "post": {
+        "summary": "Experimental edit, unsend or GraphQL reaction",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "action": "reaction",
+                "chat_id": "",
+                "message_id": "",
+                "emoji": "❤️"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response received; verify resulting state"
+          },
+          "502": {
+            "description": "Rejected or outcome unconfirmed"
+          }
+        }
+      }
+    },
+    "/send/forward-text": {
+      "post": {
+        "summary": "Forward text with source attribution",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "source_chat_id": "",
+                "destination_chat_id": "",
+                "text": "",
+                "is_from_me": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response received; verify resulting state"
+          },
+          "502": {
+            "description": "Rejected or outcome unconfirmed"
+          }
+        }
+      }
+    },
+    "/chat/group-action": {
+      "post": {
+        "summary": "Experimental create, rename, add or remove group participant",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "action": "create",
+                "recipient_ids": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response received; verify resulting state"
+          },
+          "502": {
+            "description": "Rejected or outcome unconfirmed"
+          }
+        }
+      }
     }
   }
 }

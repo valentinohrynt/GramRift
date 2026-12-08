@@ -85,13 +85,16 @@ func viewer(s Session) string {
  return s.AccountID
 }
 func (c *Client) Query(ctx context.Context,id,name string,vars Object)(Object,error){
+ return c.queryReferer(ctx,id,name,vars,InboxURL)
+}
+func(c *Client) queryReferer(ctx context.Context,id,name string,vars Object,referer string)(Object,error){
  c.mu.Lock();defer c.mu.Unlock()
  if e:=c.refreshTokens(ctx);e!=nil{return nil,e}
  s:=c.sessionLocked();t:=c.tokens;c.req++
  sum:=0;for _,r:=range t["fb_dtsg"]{sum+=int(r)}
  form:=url.Values{"av":{viewer(s)},"__d":{"www"},"__user":{"0"},"__a":{"1"},"__req":{strconv.FormatUint(c.req,36)},"dpr":{"1"},"__ccg":{"MODERATE"},"__rev":{t["__spin_r"]},"__comet_req":{"7"},"fb_dtsg":{t["fb_dtsg"]},"jazoest":{"2"+strconv.Itoa(sum)},"lsd":{t["lsd"]},"fb_api_caller_class":{"RelayModern"},"fb_api_req_friendly_name":{name},"variables":{JSON(vars)},"doc_id":{id},"server_timestamps":{"true"}}
  for _,k:=range []string{"__hs","__spin_r","__spin_b","__spin_t"}{form.Set(k,t[k])}
- h:=map[string]string{"Content-Type":"application/x-www-form-urlencoded","Accept":"*/*","Origin":Origin,"Referer":InboxURL,"X-IG-App-ID":c.p.AppID,"X-Requested-With":"XMLHttpRequest","X-CSRFToken":s.Cookies["csrftoken"],"X-IG-D":"www","X-WebDeviceId":s.Cookies["ig_did"],"X-FB-LSD":t["lsd"],"X-FB-Friendly-Name":name,"X-ASBD-ID":"359341","Sec-Fetch-Site":"same-origin","Sec-Fetch-Mode":"cors","Sec-Fetch-Dest":"empty"}
+ h:=map[string]string{"Content-Type":"application/x-www-form-urlencoded","Accept":"*/*","Origin":Origin,"Referer":referer,"X-IG-App-ID":c.p.AppID,"X-Requested-With":"XMLHttpRequest","X-CSRFToken":s.Cookies["csrftoken"],"X-IG-D":"www","X-WebDeviceId":s.Cookies["ig_did"],"X-FB-LSD":t["lsd"],"X-FB-Friendly-Name":name,"X-ASBD-ID":"359341","Sec-Fetch-Site":"same-origin","Sec-Fetch-Mode":"cors","Sec-Fetch-Dest":"empty"}
  b,e:=c.request(ctx,"POST","/api/graphql",form,h)
  if e!=nil{return nil,e} // Never automatically repeat an ambiguous mutation.
  b=bytes.TrimSpace(bytes.TrimPrefix(bytes.TrimSpace(b),[]byte("for (;;);")))
@@ -116,11 +119,11 @@ func (c *Client) Thread(ctx context.Context,key string,limit int)(Object,error){
  if e!=nil{return nil,e};v:=Obj(Obj(Obj(m["data"])["get_slide_thread_nullable"])["as_ig_direct_thread"]);if v==nil{return nil,fmt.Errorf("%w: missing thread",ErrDrift)};return v,nil
 }
 func (c *Client) SendText(ctx context.Context,thread,text,reply string)(Object,error){
- return c.sendText(ctx,thread,nil,text,reply)
+ return c.sendText(ctx,thread,nil,text,reply,nil,nil)
 }
-func (c *Client) sendText(ctx context.Context,thread string,recipients []string,text,reply string)(Object,error){
+func (c *Client) sendText(ctx context.Context,thread string,recipients []string,text,reply string,forwarded,own any)(Object,error){
  var r,tid any;if reply!=""{r=reply};if thread!=""{tid=thread}
- m,e:=c.Query(ctx,c.p.Text,"IGDirectTextSendMutation",Object{"text":Object{"sensitive_string_value":text},"ig_thread_igid":tid,"recipient_igids":recipients,"offline_threading_id":strconv.FormatInt(time.Now().UnixNano()>>1,10),"send_attribution":"igd_web_chat_tab:in_thread","mentions":[]string{},"mentioned_user_ids":[]string{},"commands":nil,"forwarded_from_thread_id":nil,"is_forwarded_from_own_message":nil,"replied_to_client_context":nil,"replied_to_item_id":nil,"reply_to_message_id":r,"sampled":nil})
+ m,e:=c.Query(ctx,c.p.Text,"IGDirectTextSendMutation",Object{"text":Object{"sensitive_string_value":text},"ig_thread_igid":tid,"recipient_igids":recipients,"offline_threading_id":strconv.FormatInt(time.Now().UnixNano()>>1,10),"send_attribution":"igd_web_chat_tab:in_thread","mentions":[]string{},"mentioned_user_ids":[]string{},"commands":nil,"forwarded_from_thread_id":forwarded,"is_forwarded_from_own_message":own,"replied_to_client_context":nil,"replied_to_item_id":nil,"reply_to_message_id":r,"sampled":nil})
  if e!=nil{return nil,e};out:=Obj(Obj(m["data"])["xig_direct_text_send_with_slide_messaging_response"]);if out==nil||Str(out["message_id"])==""{return nil,fmt.Errorf("%w: send confirmation missing; do not automatically retry",ErrDrift)};return out,nil
 }
 
@@ -153,5 +156,5 @@ func(c *Client) LookupUser(ctx context.Context,username string)(Object,error){
 func(c *Client) SendNew(ctx context.Context,username,expectedID,text string)(Object,error){
  u,e:=c.LookupUser(ctx,username);if e!=nil{return nil,e};uid:=Str(u["id"])
  if uid==""||uid!=expectedID{return nil,fmt.Errorf("recipient changed; resolve username again")}
- return c.sendText(ctx,"",[]string{uid},text,"")
+ return c.sendText(ctx,"",[]string{uid},text,"",nil,nil)
 }

@@ -131,6 +131,18 @@ func main(){
   if safeInput(r,&in)!=nil||in.Thread==""||(in.Seconds!=0&&in.Seconds!=-1&&in.Seconds!=28800&&in.Seconds!=86400){fail(w,400,"thread_fbid and supported mute duration required");return}
   c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.Mute(r.Context(),in.Thread,in.Seconds);if e!=nil{fail(w,502,"mute operation failed");return};write(w,200,v)
  })
+ mux.HandleFunc("POST /chat/message-action",func(w http.ResponseWriter,r *http.Request){
+  var in instagram.MessageAction;if safeInput(r,&in)!=nil{fail(w,400,"invalid action");return}
+  c,e:=current(r).g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.MessageAction(r.Context(),in);if e!=nil{fail(w,502,"action rejected or outcome unknown; inspect Instagram before retrying");return};write(w,200,v)
+ })
+ mux.HandleFunc("POST /send/forward-text",func(w http.ResponseWriter,r *http.Request){
+  var in struct{Source string "json:\"source_chat_id\"";Destination string "json:\"destination_chat_id\"";Text string "json:\"text\"";Own bool "json:\"is_from_me\""}
+  if safeInput(r,&in)!=nil{fail(w,400,"invalid forward request");return};c,e:=current(r).g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.ForwardText(r.Context(),in.Source,in.Destination,in.Text,in.Own);if e!=nil{fail(w,502,"forward unconfirmed; inspect destination before retrying");return};write(w,200,v)
+ })
+ mux.HandleFunc("POST /chat/group-action",func(w http.ResponseWriter,r *http.Request){
+  var in instagram.GroupAction;if safeInput(r,&in)!=nil{fail(w,400,"invalid group request");return}
+  c,e:=current(r).g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.GroupAction(r.Context(),in);if e!=nil{fail(w,502,"group action rejected or unconfirmed; check Instagram permissions");return};write(w,200,v)
+ })
  mux.HandleFunc("GET /app/transport",func(w http.ResponseWriter,r *http.Request){write(w,200,map[string]string{"mode":current(r).g.TransportMode()})})
  mux.HandleFunc("PUT /app/transport",func(w http.ResponseWriter,r *http.Request){
   var in struct{Mode string "json:\"mode\""};if safeInput(r,&in)!=nil{fail(w,400,"invalid transport");return};if e:=current(r).g.SetTransport(in.Mode);e!=nil{fail(w,409,e.Error());return};write(w,200,map[string]string{"mode":in.Mode})
