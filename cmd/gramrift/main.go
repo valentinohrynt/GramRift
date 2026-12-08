@@ -26,7 +26,7 @@ import(
  "github.com/valentinohrynt/GramRift/internal/webhook"
 )
 
-//go:embed index.html openapi.json icon.webp
+//go:embed index.html openapi.json icon.webp swagger/*
 var web embed.FS
 func env(k,fallback string)string{if v:=os.Getenv(k);v!=""{return v};return fallback}
 func webhookSecret(dir string)(string,error){
@@ -72,6 +72,12 @@ func main(){
   var in struct{Username string "json:\"username\"";ID string "json:\"recipient_id\"";Message string "json:\"message\""}
   if safeInput(r,&in)!=nil||in.Username==""||in.ID==""||strings.TrimSpace(in.Message)==""||len(in.Message)>10000{fail(w,400,"confirmed recipient and message required");return}
   c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.SendNew(r.Context(),in.Username,in.ID,in.Message);if e!=nil{fail(w,502,"send not confirmed; check Instagram before retrying");return};write(w,200,v)
+ })
+ mux.HandleFunc("GET /swagger/",func(w http.ResponseWriter,r *http.Request){
+  path:=strings.TrimPrefix(r.URL.Path,"/swagger/");if path==""{path="index.html"}
+  mime:=map[string]string{"index.html":"text/html; charset=utf-8","swagger-ui-bundle.js":"application/javascript","swagger-ui.css":"text/css","init.js":"application/javascript","LICENSE":"text/plain"}[path];if mime==""{http.NotFound(w,r);return}
+  b,e:=web.ReadFile("swagger/"+path);if e!=nil{http.NotFound(w,r);return}
+  w.Header().Set("Content-Type",mime);w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'");_,_=w.Write(b)
  })
  mux.HandleFunc("GET /openapi.json",func(w http.ResponseWriter,r *http.Request){b,_:=web.ReadFile("openapi.json");w.Header().Set("Content-Type","application/json");_,_=w.Write(b)})
  mux.HandleFunc("GET /ws/events",func(w http.ResponseWriter,r *http.Request){p:=current(r);liveEvents(ctx,p.g,p.s)(w,r)})
@@ -224,6 +230,10 @@ func main(){
  })
  mux.HandleFunc("DELETE /app/protocol",func(w http.ResponseWriter,r *http.Request){
   if e:=current(r).g.SetRegistry(nil);e!=nil{fail(w,409,e.Error());return};write(w,200,instagram.DefaultProfile.Registry())
+ })
+ mux.HandleFunc("DELETE /app/profiles/{id}",func(w http.ResponseWriter,r *http.Request){
+  var in struct{Confirm string "json:\"confirmation\""};if safeInput(r,&in)!=nil{fail(w,400,"confirmation required");return}
+  if e:=profiles.deleteArchived(r.PathValue("id"),in.Confirm);e!=nil{fail(w,409,e.Error());return};write(w,200,map[string]string{"status":"deleted"})
  })
  mux.HandleFunc("POST /app/profiles/{id}/archive",func(w http.ResponseWriter,r *http.Request){
   var in struct{Archived bool "json:\"archived\""};if safeInput(r,&in)!=nil{fail(w,400,"invalid archive request");return}

@@ -34,6 +34,7 @@ type runtimeProfile struct {
  mu sync.RWMutex
  config profileConfig
  workerCancel context.CancelFunc
+ workerDone chan struct{}
 }
 func(p *runtimeProfile) get()profileConfig{p.mu.RLock();defer p.mu.RUnlock();return p.config}
 func(p *runtimeProfile) save(c profileConfig,chrome string)error{
@@ -102,8 +103,8 @@ func(p *profileManager) stop(){p.mu.RLock();defer p.mu.RUnlock();for _,v:=range 
 type profileContextKey struct{}
 
 func(p *profileManager) startWorker(v *runtimeProfile){
- ctx,cancel:=context.WithCancel(p.root);v.workerCancel=cancel
- go webhook.RunDynamic(ctx,v.s,func()(string,string,webhook.Filter){c:=v.get();f,_:=webhook.NewFilter(c.Events,strconv.FormatBool(c.Outgoing));if c.Archived{return "",c.Secret,f};return c.URL,c.Secret,f})
+ ctx,cancel:=context.WithCancel(p.root);v.workerCancel=cancel;done:=make(chan struct{});v.workerDone=done
+ go func(){defer close(done);webhook.RunDynamic(ctx,v.s,func()(string,string,webhook.Filter){c:=v.get();f,_:=webhook.NewFilter(c.Events,strconv.FormatBool(c.Outgoing));if c.Archived{return "",c.Secret,f};return c.URL,c.Secret,f})}()
 }
 func(p *profileManager) archive(id string,archive bool)error{
  if id=="default"||!profileID.MatchString(id){return errors.New("only additional profiles can be archived")}
@@ -114,5 +115,21 @@ func(p *profileManager) archive(id string,archive bool)error{
  if e:=writeProfile(v.dir,c);e!=nil{if archive{v.g.Unretire()};return e}
  v.config=c
  if archive{if v.workerCancel!=nil{v.workerCancel();v.workerCancel=nil}}else{v.g.Unretire();p.startWorker(v)}
+ return nil
+}
+
+func(p *profileManager) deleteArchived(id,confirmation string)error{
+ if id=="default"||!profileID.MatchString(id)||confirmation!=id{return errors.New("archive an additional profile and confirm its exact ID first")}
+ p.mu.Lock();defer p.mu.Unlock();v:=p.profiles[id];if v==nil{return errors.New("profile not found")}
+ if !v.get().Archived{return errors.New("archive profile before permanent deletion")}
+ if v.workerDone!=nil{select{case <-v.workerDone:default:return errors.New("webhook worker is still stopping; retry deletion after it stops")}}
+ if e:=v.g.Retire();e!=nil{return e}
+ // Only delete the exact UUID child directory, never the global/default data.
+ if filepath.Clean(v.dir)!=filepath.Join(p.dir,id){return errors.New("invalid profile directory")}
+ if e:=v.s.DB.Close();e!=nil{return e}
+ tomb:=filepath.Join(p.dir,".deleted-"+id)
+ if e:=os.Rename(v.dir,tomb);e!=nil{return errors.New("cannot move archived directory; retry or recover locally")}
+ delete(p.profiles,id)
+ if e:=os.RemoveAll(tomb);e!=nil{return errors.New("profile removed from UI; residual .deleted directory requires local cleanup")}
  return nil
 }

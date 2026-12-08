@@ -29,3 +29,5 @@ Other protocol-maintenance design references: mautrix/meta (AGPL, behavior and p
 Additional observed GraphQL operation identifiers and request field names were consulted from [ashsawtech/igrapiweb](https://github.com/ashsawtech/igrapiweb). GramRift uses its own Go implementation; no Python runtime dependency or source code from that repository is incorporated.
 
 Pending inbox endpoint names were consulted from [subzeroid/instagrapi](https://github.com/subzeroid/instagrapi). No source or mobile authentication implementation is incorporated.
+
+Swagger UI v5.17.14 (Apache-2.0), https://github.com/swagger-api/swagger-ui, official distribution files are vendored under cmd/gramrift/swagger/ with the upstream LICENSE.

@@ -1,0 +1,1 @@
+window.addEventListener('load',()=>SwaggerUIBundle({url:'/openapi.json',dom_id:'#swagger-ui',validatorUrl:null,persistAuthorization:false,deepLinking:true,supportedSubmitMethods:['get','post','put','delete'],requestInterceptor:r=>{try{const id=sessionStorage.getItem('gramrift-profile');if(id&&id!=='default')r.headers['X-GramRift-Profile']=id}catch{}return r}}));

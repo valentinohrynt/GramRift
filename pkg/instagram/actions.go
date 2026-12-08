@@ -54,6 +54,8 @@ type GroupAction struct {
  Title string `json:"title"`
  RecipientIDs []string `json:"recipient_ids"`
  UserID string `json:"user_id"`
+ LongID string `json:"long_id"`
+ Permission string `json:"permission"`
 }
 func(c *Client) GroupAction(ctx context.Context,a GroupAction)(Object,error){
  var doc,name,referer string;var v Object
@@ -71,6 +73,19 @@ func(c *Client) GroupAction(ctx context.Context,a GroupAction)(Object,error){
  case "add":
   if !ValidThreadID(a.UserID){return nil,errors.New("valid participant ID required")}
   doc,name=c.p.AddMember,"IGDAddParticipantSubmitBarMutation";v=flags();v["thread_fbid"]=a.ThreadID;v["user_igids"]=[]string{a.UserID}
+ case "promote","demote":
+  if !ValidThreadID(a.UserID)||!ValidThreadID(a.LongID){return nil,errors.New("known messaging participant and long thread ID required")}
+  raw,e:=c.webDirect(ctx,"GET","/api/v1/direct_v2/threads/"+a.LongID+"/?limit=1",nil);if e!=nil{return nil,e}
+  thread:=Obj(raw["thread"]);admins,_:=thread["admin_user_ids"].([]any);me:=c.Session().AccountID;allowed:=false
+  for _,id:=range admins{if Str(id)==me{allowed=true}}
+  if !allowed{return nil,errors.New("group admin permission not confirmed")}
+  short:=Str(thread["thread_v2_id"]);if short==""||short!=a.ThreadID{return nil,errors.New("group ID mismatch")}
+  users,_:=thread["users"].([]any);found:=false;for _,u:=range users{if Str(Obj(u)["interop_messaging_user_fbid"])==a.UserID{found=true}};if !found{return nil,errors.New("group participant not confirmed")}
+  doc,name=c.p.MakeAdmin,"IGDAddAdminDialogItemOffMsysMutation";if a.Action=="demote"{doc,name=c.p.RemoveAdmin,"IGDRemoveAdminDialogItemOffMsysMutation"};v=Object{"thread_fbid":a.ThreadID,"user_igids":[]string{a.UserID}}
+ case "nickname":
+  if !ValidThreadID(a.LongID)||!ValidThreadID(a.UserID)||len(a.Title)>100{return nil,errors.New("invalid nickname input")};doc,name=c.p.EditNickname,"useIGDEditNicknameMutation";v=Object{"metadata":Object{"ig_thread_igid":a.LongID},"data":Object{"nickname":a.Title,"user_igid":a.UserID}}
+ case "nickname-permission":
+  if !ValidThreadID(a.LongID)||(a.Permission!="EVERYONE"&&a.Permission!="FOLLOWING"&&a.Permission!="ONLY_YOU"){return nil,errors.New("invalid nickname permission")};doc,name=c.p.NicknameSetting,"IGDNicknameSettingsPageMutation";v=Object{"metadata":Object{"ig_thread_igid":a.LongID},"data":Object{"nickname_setting":a.Permission}}
  case "remove":
   if !ValidThreadID(a.UserID){return nil,errors.New("valid participant ID required")}
   doc,name=c.p.RemoveMember,"IGDRemoveFromGroupDialogItemOffMsysMutation";v=Object{"thread_fbid":a.ThreadID,"user_igid":a.UserID}
