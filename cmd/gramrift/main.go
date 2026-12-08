@@ -26,7 +26,7 @@ import(
  "github.com/valentinohrynt/GramRift/internal/webhook"
 )
 
-//go:embed index.html openapi.json icon.svg
+//go:embed index.html openapi.json icon.webp
 var web embed.FS
 func env(k,fallback string)string{if v:=os.Getenv(k);v!=""{return v};return fallback}
 func webhookSecret(dir string)(string,error){
@@ -64,7 +64,7 @@ func main(){
  current:=func(r *http.Request)*runtimeProfile{return r.Context().Value(profileContextKey{}).(*runtimeProfile)}
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /{$}",func(w http.ResponseWriter,r *http.Request){if !uiEnabled{http.NotFound(w,r);return};b,_:=web.ReadFile("index.html");w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b)})
- mux.HandleFunc("GET /icon.svg",func(w http.ResponseWriter,r *http.Request){b,_:=web.ReadFile("icon.svg");w.Header().Set("Content-Type","image/svg+xml");_,_=w.Write(b)})
+ mux.HandleFunc("GET /icon.webp",func(w http.ResponseWriter,r *http.Request){b,_:=web.ReadFile("icon.webp");w.Header().Set("Content-Type","image/webp");_,_=w.Write(b)})
  mux.HandleFunc("GET /user/{username}",func(w http.ResponseWriter,r *http.Request){g:=current(r).g;
   c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.LookupUser(r.Context(),r.PathValue("username"));if e!=nil{fail(w,502,"profile lookup failed; verify username or check protocol");return};write(w,200,v)
  })

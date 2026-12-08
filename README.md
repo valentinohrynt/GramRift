@@ -1,5 +1,7 @@
 # GramRift
 
+<img src="cmd/gramrift/icon.webp" alt="GramRift logo" width="96" />
+
 **Independent, self-hosted Instagram Direct Messaging gateway written in Go.**
 
 A native Go DM engine with interactive browser authentication, a local dashboard, REST API and signed webhooks. No Python runtime or external Instagram gateway required.
