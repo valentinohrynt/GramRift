@@ -99,14 +99,14 @@ let theme;try{theme=localStorage.getItem('gramrift-theme')}catch{}document.docum
 el('theme').onclick=()=>{const v=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=v;try{localStorage.setItem('gramrift-theme',v)}catch{}};
 function updateComposer(){el('send').disabled=!selected?.sendId||!isConnected()||sending;el('message').disabled=!selected||!isConnected();el('refreshThread').disabled=!selected?.key||!isConnected()}
 function renderList(){
- const q=el('searchChats').value.trim().toLowerCase(),list=el('threadList');list.replaceChildren();
+ const q=el('searchChats').value.trim().toLowerCase(),list=el('threadList');const scroll=list.scrollTop;list.replaceChildren();
  const visible=threads.filter(t=>[t.title,...t.names,t.preview].join(' ').toLowerCase().includes(q));
  el('listMeta').textContent=isConnected()?visible.length+' conversation'+(visible.length===1?'':'s')+(inboxBusy?' · refreshing…':' · first inbox page'):'Instagram '+(status.state||'disconnected').toLowerCase();
  for(const t of visible){
   const b=node('button','chatrow');b.type='button';b.setAttribute('aria-pressed',String(selected?.id===t.id));b.append(node('span','avatar',t.title.slice(0,1).toUpperCase()));
   const info=node('span','threadtext'),top=node('span','threadtop');top.append(node('span','threadname',t.title),node('span','chatdate',fmt(t.ts)));info.append(top,node('span','preview',t.preview));b.append(info);b.onclick=()=>choose(t);list.append(b);
  }
- if(!visible.length)list.append(node('div','empty',q?'No matching conversations.':isConnected()?(inboxBusy?'Loading inbox…':'No conversations loaded.'):'Connect Instagram from Overview.'));
+ if(!visible.length)list.append(node('div','empty',q?'No matching conversations.':isConnected()?(inboxBusy?'Loading inbox…':'No conversations loaded.'):'Connect Instagram from Overview.'));list.scrollTop=scroll;
 }
 async function loadInbox(){
  if(!isConnected()||inboxBusy)return;
@@ -116,7 +116,7 @@ async function loadInbox(){
   const previous=new Map(threads.map(t=>[t.id,t]));threads=next.map(t=>{const old=previous.get(t.id);return old&&old.ts>t.ts?{...t,ts:old.ts,preview:old.preview}:t});lastInbox=Date.now();
   if(selected){const match=threads.find(t=>t.id===selected.id);if(match)selected={...selected,...match}}
   el('error').textContent='';
- }catch(err){if(e===epoch)el('error').textContent=err.message}
+ }catch(err){if(e===epoch){el('error').textContent=err.message;lastInbox=Date.now()}}
  finally{inboxBusy=false;el('inbox').disabled=!isConnected();renderList()}
 }
 function messageKey(m){return m.id}
@@ -198,10 +198,10 @@ async function refresh(){
  if(busy||document.hidden)return;busy=true;
  try{
   const s=await api('/app/status'),was=isConnected();status=s;
-  if(account!==(s.account_id||'')){epoch++;account=s.account_id||'';threads=[];seenEvents.clear();drafts.clear();confirmed.clear();deleted.clear();closeChat();lastInbox=0}
+  if(account!==(s.account_id||'')){epoch++;account=s.account_id||'';threads=[];seenEvents.clear();closeChat();drafts.clear();confirmed.clear();deleted.clear();lastInbox=0}
   el('badge').textContent=s.state;el('badge').dataset.connected=String(isConnected());el('connectionStatus').textContent=s.state;el('info').textContent=[s.account_id?'Account '+s.account_id:'No account',s.reason,s.protocol].filter(Boolean).join(' · ');
   el('login').disabled=s.active;el('reconnect').disabled=s.active;el('disconnect').disabled=!s.active;el('inbox').disabled=!isConnected()||inboxBusy;updateComposer();
-  if(isConnected()&&page==='chats'&&(!was||Date.now()-lastInbox>60000))loadInbox();
+  if(isConnected()&&page==='chats'&&(!was||Date.now()-lastInbox>60000))loadInbox();if(isConnected()&&!was&&selected&&page==='chats')loadThread();
   const events=await api('/app/events');renderEvents(events);applyEvents(events);
  }catch(err){el('error').textContent=err.message}
  finally{busy=false}

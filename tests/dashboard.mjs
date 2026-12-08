@@ -6,7 +6,7 @@ const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 new vm.Script(script);
 const ctx=vm.createContext({});
 vm.runInContext(script.split('// END protocol adapters')[0]+'\n globalThis.parseThreads=parseThreads;globalThis.readMessages=readMessages;',ctx);
-const t={thread_id:'340282366841710301244259214130257895271',thread_fbid:'1039112680808295',thread_key:'17849539799942201',thread_title:'Sample',viewer_id:'1',users:[{pk:'1',username:'me'},{pk:'2',username:'friend'}],slide_messages:{edges:[{node:{message_id:'m2',timestamp_ms:'2000',sender:{igid:'1'},text_body:'Hi'}},{node:{message_id:'m1',timestamp_ms:'1000',sender:{igid:'2'},content:{text_body:'Hello'}}}]}};
+const t={thread_id:'100000000000000000000000000000000000001',thread_fbid:'1000000000000001',thread_key:'10000000000000001',thread_title:'Sample',viewer_id:'1',users:[{pk:'1',username:'me'},{pk:'2',username:'friend'}],slide_messages:{edges:[{node:{message_id:'m2',timestamp_ms:'2000',sender:{igid:'1'},text_body:'Hi'}},{node:{message_id:'m1',timestamp_ms:'1000',sender:{igid:'2'},content:{text_body:'Hello'}}}]}};
 const result=ctx.parseThreads({threads_by_folder:{edges:[{node:{as_ig_direct_thread:t}}]}},'1');
 assert.equal(result.length,1);
 assert.equal(result[0].sendId,t.thread_id);
