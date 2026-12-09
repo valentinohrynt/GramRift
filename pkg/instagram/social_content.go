@@ -28,7 +28,7 @@ func SocialContent(raw Object,account string)[]Object{
     for _,k:=range []string{"like_count","comment_count","taken_at","timestamp"}{if value,ok:=v[k];ok{item[k]=value}}
     out=append(out,item);return
    }
-   for _,k:=range []string{"items","feed_items","media_or_ad","media","reel","reels_media","tray","reels","data","node","edges","children"}{if v[k]!=nil{walk(v[k],depth+1)}}
+   for _,k:=range []string{"items","feed_items","media_or_ad","media","reel","reels_media","tray","reels","data","node","edges","children"}{if v[k]!=nil{if k=="reels"{if m:=Obj(v[k]);m!=nil{for _,x:=range m{walk(x,depth+1)};continue}};walk(v[k],depth+1)}}
   }
  }
  walk(raw,0);return out

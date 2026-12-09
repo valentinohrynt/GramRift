@@ -210,3 +210,7 @@ Read [Troubleshooting](TROUBLESHOOTING.md), [Host maintenance](HOST-MAINTENANCE.
 ## Incoming media
 
 Open **Media** directly from the top navigation, select the Instagram account, configure auto-download, media types, maximum file size, per-profile cache quota and retention, then Save media settings. Auto-download is off by default. Authorized integrations can request allowed attachments on demand. Clear media cache removes cached binaries, not message metadata or existing backups. See [API reference](API.md#incoming-media-and-normalized-message-context-schema-v2) for payloads, replies, links, lookup and authenticated download. No AI is run by the media gateway.
+
+## Social workspace (development preview)
+
+Open Social from the top navigation. Tabs cover Stories, Feed, Reels, Publisher, Comments, Notifications, Profiles and Meta settings. Load manually; use exact username, numeric IDs or supported permalink as appropriate. Inbox shared-content buttons resolve journaled shares. Configure a professional Meta token for publishing, then create a draft or approve and queue a scheduled job. See [API reference](API.md#social-workspace-development-preview) for limits and setup.

@@ -227,3 +227,21 @@ Use an administrator Basic Auth credential or account-scoped Bearer read/send ke
 Automatic download is opt-in and asynchronous. Webhook delivery does not wait for cache population. It attempts each eligible incoming reference once, with bounded concurrency, and pauses on CDN rate limits. On-demand access uses the same type, size, quota and retention limits even if auto-download is disabled. Media is deduplicated by content hash per account within the profile database. Retention removes cached bytes, not journal metadata; SQLite allocation and existing backups may retain data. Database snapshots now may contain private binary media and require secure storage. The cache is not a substitute for access control or retention at the external chatbot.
 
 GramRift does not transcribe, interpret, execute links, or auto-reply. External AI integrations must separately handle explicit consent, safe link processing, model context and idempotent responses.
+
+
+## Social workspace (development preview)
+
+Social reads use the existing authenticated web session, without alternate device identities or bypassing account permissions. All web routes are experimental and require live acceptance. Optional Meta Instagram Login uses a separate professional-account token, with required publishing/comment permissions and app approval where applicable. Public Story comments, Explore, Live, consumer-account publishing, feed edit/delete, and comment webhook ingestion are not yet implemented.
+
+- GET /social/capabilities: current web state and Meta configuration.
+- GET /social/web/{kind}?id=...&cursor=...: stories (tray), user-stories (numeric account ID), feed, profile (exact username), user-feed (numeric ID), media (media ID or Instagram post/reel permalink), comments (same), viewers (confirmed own story only), notifications. Returns normalized items/users/user/cursor, not raw upstream credentials. Empty results may mean unsupported schema. Observed attachments are indexed for /media/{id}.
+- GET /social/shared/{id}: resolve journaled DM share by observed media ID/permalink, only if accessible to selected account.
+- POST /social/web/action: {"action":"like","media_id":"123","text":"","confirm":true}. Actions like/unlike/comment/story-like/story-unlike/story-reply (DM, requires media ID with owner suffix). Experimental, no automatic replay.
+- GET/PUT /app/social/settings: admin only, selected profile. PUT accepts enabled, version (default v27.0, configurable), user_id, token (blank retains), remove_token. Token verified against /me and encrypted locally. Independently confirm web and Meta accounts match; identifier namespaces differ.
+- GET /social/meta/{kind}: account, media, stories, comments?id=MEDIA_ID; supports cursor.
+- POST /social/meta/comment: {"id":"COMMENT_ID","action":"reply","text":"Thanks","confirm":true}. Actions reply/hide/unhide/delete, subject to Meta authorization.
+
+### Publisher
+POST /social/publisher/jobs: {"kind":"image","caption":"Example","assets":[{"type":"image","url":"https://your-storage.example/photo.jpg"}],"confirm":false}. Kinds image, reel (one video), story (one image/video), carousel (2–10 images/videos). Meta must be able to fetch the HTTPS URLs; GramRift does not host or fetch arbitrary publishing URLs. Optional scheduled_at is RFC3339, up to 30 days ahead. confirm=false saves draft; true approves job. GET /social/publisher/jobs lists jobs; POST /social/publisher/jobs/{id}/action {"action":"approve","confirm":true} approves draft, or cancel/delete where allowed. Persistent queue creates containers, checks status and publishes. Interrupted or unconfirmed mutations become unknown and are never auto-replayed. Scheduler requires running gateway; no exact-time guarantee. Check Meta publishing limitations: https://developers.facebook.com/docs/graph-api/reference/shadow-ig-user/media/.
+
+Existing read/send integration keys allow social reads. A separate social scope grants social reads, explicit mutations, and publishing job control but not DM send or admin settings. Social UI is admin-only. No AI executes in GramRift. Keep tokens, media URLs and private content secure.

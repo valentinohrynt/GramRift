@@ -1974,6 +1974,357 @@
           }
         }
       }
+    },
+    "/social/capabilities": {
+      "get": {
+        "summary": "Social capability information",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "409": {
+            "description": "Unavailable or busy"
+          },
+          "502": {
+            "description": "Upstream failed or unconfirmed"
+          }
+        }
+      }
+    },
+    "/app/social/settings": {
+      "get": {
+        "summary": "Read Meta settings (admin)",
+        "security": [
+          {
+            "basicAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "409": {
+            "description": "Unavailable or busy"
+          },
+          "502": {
+            "description": "Upstream failed or unconfirmed"
+          }
+        }
+      },
+      "put": {
+        "summary": "Configure Meta token (admin)",
+        "security": [
+          {
+            "basicAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "409": {
+            "description": "Unavailable or busy"
+          },
+          "502": {
+            "description": "Upstream failed or unconfirmed"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/social/web/{kind}": {
+      "get": {
+        "summary": "Experimental web social reads",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "409": {
+            "description": "Unavailable or busy"
+          },
+          "502": {
+            "description": "Upstream failed or unconfirmed"
+          }
+        }
+      }
+    },
+    "/social/shared/{id}": {
+      "get": {
+        "summary": "Resolve journaled shared DM",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "409": {
+            "description": "Unavailable or busy"
+          },
+          "502": {
+            "description": "Upstream failed or unconfirmed"
+          }
+        }
+      }
+    },
+    "/social/web/action": {
+      "post": {
+        "summary": "Explicit web action",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "409": {
+            "description": "Unavailable or busy"
+          },
+          "502": {
+            "description": "Upstream failed or unconfirmed"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/social/meta/{kind}": {
+      "get": {
+        "summary": "Read professional-account content",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "409": {
+            "description": "Unavailable or busy"
+          },
+          "502": {
+            "description": "Upstream failed or unconfirmed"
+          }
+        }
+      }
+    },
+    "/social/meta/comment": {
+      "post": {
+        "summary": "Moderate professional-account comment",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "409": {
+            "description": "Unavailable or busy"
+          },
+          "502": {
+            "description": "Upstream failed or unconfirmed"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/social/publisher/jobs": {
+      "get": {
+        "summary": "Publisher queue",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "409": {
+            "description": "Unavailable or busy"
+          },
+          "502": {
+            "description": "Upstream failed or unconfirmed"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create draft or approved job",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "409": {
+            "description": "Unavailable or busy"
+          },
+          "502": {
+            "description": "Upstream failed or unconfirmed"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/social/publisher/jobs/{id}/action": {
+      "post": {
+        "summary": "Approve, cancel or delete job",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "409": {
+            "description": "Unavailable or busy"
+          },
+          "502": {
+            "description": "Upstream failed or unconfirmed"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

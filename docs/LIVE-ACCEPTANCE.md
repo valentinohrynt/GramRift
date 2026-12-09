@@ -28,3 +28,7 @@ All required operations must be demonstrated, or explicitly scoped out by the pr
 ### Linux VPS observation
 
 Install jq and curl, then run `bash scripts/live-check.sh 24` on the VPS with an authorized test account connected. The script prompts for local Basic Auth (not Instagram credentials), records only bounded status/diagnostic metadata, and supports 48 or 72 hours. `GRAMRIFT_PROFILE` selects the profile UUID, `GRAMRIFT_PORT` the local port, and `GRAMRIFT_CHECK_INTERVAL` the polling interval (15–300 seconds). No test has been executed on a real Instagram session by this script yet.
+
+### Social dev acceptance
+
+With authorized test accounts verify every web read/action, shared media, own story viewers, token account binding, professional publishing permissions, photo/Story/Reel/carousel creation, scheduling, draft approval, cancellation and interrupted mutation handling. Verify unsupported functions are not presented as available. No consumer account bypass. Do not merge until accepted or explicitly scoped out.

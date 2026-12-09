@@ -70,3 +70,7 @@ For invalid saved server settings, stop the gateway, securely move `settings.jso
 ## Incoming media configuration
 
 Configure per profile in the Media dashboard, or GET/PUT /app/media/settings. Persistent settings are stored in media-settings.json. Default: auto_download=false; types=image,audio,video,gif,sticker; max_mb=25; quota_mb=512; retention_days=7. No environment variables are required. Limits are in MiB; retention 0 disables time-based cleanup, not quota. See [API reference](API.md#incoming-media-and-normalized-message-context-schema-v2).
+
+## Meta adapter (development preview)
+
+Configure per selected profile under Social → Meta settings. Credentials are encrypted in meta.enc with local meta.key. Jobs are stored in publisher.json. Keep these files private. No environment edits required. See [API reference](API.md#social-workspace-development-preview).

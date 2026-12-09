@@ -92,6 +92,7 @@ func shareMetadata(n Object,kind string) map[string]any {
   for _,k:=range []string{"media_share","clip","clip_share","reel_share","story_share","xma","link","link_preview","share"}{
    v:=Obj(root[k]);if v==nil{continue}
    m:=map[string]any{"kind":k}
+   for _,nested:=range []string{"media","clip","reel","story"}{if x:=Obj(v[nested]);x!=nil{for _,field:=range []string{"id","pk","media_id","code","shortcode"}{if value:=Str(x[field]);value!=""{if field=="id"||field=="pk"||field=="media_id"{m["media_id"]=value}else{m["shortcode"]=value}}}}}
    for _,field:=range []string{"id","media_id","shortcode","title","description","text","caption"}{if x:=Str(v[field]);x!=""&&len(x)<=4096{m[field]=x}}
    for _,field:=range []string{"url","link_url","target_url","canonical_url"}{if x:=Str(v[field]);validWebLink(x){m[field]=x}}
    return m

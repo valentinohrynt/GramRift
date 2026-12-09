@@ -2,7 +2,7 @@ name: Responsive dashboard
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, 'develop/gramrift-next']
 permissions:
   contents: read
 jobs:

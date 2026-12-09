@@ -213,3 +213,7 @@ The dashboard uses a fixed light workspace with black top navigation, white outl
 For normalized JPEG and MP4 audio, the experimental uploader uses the observed Instagram raw web attachment service instead of Mercury. Other media retain the existing route. Live media acceptance remains required.
 
 The dashboard uses a profile-scoped cursor feed for incoming message, read, reaction and edit updates, with periodic visible inbox/history reconciliation and backoff. The composer supports attachment plus accompanying text in one click (two consecutive Instagram messages; native single-message captions remain unsupported). Partial failures preserve the unsent text without re-uploading the acknowledged attachment.
+
+### Social workspace (dev preview)
+
+Experimental social reads and actions, shared DM media resolver, optional official Meta adapter, scheduled professional publishing and comment moderation. See [API guide](docs/API.md#social-workspace-development-preview). Live compatibility and several consumer features remain outstanding.

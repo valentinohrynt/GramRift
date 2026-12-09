@@ -11,6 +11,7 @@ const thread={thread_id:'100000000000000000000000000000000000001',thread_fbid:'1
 const status={state:'CONNECTED',active:true,account_id:'1',protocol:'fixture',iris_actions:true};
 const settings={host:'127.0.0.1',port:18743,ui_enabled:true,chrome:'',auto_reconnect:true,webhook_url:'https://example.test/webhook',webhook_events:['message'],include_outgoing:false,usernames:['fixture'],webhook_secret_set:true,running_address:'127.0.0.1:18743'};
 const fixtures={
+ '/social/capabilities':{web_state:'CONNECTED',meta_enabled:false}, '/app/social/settings':{enabled:false,version:'v27.0',user_id:'',token_set:false}, '/social/publisher/jobs':[], '/social/web/stories':{source:'experimental_web',users:[{id:'123',username:'fixture-story'}],items:[]},
  '/app/doctor/config':{enabled:false,key_set:false,model:'openrouter/free',daily_limit:50,requests_24h:0},
  '/app/doctor/report':{checks:[{name:'Database',status:'ok',detail:'SQLite responsive'}],evidence:{connection:'CONNECTED'}},
  '/app/auto-read':{enabled:false},
@@ -72,14 +73,14 @@ try{
    assert.ok(b.active.scroll<=b.active.client+2,'horizontal content overflow '+width);
   }
   await layout();
-  assert.equal(await page.locator('.topnav .navbtn:visible').count(),10);
+  assert.equal(await page.locator('.topnav .navbtn:visible').count(),11);
   assert.equal(await page.locator('.kpi-grid .kpi').count(),3);
   assert.ok(await page.locator('#sentLine').getAttribute('points'));
   await page.screenshot({path:'test-screenshots/overview-'+width+'.png'});
   await page.locator('#overviewCompose').click();
   await page.locator('#newDialog').waitFor({state:'visible'});
   await page.locator('#recipientUsername').fill('sample.test');await page.locator('#lookupRecipient').click();await page.locator('#recipientResult .recipient-info').filter({hasText:'@sample.test'}).waitFor();assert.equal(await page.locator('#sendNew').isEnabled(),true);await page.locator('#recipientUsername').fill('changed.test');assert.equal(await page.locator('#sendNew').isEnabled(),false);await page.locator('#recipientUsername').fill('sample.test');await page.locator('#lookupRecipient').click();await page.locator('#recipientResult .recipient-info').filter({hasText:'@sample.test'}).waitFor();await page.screenshot({path:'test-screenshots/new-message-'+width+'.png'});await page.locator('#closeNew').click();
-  for(const p of ['profilesPage','webhooksPage','mediaPage','eventsPage','apiPage','settings','chats']){
+  for(const p of ['profilesPage','webhooksPage','socialPage','mediaPage','eventsPage','apiPage','settings','chats']){
    await page.locator('.navbtn[data-page="'+p+'"]').click();
    await page.locator('#'+p).waitFor({state:'visible'});
    await layout();
@@ -92,6 +93,7 @@ try{
     assert.equal(await page.locator('#hookReaction').isChecked(),true);
     await page.screenshot({path:'test-screenshots/webhooks-'+width+'.png'});
    }
+   if(p==='socialPage'){await page.locator('#socialCapability').filter({hasText:'CONNECTED'}).waitFor();await page.locator('#socialTray').click();await page.locator('#socialItems').filter({hasText:'fixture-story'}).waitFor();await layout();await page.locator('[data-social-tab="3"]').click();await page.locator('#pubJobs').filter({hasText:'No publishing jobs'}).waitFor();await layout();await page.locator('[data-social-tab="7"]').click();await page.locator('#metaVersion').waitFor();await page.screenshot({path:'test-screenshots/social-'+width+'.png'});}
    if(p==='mediaPage'){await page.locator('#mediaSave:enabled').waitFor();assert.equal(await page.locator('#mediaMax').inputValue(),'25');assert.equal(await page.locator('#mediaTypeimage').isChecked(),true);await page.screenshot({path:'test-screenshots/media-'+width+'.png'});}
    if(p==='settings'){
     assert.equal(await page.locator('#accentColor').count(),0);
