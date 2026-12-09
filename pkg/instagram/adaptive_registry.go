@@ -117,3 +117,9 @@ func(c *Client) ValidateAdaptive(ctx context.Context,operation,path,doc,ownMedia
  if c.Session().AccountID!=account{return ErrAuth}
  return c.adaptive.activate(AdaptiveDocument{Operation:operation,Path:path,Document:doc,At:time.Now().UTC()})
 }
+
+// Configure before the Client is published to other goroutines. A damaged
+// optional registry must not take down the established gateway transport.
+func(c *Client) EnableAdaptiveRegistry(dir string)error{
+ a,e:=OpenAdaptiveRegistry(dir,c.Session().AccountID);if e!=nil{return e};c.adaptive=a;return nil
+}
