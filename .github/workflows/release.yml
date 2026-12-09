@@ -2,6 +2,8 @@ name: Release binaries
 on:
   push:
     tags: ['v*']
+    branches: [main]
+    paths: ['release-notes/v0.1.0-alpha.1.md']
 permissions:
   contents: write
 jobs:
@@ -27,4 +29,15 @@ jobs:
       - name: Publish prerelease
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --prerelease --generate-notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --prerelease --generate-notes
+          elif [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
+            tag="v0.1.0-alpha.1"
+            gh release create "$tag" dist/* --target "$GITHUB_SHA" --prerelease --title "GramRift v0.1.0 Alpha — Initial Public Release" --notes-file release-notes/v0.1.0-alpha.1.md
+          else
+            echo "Unsupported release ref" >&2
+            exit 1
+          fi
