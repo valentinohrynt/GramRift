@@ -58,9 +58,17 @@ func(c *Client) PublishReelWeb(ctx context.Context,caption string,data []byte,co
 func(c *Client) publishVideoWeb(ctx context.Context,kind,caption string,data []byte,coverName string,cover []byte)(Object,error){
  if len([]rune(caption))>2200{return nil,mediaFailure("preparation","caption exceeds 2200 characters",false,nil)}
  facts,e:=parseStoryVideo(data);if e!=nil{return nil,mediaFailure("preparation",e.Error(),false,nil)}
+ if kind=="story-video"{cover=nil;coverName=""}
  if len(data)+len(cover)>MaxMediaSize{return nil,mediaFailure("preparation","video and cover exceed total 24 MiB",false,nil)}
- _,photo,typ,e:=prepareMedia(coverName,cover,false);if e!=nil||typ!="image/jpeg"{return nil,mediaFailure("preparation","valid video cover photo required",false,nil)}
- cfg,_,e:=image.DecodeConfig(bytes.NewReader(photo));if e!=nil{return nil,mediaFailure("preparation","cover dimensions unavailable",false,nil)}
+ var photo []byte;var cfg image.Config
+ // Story videos need no separate thumbnail: request frame extraction.
+ // Keep the cover mandatory for Reels. Older scheduled Story jobs may
+ // still carry a cover, which is intentionally ignored.
+ if kind=="reel"{
+  var typ string
+  _,photo,typ,e=prepareMedia(coverName,cover,false);if e!=nil||typ!="image/jpeg"{return nil,mediaFailure("preparation","valid Reel cover photo required",false,nil)}
+  cfg,_,e=image.DecodeConfig(bytes.NewReader(photo));if e!=nil{return nil,mediaFailure("preparation","cover dimensions unavailable",false,nil)}
+ }
  c.mu.Lock();defer c.mu.Unlock()
  if time.Now().Before(c.rateUntil){return nil,mediaFailure("preparation","rate limited",false,ErrRate)}
  sess:=c.sessionLocked();if !sess.Valid(){return nil,mediaFailure("preparation","session unavailable",false,ErrAuth)}
@@ -73,7 +81,9 @@ func(c *Client) publishVideoWeb(ctx context.Context,kind,caption string,data []b
  if e=c.uploadPublishMediaLocked(ctx,id,data,params,headers,"video");e!=nil{return nil,e}
  fresh:=c.sessionLocked();if !fresh.Valid()||fresh.AccountID!=sess.AccountID||fresh.Cookies["ds_user_id"]!=sess.Cookies["ds_user_id"]{return nil,mediaFailure("preparation","account changed during upload",false,ErrAuth)}
  headers["X-CSRFToken"]=fresh.Cookies["csrftoken"]
+ if kind=="reel"{
  if e=c.uploadPublishMediaLocked(ctx,id,photo,Object{"media_type":2,"upload_id":id,"upload_media_width":cfg.Width,"upload_media_height":cfg.Height},headers,"photo");e!=nil{return nil,e}
+ }
  fresh=c.sessionLocked();if !fresh.Valid()||fresh.AccountID!=sess.AccountID||fresh.Cookies["ds_user_id"]!=sess.Cookies["ds_user_id"]{return nil,mediaFailure("preparation","account changed during upload",false,ErrAuth)}
  headers["X-CSRFToken"]=fresh.Cookies["csrftoken"];headers["Content-Type"]="application/x-www-form-urlencoded"
  if kind=="reel"{return c.configureReelLocked(ctx,pc,sid,id,caption,sess.AccountID,headers)}
