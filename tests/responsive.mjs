@@ -61,7 +61,12 @@ try{
   await page.goto(origin);
   await page.locator('#badge').filter({hasText:'CONNECTED'}).waitFor();
   await page.locator('#recentChats .recent-row').first().waitFor();
+  async function navigate(target){const b=page.locator('[data-page="'+target+'"]');if(!await b.isVisible())await page.locator('#moreNav').click();await b.click();}
   async function layout(){
+   const header=await page.locator('.toolbar.topbar').boundingBox(),workspace=await page.locator('.workspace').boundingBox();
+   assert.ok(header&&workspace&&workspace.y>=header.y+header.height-1,'header and workspace must not overlap');
+   const brand=await page.locator('.toolbar .brand').boundingBox(),utils=await page.locator('.toputils').boundingBox();
+   assert.ok(brand&&utils&&brand.x+brand.width<=utils.x+1,'brand and account controls must not overlap');
    const b=await page.evaluate(()=>{
     const box=s=>{const e=document.querySelector(s),r=e.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height,scroll:e.scrollWidth,client:e.clientWidth}};
     const active=[...document.querySelectorAll('.page,.chats')].find(e=>!e.hidden);
@@ -76,7 +81,7 @@ try{
    assert.ok(b.active.scroll<=b.active.client+2,'horizontal content overflow '+width);
   }
   await layout();
-  assert.equal(await page.locator('.topnav .navbtn:visible').count(),22);
+  assert.equal(await page.locator('.topnav .navbtn:visible').count(),7);assert.equal(await page.locator('[data-page]').count(),22);
   assert.equal(await page.locator('.kpi-grid .kpi').count(),3);
   assert.ok(await page.locator('#sentLine').getAttribute('points'));
   await page.screenshot({path:'test-screenshots/overview-'+width+'.png'});
@@ -84,7 +89,7 @@ try{
   await page.locator('#newDialog').waitFor({state:'visible'});
   await page.locator('#recipientUsername').fill('sample.test');await page.locator('#lookupRecipient').click();await page.locator('#recipientResult .recipient-info').filter({hasText:'@sample.test'}).waitFor();assert.equal(await page.locator('#sendNew').isEnabled(),true);await page.locator('#recipientUsername').fill('changed.test');assert.equal(await page.locator('#sendNew').isEnabled(),false);await page.locator('#recipientUsername').fill('sample.test');await page.locator('#lookupRecipient').click();await page.locator('#recipientResult .recipient-info').filter({hasText:'@sample.test'}).waitFor();await page.screenshot({path:'test-screenshots/new-message-'+width+'.png'});await page.locator('#closeNew').click();
   for(const p of ['profilesPage','webhooksPage','socialPage','mediaPage','eventsPage','apiPage','settings','chats']){
-   await page.locator('.navbtn[data-page="'+p+'"]').click();
+   await navigate(p);
    await page.locator('#'+p).waitFor({state:'visible'});
    await layout();
    if(p==='webhooksPage'){
@@ -96,7 +101,7 @@ try{
     assert.equal(await page.locator('#hookReaction').isChecked(),true);
     await page.screenshot({path:'test-screenshots/webhooks-'+width+'.png'});
    }
-   if(p==='socialPage'){await page.locator('#socialCapability').filter({hasText:'CONNECTED'}).waitFor();await page.locator('#socialItems').filter({hasText:'fixture-story'}).waitFor();await page.locator('#socialItems').getByRole('button',{name:'View stories'}).click();await page.locator('#socialItems').filter({hasText:'Synthetic active story'}).waitFor();await page.getByRole('button',{name:'Like story',exact:true}).waitFor();await page.getByRole('textbox',{name:'Reply to story via DM'}).fill('Test reply');assert.equal(await page.getByRole('button',{name:'Send reply via DM'}).isEnabled(),true);await page.getByRole('button',{name:'Story comments',exact:true}).click();await page.locator('#storyCommentsList').filter({hasText:'Fixture comment'}).waitFor();await page.locator('#storyCommentsClose').click();await layout();await page.reload();await page.locator('#socialPage').waitFor();await page.locator('#socialItems').filter({hasText:'Synthetic active story'}).waitFor();assert.equal(await page.locator('[data-social-tab="0"]').getAttribute('aria-pressed'),'true');await layout();await page.locator('[data-social-tab="4"]').click();await page.locator('#webWatchStatus').filter({hasText:'Disabled'}).waitFor();await layout();await page.locator('[data-social-tab="3"]').click();await page.locator('#webScheduleItems').filter({hasText:'No scheduled publications'}).waitFor();await layout();await page.locator('[data-social-tab="7"]').click();await page.locator('#metaVersion').waitFor();await page.locator('[data-page="notesPage"]').click();await page.locator('#socialItems').filter({hasText:'Fixture note'}).waitFor();assert.equal(await page.locator('#socialHeading').textContent(),'Notes');await layout();await page.locator('[data-page="savedPage"]').click();await page.locator('#socialItems').getByRole('button',{name:'Create collection'}).waitFor();await layout();await page.locator('[data-page="stickersPage"]').click();await page.locator('#socialItems').filter({hasText:'No first-party sticker packs'}).waitFor();await layout();await page.locator('[data-page="presencePage"]').click();await page.locator('#presenceConversation').waitFor();await layout();await page.screenshot({path:'test-screenshots/social-'+width+'.png'});}
+   if(p==='socialPage'){await page.locator('#socialCapability').filter({hasText:'CONNECTED'}).waitFor();await page.locator('#socialItems').filter({hasText:'fixture-story'}).waitFor();await page.locator('#socialItems').getByRole('button',{name:'View stories'}).click();await page.locator('#socialItems').filter({hasText:'Synthetic active story'}).waitFor();await page.getByRole('button',{name:'Like story',exact:true}).waitFor();await page.getByRole('textbox',{name:'Reply to story via DM'}).fill('Test reply');assert.equal(await page.getByRole('button',{name:'Send reply via DM'}).isEnabled(),true);await page.getByRole('button',{name:'Story comments',exact:true}).click();await page.locator('#storyCommentsList').filter({hasText:'Fixture comment'}).waitFor();await page.locator('#storyCommentsClose').click();await layout();await page.reload();await page.locator('#socialPage').waitFor();await page.locator('#socialItems').filter({hasText:'Synthetic active story'}).waitFor();assert.equal(await page.locator('[data-social-tab="0"]').getAttribute('aria-pressed'),'true');await layout();await navigate('commentsPage');await page.locator('#webWatchStatus').filter({hasText:'Disabled'}).waitFor();await layout();await navigate('publisherPage');await page.locator('#webScheduleItems').filter({hasText:'No scheduled publications'}).waitFor();await layout();await navigate('metaPage');await page.locator('#metaVersion').waitFor();await navigate('notesPage');await page.locator('#socialItems').filter({hasText:'Fixture note'}).waitFor();assert.equal(await page.locator('#socialHeading').textContent(),'Notes');await layout();await navigate('savedPage');await page.locator('#socialItems').getByRole('button',{name:'Create collection'}).waitFor();await layout();await navigate('stickersPage');await page.locator('#socialItems').filter({hasText:'No first-party sticker packs'}).waitFor();await layout();await navigate('presencePage');await page.locator('#presenceConversation').waitFor();await layout();await page.screenshot({path:'test-screenshots/social-'+width+'.png'});}
    if(p==='mediaPage'){await page.locator('#mediaSave:enabled').waitFor();assert.equal(await page.locator('#mediaMax').inputValue(),'25');assert.equal(await page.locator('#mediaTypeimage').isChecked(),true);await page.screenshot({path:'test-screenshots/media-'+width+'.png'});}
    if(p==='settings'){
     assert.equal(await page.locator('#accentColor').count(),0);
@@ -109,18 +114,18 @@ try{
       await page.reload();await page.locator('#badge').filter({hasText:'CONNECTED'}).waitFor();
       assert.equal(await page.locator('html').getAttribute('data-theme'),null);
       assert.equal(await page.evaluate(()=>localStorage.getItem('gramrift-accent')),null);
-      await page.locator('.topnav .navbtn[data-page="settings"]').click();
+      await navigate('settings');
     }
     await layout();
-    await page.locator('.topnav .navbtn[data-page="doctorPage"]').click();
+    await navigate('doctorPage');
     await page.locator('#doctorChecks').filter({hasText:'SQLite responsive'}).waitFor();
     assert.equal(await page.locator('#doctorAnalyze').isEnabled(),false);
     await page.locator('#doctorConsent').check();
     assert.equal(await page.locator('#doctorAnalyze').isEnabled(),false);
     await layout();
     await page.screenshot({path:'test-screenshots/doctor-'+width+'.png'});
-    await page.locator('.navbtn[data-page="settings"]').click();
-    await page.locator('.topnav .navbtn[data-page="opsPage"]').click();
+    await navigate('settings');
+    await navigate('opsPage');
     await page.locator('#opsPage').waitFor({state:'visible'});
     await page.locator('#opsMetrics .diag-cell').first().waitFor();
     await page.locator('#keyRows .eventrow').first().waitFor();
@@ -138,7 +143,7 @@ try{
     await page.locator('#doctorPage').waitFor({state:'visible'});
     assert.ok((await page.locator('#doctorQuestion').inputValue()).includes('PROTOCOL_INCOMPATIBLE'));
     assert.equal(await page.locator('#doctorConsent').isChecked(),false);
-    await page.locator('.navbtn[data-page="opsPage"]').click();
+    await navigate('opsPage');
     await page.locator('#opsDays').selectOption('30');
     await page.locator('#opsStats .diag-cell').first().waitFor();
     await page.locator('#hostingDomain').fill('gateway.example.test');await page.locator('#hostingPlan').click();await page.locator('#hostingInstructions').filter({hasText:'APP_PUBLIC_URL=https://gateway.example.test'}).waitFor();await layout();
