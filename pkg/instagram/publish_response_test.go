@@ -20,3 +20,12 @@ func TestWebPublishConfigureResponses(t *testing.T){
  _,e:=decodeWebPublishResponse([]byte("<html>private-content</html>"),"456")
  _,reason,unknown:=ExplainMediaError(e);if !unknown||!strings.Contains(reason,"HTML")||strings.Contains(reason,"private-content"){t.Fatal(reason,unknown)}
 }
+
+func TestCapturedFeedConfigureForm(t *testing.T){
+ form:=feedConfigureForm("123","test caption","abc")
+ expected:=map[string]string{"archive_only":"false","caption":"test caption","disable_comments":"0","fb_dtsg":"abc","jazoest":"2294","like_and_view_counts_disabled":"0","media_share_flow":"creation_flow","source_type":"library","upload_id":"123","video_subtitles_enabled":"0"}
+ if len(form)!=len(expected){t.Fatal("unexpected Feed fields")}
+ for k,v:=range expected{if form.Get(k)!=v{t.Fatal("unexpected Feed field",k)}}
+ _,story:=photoConfigure("story","123","");if story.Has("fb_dtsg")||story.Has("archive_only"){t.Fatal("Story contract changed")}
+ reel:=reelFields("123","caption");if reel["is_unified_video"]!="1"||reel["archive_only"]!="false"{t.Fatal("Reel contract changed")}
+}
