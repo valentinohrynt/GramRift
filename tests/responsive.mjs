@@ -11,6 +11,8 @@ const thread={thread_id:'100000000000000000000000000000000000001',thread_fbid:'1
 const status={state:'CONNECTED',active:true,account_id:'1',protocol:'fixture',iris_actions:true};
 const settings={host:'127.0.0.1',port:18743,ui_enabled:true,chrome:'',auto_reconnect:true,webhook_url:'https://example.test/webhook',webhook_events:['message'],include_outgoing:false,usernames:['fixture'],webhook_secret_set:true,running_address:'127.0.0.1:18743'};
 const fixtures={
+ '/app/doctor/config':{enabled:false,key_set:false,model:'openrouter/free',daily_limit:50,requests_24h:0},
+ '/app/doctor/report':{checks:[{name:'Database',status:'ok',detail:'SQLite responsive'}],evidence:{connection:'CONNECTED'}},
  '/app/auto-read':{enabled:false},
  '/user/sample.test':{id:'9007199254740993',username:'sample.test',full_name:'Test Recipient'},
  '/app/hosting':{public_url:'',listen:'127.0.0.1:18743'},
@@ -99,6 +101,14 @@ try{
     assert.equal(await page.evaluate(()=>localStorage.getItem('gramrift-accent')),null);
     await page.locator('#appearanceMode').selectOption('light');
     await layout();
+    await page.locator('#doctorFromSettings').click();
+    await page.locator('#doctorChecks').filter({hasText:'SQLite responsive'}).waitFor();
+    assert.equal(await page.locator('#doctorAnalyze').isEnabled(),false);
+    await page.locator('#doctorConsent').check();
+    assert.equal(await page.locator('#doctorAnalyze').isEnabled(),false);
+    await layout();
+    await page.screenshot({path:'test-screenshots/doctor-'+width+'.png'});
+    await page.locator('.navbtn[data-page="settings"]').click();
     await page.locator('#openOps').click();
     await page.locator('#opsPage').waitFor({state:'visible'});
     await page.locator('#opsMetrics .diag-cell').first().waitFor();

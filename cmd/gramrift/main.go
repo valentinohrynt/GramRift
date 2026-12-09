@@ -69,6 +69,8 @@ func main(){
  go maint.run(ctx,profiles,ops)
  current:=func(r *http.Request)*runtimeProfile{return r.Context().Value(profileContextKey{}).(*runtimeProfile)}
  mux:=http.NewServeMux()
+ doc:=openDoctor(dir)
+ doc.routes(mux,current,ops)
  mux.HandleFunc("GET /{$}",func(w http.ResponseWriter,r *http.Request){if !uiEnabled{http.NotFound(w,r);return};b,_:=web.ReadFile("index.html");w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b)})
  mux.HandleFunc("GET /logo.svg",func(w http.ResponseWriter,r *http.Request){b,_:=web.ReadFile("logo.svg");w.Header().Set("Content-Type","image/svg+xml");_,_=w.Write(b)})
  mux.HandleFunc("GET /icon.webp",func(w http.ResponseWriter,r *http.Request){b,_:=web.ReadFile("icon.webp");w.Header().Set("Content-Type","image/webp");_,_=w.Write(b)})
@@ -133,7 +135,7 @@ func main(){
   voice:=r.FormValue("voice")=="true"
   if _,e=instagram.MediaType(h.Filename,b,voice);e!=nil{fail(w,400,e.Error());return}
   c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return}
-  out,e:=c.SendMedia(r.Context(),thread,h.Filename,b,voice,r.FormValue("reply_to_message_id"));if e!=nil{stage,reason,unknown:=instagram.ExplainMediaError(e);log.Printf("media failure stage=%s reason=%s outcome_unknown=%t",stage,reason,unknown);write(w,502,map[string]any{"error":"Media "+stage+": "+reason,"stage":stage,"outcome_unknown":unknown});return};write(w,200,out)
+  out,e:=c.SendMedia(r.Context(),thread,h.Filename,b,voice,r.FormValue("reply_to_message_id"));if e!=nil{stage,reason,unknown:=instagram.ExplainMediaError(e);doc.recordMedia(current(r).id,stage,reason,unknown);log.Printf("media failure stage=%s reason=%s outcome_unknown=%t",stage,reason,unknown);write(w,502,map[string]any{"error":"Media "+stage+": "+reason,"stage":stage,"outcome_unknown":unknown});return};write(w,200,out)
  })
  mux.HandleFunc("POST /chat/read",func(w http.ResponseWriter,r *http.Request){g:=current(r).g;
   var in struct{Chat string "json:\"chat_id\"";Message string "json:\"message_id\""}
