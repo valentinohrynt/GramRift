@@ -47,18 +47,28 @@ func (s *Store) Cursor(ctx context.Context,account string)(seq,snapshot int64,e 
  e=s.DB.QueryRowContext(ctx,"SELECT seq,snapshot FROM cursors WHERE account=?",account).Scan(&seq,&snapshot)
  if e==sql.ErrNoRows{e=nil};return
 }
+// Context aliases require exact explicit thread and sender IDs; never use text or timing.
+func logicalMessageAliases(m map[string]any)[]string{
+ out:=[]string{};seen:=map[string]bool{}
+ for _,key:=range []string{"message_id","item_id"}{
+  a,_:=m[key].(string);if a==""||len(a)>512||strings.HasPrefix(a,"context:")||seen[a]{continue};seen[a]=true;out=append(out,a)
+ }
+ thread,_:=m["thread_fbid"].(string);sender,_:=m["sender_id"].(string);ctx,_:=m["client_context"].(string)
+ numeric:=func(v string)bool{if len(v)==0||len(v)>80{return false};for _,r:=range v{if r<'0'||r>'9'{return false}};return true}
+ if numeric(thread)&&numeric(sender)&&len(ctx)>0&&len(ctx)<=128&&!strings.ContainsAny(ctx,"\r\n\x00"){out=append(out,"context:"+thread+":"+sender+":"+ctx)}
+ return out
+}
 func (s *Store) Save(ctx context.Context,account string,seq,snapshot int64,id,kind string,data any,target string)error{
  tx,e:=s.DB.BeginTx(ctx,nil);if e!=nil{return e};defer tx.Rollback()
  var aliases []string
  canonical:="";conflict:=false
  if id!=""&&(kind=="message.received"||kind=="message.sent"){
   if m,ok:=data.(map[string]any);ok{
-   for _,key:=range []string{"message_id","item_id"}{
-    alias,_:=m[key].(string);if alias==""||len(alias)>512{continue}
-    if len(aliases)>0&&aliases[0]==alias{continue};aliases=append(aliases,alias)
+   for _,alias:=range logicalMessageAliases(m){
+    aliases=append(aliases,alias)
     var found string
     e=tx.QueryRowContext(ctx,"SELECT e.id FROM message_aliases a JOIN events e ON e.id=a.event_id AND e.account=a.account WHERE a.account=? AND a.alias=?",account,alias).Scan(&found)
-    if e==sql.ErrNoRows{
+    if e==sql.ErrNoRows&&!strings.HasPrefix(alias,"context:"){
      e=tx.QueryRowContext(ctx,"SELECT id FROM events WHERE account=? AND kind IN ('message.received','message.sent') AND (json_extract(body,'$.data.message_id')=? OR json_extract(body,'$.data.item_id')=?) ORDER BY created,id LIMIT 1",account,alias,alias).Scan(&found)
     }
     if e!=nil&&e!=sql.ErrNoRows{return e}
