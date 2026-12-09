@@ -2795,6 +2795,11 @@
                     "type": "string",
                     "format": "binary",
                     "description": "Required cover image for story-video and reel."
+                  },
+                  "scheduled_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Optional RFC3339 date, 1 minute–30 days ahead."
                   }
                 },
                 "required": [
@@ -2812,6 +2817,9 @@
         "responses": {
           "200": {
             "description": "Acknowledged or successful response; check verification fields"
+          },
+          "202": {
+            "description": "Local scheduled job queued; publication has not occurred."
           },
           "400": {
             "description": "Invalid input"
@@ -3054,6 +3062,74 @@
           },
           "502": {
             "description": "Upstream failure or unconfirmed result"
+          }
+        }
+      }
+    },
+    "/social/web/publish-schedule": {
+      "get": {
+        "summary": "List scheduled web publications for connected account",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Job metadata, without media bytes"
+          },
+          "409": {
+            "description": "Unavailable or busy"
+          }
+        }
+      }
+    },
+    "/social/web/publish-cancel": {
+      "post": {
+        "summary": "Cancel a queued web publication",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string"
+                  },
+                  "account_id": {
+                    "type": "string"
+                  },
+                  "confirm": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "request_id",
+                  "account_id",
+                  "confirm"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cancelled; stored media removed"
+          },
+          "409": {
+            "description": "Not queued or unavailable"
           }
         }
       }
