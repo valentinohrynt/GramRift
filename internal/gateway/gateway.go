@@ -150,3 +150,12 @@ func (g *Gateway) run(ctx context.Context,s instagram.Session){
   backoff=min(backoff*2,30*time.Second)
  }
 }
+
+func(g *Gateway) BrowserStory(ctx context.Context,account,id,action,text string)(instagram.Object,error){
+ c,e:=g.Client();if e!=nil{return nil,e}
+ if c.Session().AccountID!=account{return nil,instagram.ErrAuth}
+ target,e:=c.StoryActionURL(ctx,id,action,text);if e!=nil{return nil,e}
+ g.mu.RLock();browser,dir:=g.browser,g.dir;ok:=g.client==c&&g.state=="CONNECTED"&&!g.retired&&g.account==account;g.mu.RUnlock()
+ if !ok{return nil,instagram.ErrAuth}
+ return instagram.BrowserStoryAction(ctx,filepath.Join(dir,"browser-profile"),browser,account,target,action,text)
+}
