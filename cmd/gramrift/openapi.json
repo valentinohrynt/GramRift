@@ -2778,7 +2778,7 @@
                     },
                     "minItems": 1,
                     "maxItems": 10,
-                    "description": "One photo or MP4, or 2–10 ordered carousel photos. Total upload including cover limited to 24 MiB."
+                    "description": "Exactly one photo for feed/story or one MP4 for story-video/reel. Only carousel accepts 2–10 ordered photos and/or MP4 videos. Total upload including Reel cover: 24 MiB."
                   },
                   "confirm": {
                     "type": "string",
@@ -2795,7 +2795,7 @@
                   "cover": {
                     "type": "string",
                     "format": "binary",
-                    "description": "Required cover image for story-video and reel."
+                    "description": "Required exactly once for Reel; omit for all other formats, including video Story."
                   },
                   "scheduled_at": {
                     "type": "string",
