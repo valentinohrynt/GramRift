@@ -121,15 +121,19 @@ Visit [GitHub Releases](https://github.com/valentinohrynt/GramRift/releases) for
 
 ## Dashboard
 
+All nine primary pages are accessible from the top navigation. See the [complete dashboard guide](docs/DASHBOARD.md) and [documentation website](https://valentinohrynt.github.io/GramRift/) (GitHub Pages deployment must be enabled).
+
 | Page | Purpose |
 | --- | --- |
-| Overview | Connection, session metadata, metrics, transport, recovery and auto-read |
-| Inbox | Conversations, message history, composer, requests, chat actions, read/typing and media gallery |
-| Accounts | Create/select profiles, per-profile settings, archive, restore and deletion |
-| Events | Recent journal, webhook delivery outcomes and dead-letter retries |
-| API | Embedded API explorer; official Swagger UI also at `/swagger/` |
-| Settings | Server configuration, administrator access and default-profile webhooks |
-| Settings → Server operations | Monitoring, audit records, alerts, backups, API keys, dashboard roles and hosting instructions |
+| Overview | Connection and session health, journal metrics, transport, recovery and auto-read |
+| Inbox | Conversations, composer, message actions, requests, preferences and gallery |
+| Accounts | Profile lifecycle, selection and account settings |
+| Webhooks | Per-account URL destinations, signing, event subscriptions and delivery test |
+| Events | Journal, delivery outcomes and dead-letter retries |
+| API | API explorer and Swagger |
+| Settings | Gateway, authentication, connection and default account preferences |
+| Operations | Metrics, alerts, backup, audit, hosting, dashboard roles and scoped API keys |
+| Doctor | Local diagnostics and optional OpenRouter BYOK AI analysis |
 
 ## Integration example
 
@@ -140,7 +144,7 @@ curl -u admin http://127.0.0.1:18743/app/status
 curl -u admin http://127.0.0.1:18743/chats
 ~~~
 
-After creating a **Read + Send** key in Server operations, use its generated token in your backend:
+After creating a **Read + Send** key in Operations, use its generated token in your backend:
 
 ~~~bash
 curl http://127.0.0.1:18743/send/message \
@@ -198,3 +202,9 @@ GramRift is developed by [Valentino Hariyanto](https://github.com/valentinohrynt
 GOWA, created by [Aldino Kemal](https://github.com/aldinokemal), is an architectural inspiration; GramRift does not claim ownership of GOWA. Instagram protocol references include Aerogram, igrapiweb, instagrapi and mautrix/meta. See [third-party notices](THIRD_PARTY_NOTICES.md) for attribution and relevant upstream license text.
 
 GramRift is an independent unofficial project and is not endorsed by Instagram, Meta, GOWA or the referenced projects.
+
+The dashboard uses a light lavender workspace, desktop sidebar, responsive mobile navigation, a conversation search shortcut, separate overview metric cards, and improved composer, dialog and settings spacing. Responsive fixtures cover five viewport sizes, recipient resolution, and attachment selection. The desktop/sidebar and mobile/dock layouts share the same existing messaging and administration controls.
+
+For normalized JPEG and MP4 audio, the experimental uploader uses the observed Instagram raw web attachment service instead of Mercury. Other media retain the existing route. Live media acceptance remains required.
+
+The dashboard uses a profile-scoped cursor feed for incoming message, read, reaction and edit updates, with periodic visible inbox/history reconciliation and backoff. The composer supports attachment plus accompanying text in one click (two consecutive Instagram messages; native single-message captions remain unsupported). Partial failures preserve the unsent text without re-uploading the acknowledged attachment.

@@ -11,7 +11,10 @@ const thread={thread_id:'100000000000000000000000000000000000001',thread_fbid:'1
 const status={state:'CONNECTED',active:true,account_id:'1',protocol:'fixture',iris_actions:true};
 const settings={host:'127.0.0.1',port:18743,ui_enabled:true,chrome:'',auto_reconnect:true,webhook_url:'https://example.test/webhook',webhook_events:['message'],include_outgoing:false,usernames:['fixture'],webhook_secret_set:true,running_address:'127.0.0.1:18743'};
 const fixtures={
+ '/app/doctor/config':{enabled:false,key_set:false,model:'openrouter/free',daily_limit:50,requests_24h:0},
+ '/app/doctor/report':{checks:[{name:'Database',status:'ok',detail:'SQLite responsive'}],evidence:{connection:'CONNECTED'}},
  '/app/auto-read':{enabled:false},
+ '/user/sample.test':{id:'9007199254740993',username:'sample.test',full_name:'Test Recipient'},
  '/app/hosting':{public_url:'',listen:'127.0.0.1:18743'},
  '/app/access':{role:'admin'},'/app/operators':[], '/app/maintenance':{alert_url:'',backup_hours:24,keep:3},'/app/maintenance/backups':[],
  '/app/operations':{system:{os:'linux',logical_cpus:2,go_heap_bytes:1048576},settings:{health_minutes:15,log_hours:24},profiles:[{id:'default',label:'Test profile',state:'CONNECTED'}],health:{}},
@@ -30,8 +33,11 @@ const fixtures={
  '/chats':{id:'1',threads_by_folder:{edges:[{node:{as_ig_direct_thread:thread}}],page_info:{has_next_page:false}}},
  ['/chat/'+thread.thread_key+'/messages']:thread
 };
+let feed=[];const sends=[];let rejectText=false;
 const server=createServer((req,res)=>{
  const url=new URL(req.url,'http://127.0.0.1');
+ if(url.pathname==='/app/event-feed'){const after=url.searchParams.get('after');const events=after===null?[]:feed.filter(x=>Number(x.cursor)>Number(after));res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({account_id:'1',cursor:String(feed.length),events,reset:false}));return}
+ if(req.method==='POST'&&['/send/media','/send/message'].includes(url.pathname)){let chunks=[];req.on('data',c=>chunks.push(c));req.on('end',()=>{sends.push({path:url.pathname,body:Buffer.concat(chunks).toString()});if(rejectText&&url.pathname==='/send/message'){res.writeHead(502,{'Content-Type':'application/json'});res.end(JSON.stringify({error:'Synthetic text rejection'}));return}res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({message_id:'mid.sent'+sends.length,timestamp_ms:Date.now()}))});return}
  const files={'/':['index.html','text/html'],'/logo.svg':['logo.svg','image/svg+xml'],'/openapi.json':['openapi.json','application/json']};
  if(files[url.pathname]){const [name,type]=files[url.pathname];res.writeHead(200,{'Content-Type':type});res.end(readFileSync(resolve(dir,name)));return}
  if(req.method!=='GET'||!(url.pathname in fixtures)){res.writeHead(404,{'Content-Type':'application/json'});res.end('{"error":"Fixture endpoint not found"}');return}
@@ -53,24 +59,60 @@ try{
    const b=await page.evaluate(()=>{
     const box=s=>{const e=document.querySelector(s),r=e.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height,scroll:e.scrollWidth,client:e.clientWidth}};
     const active=[...document.querySelectorAll('.page,.chats')].find(e=>!e.hidden);
-    return {window:box('.window'),dock:box('.sidebar'),workspace:box('.workspace'),active:active?box('#'+active.id):null,doc:document.documentElement.scrollWidth,vw:innerWidth};
+    return {window:box('.window'),dock:box('.topbar'),workspace:box('.workspace'),active:active?box('#'+active.id):null,doc:document.documentElement.scrollWidth,vw:innerWidth,vh:innerHeight};
    });
    assert.ok(b.doc<=b.vw+1,'document overflow '+width);
-   assert.ok(b.workspace.bottom<=b.dock.y+1,'dock overlaps workspace '+width);
+   assert.ok(Math.abs(b.window.x)<=1&&Math.abs(b.window.y)<=1,'shell must start at viewport origin '+width);
+   assert.ok(Math.abs(b.window.width-b.vw)<=1&&Math.abs(b.window.height-b.vh)<=1,'shell must fill viewport '+width);
+   assert.ok(b.dock.bottom<=b.workspace.y+1,'top navigation overlaps workspace '+width);
+   assert.ok(b.dock.x>=0&&b.dock.right<=b.vw+1,'top navigation outside viewport '+width);
    assert.ok(b.active.right<=b.window.right+1,'page exceeds shell '+width);
    assert.ok(b.active.scroll<=b.active.client+2,'horizontal content overflow '+width);
   }
   await layout();
+  assert.equal(await page.locator('.topnav .navbtn:visible').count(),9);
+  assert.equal(await page.locator('.kpi-grid .kpi').count(),3);
+  assert.ok(await page.locator('#sentLine').getAttribute('points'));
   await page.screenshot({path:'test-screenshots/overview-'+width+'.png'});
   await page.locator('#overviewCompose').click();
   await page.locator('#newDialog').waitFor({state:'visible'});
-  await page.locator('#closeNew').click();
-  for(const p of ['profilesPage','eventsPage','apiPage','settings','chats']){
+  await page.locator('#recipientUsername').fill('sample.test');await page.locator('#lookupRecipient').click();await page.locator('#recipientResult .recipient-info').filter({hasText:'@sample.test'}).waitFor();assert.equal(await page.locator('#sendNew').isEnabled(),true);await page.locator('#recipientUsername').fill('changed.test');assert.equal(await page.locator('#sendNew').isEnabled(),false);await page.locator('#recipientUsername').fill('sample.test');await page.locator('#lookupRecipient').click();await page.locator('#recipientResult .recipient-info').filter({hasText:'@sample.test'}).waitFor();await page.screenshot({path:'test-screenshots/new-message-'+width+'.png'});await page.locator('#closeNew').click();
+  for(const p of ['profilesPage','webhooksPage','eventsPage','apiPage','settings','chats']){
    await page.locator('.navbtn[data-page="'+p+'"]').click();
    await page.locator('#'+p).waitFor({state:'visible'});
    await layout();
+   if(p==='webhooksPage'){
+    await page.locator('#hookURL').waitFor();
+    await page.locator('#hookStatus').filter({hasText:'Configured'}).waitFor();
+    assert.equal(await page.locator('#hookURL').inputValue(),settings.webhook_url);
+    assert.equal(await page.locator('#hookMessage').isChecked(),true);
+    await page.locator('#hookAll').click();
+    assert.equal(await page.locator('#hookReaction').isChecked(),true);
+    await page.screenshot({path:'test-screenshots/webhooks-'+width+'.png'});
+   }
    if(p==='settings'){
-    await page.locator('#openOps').click();
+    assert.equal(await page.locator('#accentColor').count(),0);
+    assert.equal(await page.locator('#appearanceMode').count(),0);
+    assert.equal(await page.locator('#theme').count(),0);
+    assert.equal(await page.locator('.topbar').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(8, 9, 11)');
+    assert.equal(await page.locator('.workspace').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(240, 240, 240)');
+    if(width===1440){
+      await page.evaluate(()=>{localStorage.setItem('gramrift-theme','dark');localStorage.setItem('gramrift-accent','#e0b957')});
+      await page.reload();await page.locator('#badge').filter({hasText:'CONNECTED'}).waitFor();
+      assert.equal(await page.locator('html').getAttribute('data-theme'),null);
+      assert.equal(await page.evaluate(()=>localStorage.getItem('gramrift-accent')),null);
+      await page.locator('.topnav .navbtn[data-page="settings"]').click();
+    }
+    await layout();
+    await page.locator('.topnav .navbtn[data-page="doctorPage"]').click();
+    await page.locator('#doctorChecks').filter({hasText:'SQLite responsive'}).waitFor();
+    assert.equal(await page.locator('#doctorAnalyze').isEnabled(),false);
+    await page.locator('#doctorConsent').check();
+    assert.equal(await page.locator('#doctorAnalyze').isEnabled(),false);
+    await layout();
+    await page.screenshot({path:'test-screenshots/doctor-'+width+'.png'});
+    await page.locator('.navbtn[data-page="settings"]').click();
+    await page.locator('.topnav .navbtn[data-page="opsPage"]').click();
     await page.locator('#opsPage').waitFor({state:'visible'});
     await page.locator('#opsMetrics .diag-cell').first().waitFor();
     await page.locator('#keyRows .eventrow').first().waitFor();
@@ -83,13 +125,25 @@ try{
   }
   await page.locator('#threadList .chatrow').first().click();
   await page.locator('#messageList .bubble').first().waitFor();
+  await page.locator('#syncState').filter({hasText:'Live sync · active'}).waitFor({state:'attached'});
+  const marker='Incoming live '+width;
+  feed.push({cursor:String(feed.length+1),event:{id:'live-'+width,account_id:'1',event:'message.received',timestamp:new Date().toISOString(),data:{thread_fbid:thread.thread_fbid,message_id:'mid.live'+width,sender_id:'2',text:marker,timestamp_ms:Date.now(),content_type:'text'}}});
+  await page.locator('#messageList .bubble').filter({hasText:marker}).waitFor({timeout:8000});
+  await page.locator('#threadList .preview').filter({hasText:marker}).waitFor({state:'attached',timeout:8000});
+  if(width===1440){
+   await page.locator('#attachment').setInputFiles({name:'fixture.gif',mimeType:'image/gif',buffer:Buffer.from('GIF89a')});await page.locator('#message').fill('Accompanying text');await page.locator('#send').click();
+   await page.locator('#chatNotice').filter({hasText:'Attachment and text sent'}).waitFor({timeout:8000});assert.deepEqual(sends.map(x=>x.path),['/send/media','/send/message']);assert.ok(sends[1].body.includes('Accompanying text'));assert.equal(await page.locator('#attachmentBar').isVisible(),false);assert.equal(await page.locator('#message').inputValue(),'');
+   rejectText=true;await page.locator('#attachment').setInputFiles({name:'second.gif',mimeType:'image/gif',buffer:Buffer.from('GIF89a')});await page.locator('#message').fill('Keep this draft');await page.locator('#send').click();
+   await page.locator('#chatNotice').filter({hasText:'Attachment sent. Text not confirmed'}).waitFor({timeout:8000});assert.equal(await page.locator('#attachmentBar').isVisible(),false);assert.equal(await page.locator('#message').inputValue(),'Keep this draft');rejectText=false;await page.locator('#message').fill('');
+  }
   await layout();
   await page.locator('#chatTools summary').click();
   await page.locator('#nativeShare').waitFor({state:'visible'});
   await page.locator('#chatTools summary').click();
   await page.screenshot({path:'test-screenshots/inbox-'+width+'.png'});
-  await page.locator('#theme').click();await layout();
-  await page.screenshot({path:'test-screenshots/inbox-dark-'+width+'.png'});
+  await page.locator('#attachment').setInputFiles({name:'fixture.gif',mimeType:'image/gif',buffer:Buffer.from('GIF89a')});await page.locator('#attachmentBar').waitFor({state:'visible'});await layout();await page.screenshot({path:'test-screenshots/composer-'+width+'.png'});await page.locator('#clearAttachment').click();
+  await layout();
+  await page.screenshot({path:'test-screenshots/inbox-final-'+width+'.png'});
   assert.deepEqual(errors,[],'runtime JavaScript errors at '+width);
   await page.close();
  }

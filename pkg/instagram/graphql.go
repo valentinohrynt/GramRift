@@ -4,6 +4,7 @@ import (
  "bytes"
  "context"
  "encoding/json"
+ "errors"
  "fmt"
  "io"
  "net/http"
@@ -42,6 +43,9 @@ func (c *Client) sessionLocked() Session {
  return s
 }
 func (c *Client) Session() Session {c.mu.Lock();defer c.mu.Unlock();return c.sessionLocked()}
+// upstreamHTTPError retains only the status code, never private response content.
+type upstreamHTTPError struct{status int}
+func(e *upstreamHTTPError) Error()string{return fmt.Sprintf("Instagram HTTP %d",e.status)}
 func (c *Client) request(ctx context.Context,method,path string,form url.Values,headers map[string]string)([]byte,error){
  if time.Now().Before(c.rateUntil){return nil,ErrRate}
  var body io.Reader
@@ -59,7 +63,7 @@ func (c *Client) request(ctx context.Context,method,path string,form url.Values,
   c.rateUntil=time.Now().Add(wait);return nil,ErrRate
  case res.StatusCode==401||res.StatusCode==403:return nil,ErrAuth
  case res.StatusCode>=300&&res.StatusCode<400:return nil,ErrAuth
- case res.StatusCode!=200:return nil,fmt.Errorf("Instagram HTTP %d",res.StatusCode)}
+ case res.StatusCode!=200:return nil,&upstreamHTTPError{res.StatusCode}}
  b,e:=io.ReadAll(io.LimitReader(res.Body,16<<20+1));if e!=nil{return nil,e};if len(b)>16<<20{return nil,fmt.Errorf("%w: oversized response",ErrDrift)};return b,nil
 }
 var tokenPatterns=map[string]*regexp.Regexp{
@@ -139,22 +143,58 @@ func (c *Client) History(ctx context.Context,fbid,cursor string,limit int)(Objec
 }
 
 var usernamePattern=regexp.MustCompile("^[A-Za-z0-9._]{1,30}$")
+var ErrUsername = errors.New("invalid Instagram username")
+var ErrRecipient = errors.New("recipient not confirmed")
 var profileIDPatterns=[]*regexp.Regexp{regexp.MustCompile("\"profile_id\":\"([0-9]+)\""),regexp.MustCompile("\"page_id\":\"profilePage_([0-9]+)\"")}
 func(c *Client) LookupUser(ctx context.Context,username string)(Object,error){
- username=strings.TrimPrefix(strings.TrimSpace(username),"@");if !usernamePattern.MatchString(username){return nil,fmt.Errorf("invalid username")}
- c.mu.Lock()
- b,e:=c.request(ctx,"GET","/"+username+"/",nil,map[string]string{"Accept":"text/html,application/xhtml+xml"})
- c.mu.Unlock()
+ username=strings.TrimPrefix(strings.TrimSpace(username),"@");if !usernamePattern.MatchString(username){return nil,ErrUsername}
+ // Resolve directly through the observed web-profile endpoint first. The
+ // previous HTML parser depends on a page bootstrap schema that can disappear.
+ u,e:=c.lookupWebProfile(ctx,username)
+ if e==nil{return u,nil}
+ // Never attempt another endpoint after authentication, rate-limit, network
+ // or explicit recipient-confirmation failures.
+ var status *upstreamHTTPError
+ // A missing read-only endpoint is distinct from authentication and throttling.
+ // Try the documented HTML/GraphQL lookup once; never retry an explicit
+ // mismatched recipient or a denied/rate-limited request.
+ if !errors.Is(e,ErrDrift)&&!(errors.As(e,&status)&&status.status==404){return nil,e}
+ return c.lookupHTMLProfile(ctx,username)
+}
+func normalizeRecipient(u Object,username string)(Object,error){
+ if u==nil{return nil,ErrRecipient}
+ name:=Str(u["username"]);id:=Str(u["id"]);pk:=Str(u["pk"])
+ if !strings.EqualFold(name,username){return nil,ErrRecipient}
+ if ValidThreadID(id)&&ValidThreadID(pk)&&id!=pk{return nil,ErrRecipient}
+ if !ValidThreadID(id){id=pk}
+ if !ValidThreadID(id){return nil,fmt.Errorf("%w: profile ID unavailable",ErrDrift)}
+ return Object{"id":id,"username":name,"full_name":Str(u["full_name"]),"profile_pic_url":Str(u["profile_pic_url"])},nil
+}
+func(c *Client) lookupWebProfile(ctx context.Context,username string)(Object,error){
+ c.mu.Lock();defer c.mu.Unlock()
+ s:=c.sessionLocked()
+ path:="/api/v1/users/web_profile_info/?"+url.Values{"username":{username}}.Encode()
+ b,e:=c.request(ctx,"GET",path,nil,map[string]string{"Accept":"application/json, */*","Referer":Origin+"/","X-IG-App-ID":c.p.AppID,"X-ASBD-ID":"359341","X-Requested-With":"XMLHttpRequest","X-CSRFToken":s.Cookies["csrftoken"],"X-IG-D":"www","X-WebDeviceId":s.Cookies["ig_did"],"Accept-Language":"en-US,en;q=0.9","Sec-Fetch-Site":"same-origin","Sec-Fetch-Mode":"cors","Sec-Fetch-Dest":"empty"})
  if e!=nil{return nil,e}
+ raw,e:=Decode(b);if e!=nil{return nil,e}
+ data:=Obj(raw["data"]);if data==nil{return nil,fmt.Errorf("%w: web profile schema unavailable",ErrDrift)}
+ if data["user"]==nil{return nil,ErrRecipient}
+ return normalizeRecipient(Obj(data["user"]),username)
+}
+func(c *Client) lookupHTMLProfile(ctx context.Context,username string)(Object,error){
+ c.mu.Lock()
+ b,e:=c.request(ctx,"GET","/"+username+"/",nil,map[string]string{"Accept":"text/html,application/xhtml+xml","Accept-Language":"en-US,en;q=0.9","Upgrade-Insecure-Requests":"1","Sec-Fetch-Site":"none","Sec-Fetch-Mode":"navigate","Sec-Fetch-User":"?1","Sec-Fetch-Dest":"document"})
+ c.mu.Unlock()
+ if e!=nil{var status *upstreamHTTPError;if errors.As(e,&status)&&status.status==404{return nil,ErrRecipient};return nil,e}
  uid:="";for _,p:=range profileIDPatterns{m:=p.FindSubmatch(b);if len(m)>1{uid=string(m[1]);break}}
  if uid==""{return nil,fmt.Errorf("%w: profile not found or unsupported",ErrDrift)}
- raw,e:=c.Query(ctx,c.p.UserProfile,"PolarisProfilePageContentQuery",Object{"enable_integrity_filters":true,"id":uid,"__relay_internal__pv__PolarisCannesGuardianExperienceEnabledrelayprovider":true,"__relay_internal__pv__PolarisCASB976ProfileEnabledrelayprovider":false,"__relay_internal__pv__PolarisWebSchoolsEnabledrelayprovider":false,"__relay_internal__pv__PolarisRepostsConsumptionEnabledrelayprovider":true,"__relay_internal__pv__PolarisShortDramaEnabledrelayprovider":false})
- if e!=nil{return nil,e};u:=Obj(Obj(raw["data"])["user"])
- if !strings.EqualFold(Str(u["username"]),username){return nil,fmt.Errorf("%w: username confirmation failed",ErrDrift)}
- return Object{"id":uid,"username":Str(u["username"]),"full_name":Str(u["full_name"]),"profile_pic_url":Str(u["profile_pic_url"])},nil
+ raw,e:=c.queryReferer(ctx,c.p.UserProfile,"PolarisProfilePageContentQuery",Object{"enable_integrity_filters":true,"id":uid,"render_surface":"PROFILE","__relay_internal__pv__PolarisCannesGuardianExperienceEnabledrelayprovider":true,"__relay_internal__pv__PolarisCASB976ProfileEnabledrelayprovider":false,"__relay_internal__pv__PolarisWebSchoolsEnabledrelayprovider":false,"__relay_internal__pv__PolarisRepostsConsumptionEnabledrelayprovider":false,"__relay_internal__pv__PolarisShortDramaEnabledrelayprovider":false},Origin+"/"+username+"/")
+ if e!=nil{return nil,e};u:=Obj(Obj(raw["data"])["user"]);if u==nil{return nil,ErrRecipient}
+ // The HTML candidate must agree with the authenticated profile response.
+ v,e:=normalizeRecipient(u,username);if e!=nil{return nil,e};if Str(v["id"])!=uid{return nil,ErrRecipient};return v,nil
 }
 func(c *Client) SendNew(ctx context.Context,username,expectedID,text string)(Object,error){
  u,e:=c.LookupUser(ctx,username);if e!=nil{return nil,e};uid:=Str(u["id"])
- if uid==""||uid!=expectedID{return nil,fmt.Errorf("recipient changed; resolve username again")}
+ if uid==""||uid!=expectedID{return nil,ErrRecipient}
  return c.sendText(ctx,"",[]string{uid},text,"",nil,nil)
 }

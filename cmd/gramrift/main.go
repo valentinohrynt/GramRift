@@ -69,16 +69,18 @@ func main(){
  go maint.run(ctx,profiles,ops)
  current:=func(r *http.Request)*runtimeProfile{return r.Context().Value(profileContextKey{}).(*runtimeProfile)}
  mux:=http.NewServeMux()
+ doc:=openDoctor(dir)
+ doc.routes(mux,current,ops)
  mux.HandleFunc("GET /{$}",func(w http.ResponseWriter,r *http.Request){if !uiEnabled{http.NotFound(w,r);return};b,_:=web.ReadFile("index.html");w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b)})
  mux.HandleFunc("GET /logo.svg",func(w http.ResponseWriter,r *http.Request){b,_:=web.ReadFile("logo.svg");w.Header().Set("Content-Type","image/svg+xml");_,_=w.Write(b)})
  mux.HandleFunc("GET /icon.webp",func(w http.ResponseWriter,r *http.Request){b,_:=web.ReadFile("icon.webp");w.Header().Set("Content-Type","image/webp");_,_=w.Write(b)})
  mux.HandleFunc("GET /user/{username}",func(w http.ResponseWriter,r *http.Request){g:=current(r).g;
-  c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.LookupUser(r.Context(),r.PathValue("username"));if e!=nil{fail(w,502,"profile lookup failed; verify username or check protocol");return};write(w,200,v)
+  c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.LookupUser(r.Context(),r.PathValue("username"));if e!=nil{switch{case errors.Is(e,instagram.ErrUsername):fail(w,400,"invalid Instagram username");case errors.Is(e,instagram.ErrRecipient):fail(w,404,"recipient not confirmed; check the exact username and account accessibility");case errors.Is(e,instagram.ErrAuth):fail(w,409,"Instagram session or lookup permission rejected; validate session");case errors.Is(e,instagram.ErrRate):fail(w,429,"Instagram rate limited lookup; wait before trying again");default:fail(w,502,"Instagram web profile lookup unavailable; check protocol")};return};write(w,200,v)
  })
  mux.HandleFunc("POST /send/new",func(w http.ResponseWriter,r *http.Request){g:=current(r).g;
   var in struct{Username string "json:\"username\"";ID string "json:\"recipient_id\"";Message string "json:\"message\""}
   if safeInput(r,&in)!=nil||in.Username==""||in.ID==""||strings.TrimSpace(in.Message)==""||len(in.Message)>10000{fail(w,400,"confirmed recipient and message required");return}
-  c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.SendNew(r.Context(),in.Username,in.ID,in.Message);if e!=nil{fail(w,502,"send not confirmed; check Instagram before retrying");return};write(w,200,v)
+  c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.SendNew(r.Context(),in.Username,in.ID,in.Message);if e!=nil{if errors.Is(e,instagram.ErrRecipient)||errors.Is(e,instagram.ErrUsername){fail(w,409,"recipient confirmation changed; resolve the username again before sending");return};fail(w,502,"send not confirmed; check Instagram before retrying");return};write(w,200,v)
  })
  mux.HandleFunc("GET /swagger/",func(w http.ResponseWriter,r *http.Request){
   path:=strings.TrimPrefix(r.URL.Path,"/swagger/");if path==""{path="index.html"}
@@ -87,6 +89,7 @@ func main(){
   w.Header().Set("Content-Type",mime);w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'");_,_=w.Write(b)
  })
  mux.HandleFunc("GET /openapi.json",func(w http.ResponseWriter,r *http.Request){b,_:=web.ReadFile("openapi.json");w.Header().Set("Content-Type","application/json");_,_=w.Write(b)})
+ mux.HandleFunc("GET /app/event-feed",func(w http.ResponseWriter,r *http.Request){p:=current(r);eventFeed(w,r,p.s,p.g.Account())})
  mux.HandleFunc("GET /ws/events",func(w http.ResponseWriter,r *http.Request){p:=current(r);liveEvents(ctx,p.g,p.s)(w,r)})
  mux.HandleFunc("GET /health",func(w http.ResponseWriter,r *http.Request){write(w,200,map[string]string{"status":"ok"})})
  api:=http.NewServeMux()
@@ -132,7 +135,7 @@ func main(){
   voice:=r.FormValue("voice")=="true"
   if _,e=instagram.MediaType(h.Filename,b,voice);e!=nil{fail(w,400,e.Error());return}
   c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return}
-  out,e:=c.SendMedia(r.Context(),thread,h.Filename,b,voice,r.FormValue("reply_to_message_id"));if e!=nil{stage,reason,unknown:=instagram.ExplainMediaError(e);log.Printf("media failure stage=%s reason=%s outcome_unknown=%t",stage,reason,unknown);write(w,502,map[string]any{"error":"Media "+stage+": "+reason,"stage":stage,"outcome_unknown":unknown});return};write(w,200,out)
+  out,e:=c.SendMedia(r.Context(),thread,h.Filename,b,voice,r.FormValue("reply_to_message_id"));if e!=nil{stage,reason,unknown:=instagram.ExplainMediaError(e);doc.recordMedia(current(r).id,stage,reason,unknown);log.Printf("media failure stage=%s reason=%s outcome_unknown=%t",stage,reason,unknown);write(w,502,map[string]any{"error":"Media "+stage+": "+reason,"stage":stage,"outcome_unknown":unknown});return};write(w,200,out)
  })
  mux.HandleFunc("POST /chat/read",func(w http.ResponseWriter,r *http.Request){g:=current(r).g;
   var in struct{Chat string "json:\"chat_id\"";Message string "json:\"message_id\""}
