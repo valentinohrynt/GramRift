@@ -169,3 +169,5 @@ export function verifyGramRift(rawBody, header, secret) {
 ~~~
 
 Use `X-GramRift-Event-ID` as the durable deduplication key for normal deliveries. Validate the signature before trusting the event ID or body. Do not log credentials or message contents unnecessarily.
+
+Recipient lookup uses the authenticated web profile endpoint and verifies the exact username and numeric ID. The legacy HTML/GraphQL lookup is a schema-error fallback only. Sending a new DM re-resolves the recipient; mismatched confirmation stops before sending. HTTP 429 indicates an upstream lookup rate limit. Media attachment requests use fresh page tokens and MIME-derived ASCII filenames; no automated replay of rejected uploads or ambiguous sends is performed.

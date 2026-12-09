@@ -73,12 +73,12 @@ func main(){
  mux.HandleFunc("GET /logo.svg",func(w http.ResponseWriter,r *http.Request){b,_:=web.ReadFile("logo.svg");w.Header().Set("Content-Type","image/svg+xml");_,_=w.Write(b)})
  mux.HandleFunc("GET /icon.webp",func(w http.ResponseWriter,r *http.Request){b,_:=web.ReadFile("icon.webp");w.Header().Set("Content-Type","image/webp");_,_=w.Write(b)})
  mux.HandleFunc("GET /user/{username}",func(w http.ResponseWriter,r *http.Request){g:=current(r).g;
-  c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.LookupUser(r.Context(),r.PathValue("username"));if e!=nil{fail(w,502,"profile lookup failed; verify username or check protocol");return};write(w,200,v)
+  c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.LookupUser(r.Context(),r.PathValue("username"));if e!=nil{switch{case errors.Is(e,instagram.ErrUsername):fail(w,400,"invalid Instagram username");case errors.Is(e,instagram.ErrRecipient):fail(w,404,"recipient not confirmed; check the exact username and account accessibility");case errors.Is(e,instagram.ErrAuth):fail(w,409,"Instagram session or lookup permission rejected; validate session");case errors.Is(e,instagram.ErrRate):fail(w,429,"Instagram rate limited lookup; wait before trying again");default:fail(w,502,"Instagram web profile lookup unavailable; check protocol")};return};write(w,200,v)
  })
  mux.HandleFunc("POST /send/new",func(w http.ResponseWriter,r *http.Request){g:=current(r).g;
   var in struct{Username string "json:\"username\"";ID string "json:\"recipient_id\"";Message string "json:\"message\""}
   if safeInput(r,&in)!=nil||in.Username==""||in.ID==""||strings.TrimSpace(in.Message)==""||len(in.Message)>10000{fail(w,400,"confirmed recipient and message required");return}
-  c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.SendNew(r.Context(),in.Username,in.ID,in.Message);if e!=nil{fail(w,502,"send not confirmed; check Instagram before retrying");return};write(w,200,v)
+  c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.SendNew(r.Context(),in.Username,in.ID,in.Message);if e!=nil{if errors.Is(e,instagram.ErrRecipient)||errors.Is(e,instagram.ErrUsername){fail(w,409,"recipient confirmation changed; resolve the username again before sending");return};fail(w,502,"send not confirmed; check Instagram before retrying");return};write(w,200,v)
  })
  mux.HandleFunc("GET /swagger/",func(w http.ResponseWriter,r *http.Request){
   path:=strings.TrimPrefix(r.URL.Path,"/swagger/");if path==""{path="index.html"}
