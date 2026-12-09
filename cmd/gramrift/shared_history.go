@@ -46,7 +46,9 @@ func sharedMediaID(data instagram.Object)string{
  for _,k:=range []string{"media_id","id"}{if id:=instagram.Str(share[k]);instagram.ValidSocialID(id){return id}}
  for _,k:=range []string{"url","link_url","target_url","canonical_url","permalink"}{if id,e:=instagram.SocialMediaID(instagram.Str(share[k]));e==nil{return id}}
  if code:=instagram.Str(share["shortcode"]);code!=""{if id,e:=instagram.SocialMediaID("https://www.instagram.com/p/"+code+"/");e==nil{return id}}
- return ""
+ // A plain message containing exactly one distinct Instagram post/Reel link is also resolvable.
+ var found string;var links []string;switch x:=data["links"].(type){case []string:links=x;case []any:for _,v:=range x{links=append(links,instagram.Str(v))}}
+ for _,u:=range links{if id,e:=instagram.SocialMediaID(u);e==nil{if found!=""&&found!=id{return ""};found=id}};return found
 }
 func sharedPreview(data instagram.Object)[]instagram.Object{
  if data["type"]=="ephemeral"{return nil}
@@ -58,7 +60,7 @@ func sharedPreview(data instagram.Object)[]instagram.Object{
  if preview["caption"]==""&&preview["permalink"]==nil&&len(preview["attachments"].([]instagram.Object))==0{return nil}
  return []instagram.Object{preview}
 }
-func(s *socialService) resolveShared(ctx context.Context,p *runtimeProfile,key,fbid,cursor,id string)(instagram.Object,error){
+func(s *socialService) resolveShared(ctx context.Context,p *runtimeProfile,key,fbid,cursor,id string,quoted ...bool)(instagram.Object,error){
  account:=p.g.Account();if account==""{return nil,errors.New("account unavailable")}
  if id==""||len(id)>512{return nil,errSharedNotFound}
  var data instagram.Object
@@ -75,6 +77,7 @@ func(s *socialService) resolveShared(ctx context.Context,p *runtimeProfile,key,f
  }
  if p.g.Account()!=account{return nil,errors.New("account changed")}
  if data==nil{return nil,errSharedNotFound}
+ if len(quoted)>0&&quoted[0]{q:=instagram.Obj(data["reply_to"]);if q==nil||q["available"]!=true{return nil,errors.New("quoted message context unavailable")};data=q}
  if data["type"]=="ephemeral"{return nil,errors.New("ephemeral media is not available")}
  mediaID:=sharedMediaID(data)
  preview:=sharedPreview(data)

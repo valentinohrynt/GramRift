@@ -2130,6 +2130,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "quoted",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Resolve the observed reply_to rather than the message itself."
           }
         ],
         "responses": {
@@ -2394,6 +2402,97 @@
           },
           "403": {
             "description": "Invalid signature"
+          }
+        }
+      }
+    },
+    "/social/commerce/comments/{id}": {
+      "get": {
+        "summary": "Context for a signed, observed comment; post, attachments and optional observed parent.",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Context or persisted reply state"
+          },
+          "404": {
+            "description": "Comment not observed"
+          },
+          "409": {
+            "description": "Not eligible or unavailable"
+          }
+        }
+      }
+    },
+    "/social/commerce/comments/{id}/private-reply": {
+      "post": {
+        "summary": "Send a single private reply to an observed eligible comment; social scope, persistent at-most-once attempt.",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Context or persisted reply state"
+          },
+          "404": {
+            "description": "Comment not observed"
+          },
+          "409": {
+            "description": "Not eligible or unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "text",
+                  "confirm"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "confirm": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
           }
         }
       }

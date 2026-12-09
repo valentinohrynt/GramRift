@@ -34,3 +34,7 @@ Install jq and curl, then run `bash scripts/live-check.sh 24` on the VPS with an
 With authorized test accounts verify every web read/action, shared media, own story viewers, token account binding, professional publishing permissions, photo/Story/Reel/carousel creation, scheduling, draft approval, cancellation and interrupted mutation handling. Verify unsupported functions are not presented as available. No consumer account bypass. Do not merge until accepted or explicitly scoped out.
 
 Verify comment callback challenge, HMAC rejection, account matching, replay deduplication, comment.received filter, delivery and token revocation using an authorized Meta test application.
+
+### Commerce acceptance
+
+With an authorized professional test account, publish a test post, comment with a purchase enquiry from a consenting tester, verify signed comment.received and its context URL, fetch post and parent context, send one private reply, replay the webhook and repeat the API request (no second upstream send), verify Instagram DM receipt and subsequent permitted conversation. Test missing/expired comment, account mismatch, unknown mutation, multiple links, quoted post and restricted media. Personal-account comment-to-DM, native Story reply, public Story comments, personal automated publishing remain unverified and must not be described as working.

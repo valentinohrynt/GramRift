@@ -1,7 +1,8 @@
 package main
 import("errors";"net/http";"net/url";"strings";"github.com/valentinohrynt/GramRift/pkg/instagram")
 func(s *socialService) routes(mux *http.ServeMux,current func(*http.Request)*runtimeProfile){
- mux.HandleFunc("GET /social/capabilities",func(w http.ResponseWriter,r *http.Request){p:=current(r);c,e:=loadMeta(p.dir);write(w,200,map[string]any{"web_state":p.g.Status()["state"],"account_id":p.g.Account(),"meta_enabled":e==nil&&c.Enabled,"web_protocol":"experimental","native_share":"experimental","web_publishing":"manual_browser_only","meta_optional":true,"public_story_comment":"unsupported","explore":"unsupported","live":"unsupported"})})
+ s.commerceRoutes(mux,current)
+ mux.HandleFunc("GET /social/capabilities",func(w http.ResponseWriter,r *http.Request){p:=current(r);c,e:=loadMeta(p.dir);write(w,200,map[string]any{"web_state":p.g.Status()["state"],"account_id":p.g.Account(),"meta_enabled":e==nil&&c.Enabled,"web_protocol":"experimental","native_share":"experimental","web_publishing":"manual_browser_only","meta_optional":true,"comment_private_reply":e==nil&&c.Enabled&&c.WebAccount!=""&&c.WebAccount==p.g.Account()&&c.AppSecret!="","public_story_comment":"unsupported","explore":"unsupported","live":"unsupported"})})
  mux.HandleFunc("GET /app/social/settings",func(w http.ResponseWriter,r *http.Request){c,e:=loadMeta(current(r).dir);if e!=nil{fail(w,500,"Meta settings unavailable");return};write(w,200,publicMeta(c))})
  mux.HandleFunc("PUT /app/social/settings",func(w http.ResponseWriter,r *http.Request){p:=current(r);if !s.lock(p.id){fail(w,409,"social worker busy");return};defer s.unlock(p.id);var in metaInput;if safeInput(r,&in)!=nil{fail(w,400,"invalid settings");return};old,e:=loadMeta(p.dir);if e!=nil{fail(w,500,"Meta settings unavailable");return};c:=in.metaConfig;if in.RemoveToken{c.Token="";c.Enabled=false}else if c.Token==""{c.Token=old.Token};if in.RemoveWebhook{c.AppSecret="";c.VerifyToken=""}else{if c.AppSecret==""{c.AppSecret=old.AppSecret};if c.VerifyToken==""{c.VerifyToken=old.VerifyToken}}
  c.WebAccount=p.g.Account()
@@ -23,7 +24,7 @@ func(s *socialService) routes(mux *http.ServeMux,current func(*http.Request)*run
  })
  mux.HandleFunc("GET /social/shared/{id}",func(w http.ResponseWriter,r *http.Request){
  p:=current(r);if !s.lock(p.id){fail(w,409,"social worker busy");return};defer s.unlock(p.id)
- q:=r.URL.Query();v,e:=s.resolveShared(r.Context(),p,q.Get("thread_key"),q.Get("thread_fbid"),q.Get("cursor"),r.PathValue("id"))
+ q:=r.URL.Query();v,e:=s.resolveShared(r.Context(),p,q.Get("thread_key"),q.Get("thread_fbid"),q.Get("cursor"),r.PathValue("id"),q.Get("quoted")=="true")
  if e!=nil{switch{case errors.Is(e,instagram.ErrRate):fail(w,429,"Instagram rate limited; stop requests");case errors.Is(e,errSharedNotFound):fail(w,404,"shared message not found in the selected conversation; reload the message");case errors.Is(e,errSharedThread):fail(w,400,e.Error());default:fail(w,502,"shared content unavailable or protocol incompatible")};return};write(w,200,v)
  })
  mux.HandleFunc("POST /social/web/action",func(w http.ResponseWriter,r *http.Request){p:=current(r);var in struct{instagram.SocialAction;Confirm bool `json:"confirm"`};if safeInput(r,&in)!=nil||!in.Confirm{fail(w,400,"explicit confirmation required");return};c,e:=p.g.Client();if e!=nil{fail(w,409,"web session unavailable");return};if !s.lock(p.id){fail(w,409,"social worker busy");return};defer s.unlock(p.id);out,e:=c.SocialMutate(r.Context(),in.SocialAction);if e!=nil{fail(w,502,"Instagram "+in.Action+": "+instagram.SocialErrorCategory(e)+"; check Instagram before retry");return};write(w,200,out)})

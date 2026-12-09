@@ -1,5 +1,5 @@
 package main
-import("context";"crypto/hmac";"crypto/sha256";"encoding/hex";"encoding/json";"io";"net/http";"strings";"time";"github.com/valentinohrynt/GramRift/pkg/instagram";"github.com/valentinohrynt/GramRift/internal/webhook")
+import("context";"crypto/hmac";"crypto/sha256";"encoding/hex";"io";"net/http";"strings";"time";"github.com/valentinohrynt/GramRift/pkg/instagram";"github.com/valentinohrynt/GramRift/internal/webhook")
 func(s *socialService) callback(w http.ResponseWriter,r *http.Request,profiles *profileManager){
  id:=strings.TrimPrefix(r.URL.Path,"/meta/webhook/");if id!="default"&&!profileID.MatchString(id){fail(w,404,"callback not found");return}
  p:=profiles.lookup(id);if p==nil{fail(w,404,"callback not found");return};c,e:=loadMeta(p.dir);if e!=nil||!c.Enabled||c.AppSecret==""||c.VerifyToken==""{fail(w,404,"callback not configured");return}
@@ -13,8 +13,8 @@ func(s *socialService) callback(w http.ResponseWriter,r *http.Request,profiles *
   m:=instagram.Obj(entry);if instagram.Str(m["id"])!=c.UserID{continue}
   changes,_:=m["changes"].([]any);for _,change:=range changes{
    ch:=instagram.Obj(change);if ch["field"]!="comments"&&ch["field"]!="live_comments"{continue};val:=instagram.Obj(ch["value"]);comment:=instagram.Str(val["id"]);if !instagram.ValidThreadID(comment){continue}
-   media:=instagram.Obj(val["media"]);from:=instagram.Obj(val["from"]);data:=map[string]any{"schema_version":2,"platform":"instagram","source":"meta_graph","comment_id":comment,"media_id":instagram.Str(media["id"]),"sender_id":instagram.Str(from["id"]),"username":instagram.Str(from["username"]),"text":instagram.Str(val["text"]),"parent_id":instagram.Str(val["parent_id"])}
-   raw,_:=json.Marshal(data);hash:=sha256.Sum256(raw);eventID:=c.WebAccount+":comment:"+hex.EncodeToString(hash[:])
+   media:=instagram.Obj(val["media"]);from:=instagram.Obj(val["from"]);data:=map[string]any{"schema_version":2,"platform":"instagram","source":"meta_graph","professional_id":c.UserID,"comment_field":instagram.Str(ch["field"]),"media_product_type":instagram.Str(media["media_product_type"]),"comment_id":comment,"media_id":instagram.Str(media["id"]),"sender_id":instagram.Str(from["id"]),"username":instagram.Str(from["username"]),"text":instagram.Str(val["text"]),"parent_id":instagram.Str(val["parent_id"])}
+   hash:=sha256.Sum256([]byte(c.UserID+"\x00"+comment));eventID:=c.WebAccount+":comment:"+hex.EncodeToString(hash[:]);data["context_url"]="/social/commerce/comments/"+comment;data["private_reply_url"]="/social/commerce/comments/"+comment+"/private-reply"
    ctx,cancel:=context.WithTimeout(r.Context(),3*time.Second);e=p.s.Save(ctx,c.WebAccount,0,0,eventID,"comment.received",data,p.g.Target());cancel();if e!=nil{fail(w,503,"comment journal unavailable");return}
   }
  };write(w,200,map[string]bool{"ok":true})
