@@ -1,34 +1,87 @@
-# REST API (experimental)
+# REST API and webhook reference (experimental)
 
-Base URL: http://127.0.0.1:18743. All routes except /health use HTTP Basic Authentication with APP_BASIC_AUTH (local default admin:admin). The dashboard uses the same credentials. Existing /api/v1 paths remain aliases; old Bearer authentication is removed.
+[Back to README](../README.md) · [Configuration](CONFIGURATION.md)
+
+Base URL: `http://127.0.0.1:18743`. Interactive reference: `/swagger/` (vendored Swagger UI); specification: `/openapi.json`. Existing `/api/v1` routes remain aliases for the original core operations.
+
+## Authentication
+
+`GET /health` is unauthenticated (process health only). Administrator routes use HTTP Basic Auth configured by APP_BASIC_AUTH. Restricted Basic Auth dashboard users are scoped to one profile and role. Integration keys created in Operations use `Authorization: Bearer gr_...`; read scope permits inbox/history/status/events/info, send scope additionally permits existing-chat text and media. They cannot administer sessions, settings or accounts. Use HTTPS or a private SSH tunnel outside the host.
+
+Select the account with `X-GramRift-Profile: PROFILE_UUID`. Omit it for the default account; scoped credentials enforce their own profile. WebSocket clients can also select the profile through the documented query parameter. Keep all credentials server-side.
+
+## Identifiers
+
+| Field | Meaning |
+| --- | --- |
+| thread_id | Long Instagram conversation ID, used by text send and many chat actions |
+| thread_fbid | Numeric messaging FBID, used by media send and history pagination |
+| thread_key | Thread detail lookup key; not a substitute for thread_id |
+| message_id | GraphQL message ID (often mid.*) |
+| item_id | Iris/direct item ID, may differ from message_id |
+| recipient_id | Confirmed user ID returned by username lookup |
+| attachment_id | Known attachment FBID, required for media forwarding |
+
+Preserve IDs as strings, including large numeric IDs. Inspect actual inbox responses; the dashboard uses long thread_id for text when present, falling back to FBID, and thread_key for detail. Never guess IDs or substitute a username/phone number.
+
+## Core endpoints
 
 | Method | Path | Behavior |
-|---|---|---|
+| --- | --- | --- |
+| GET | /health | Process liveness |
 | GET | /app/status | Connection state |
-| GET | /app/info | Gateway and webhook configuration summary |
-| POST | /app/login | Launch browser, return 202 while waiting |
+| GET | /app/info | Gateway and webhook summary |
+| POST | /app/login | Launch interactive browser, return 202 |
 | POST | /app/reconnect | Reconnect saved session |
 | POST | /app/disconnect | Disconnect or cancel login |
 | GET | /chats | First inbox page |
-| GET | /chat/{key}/messages | Thread detail, using Instagram thread key |
-| POST | /send/message | Send text to an existing Instagram thread FBID |
+| GET | /chat/{key}/messages | Thread detail |
+| POST | /send/message | Send text to existing conversation |
 | GET | /app/events | Recent events and delivery states |
-| POST | /app/webhook/test | Send a synthetic test event |
-| GET | /app/settings | Read settings without credentials or secret |
-| PUT | /app/settings | Validate and persist full settings object; blank secret/auth preserve existing values |
-| POST | /app/settings/webhook-secret | Explicit authenticated reveal of current signing secret |
+| POST | /app/webhook/test | Synthetic test event |
+| GET | /app/settings | Settings without credentials/secret |
+| PUT | /app/settings | Validate and persist full settings |
+| POST | /app/settings/webhook-secret | Explicit reveal of current signing secret |
 
-Example (PowerShell):
+~~~bash
+curl -u admin http://127.0.0.1:18743/app/status
+curl -u admin http://127.0.0.1:18743/chats
+curl -u admin http://127.0.0.1:18743/send/message \
+  -H 'Content-Type: application/json' \
+  -d '{"chat_id":"YOUR_THREAD_ID","message":"Hello","reply_to_message_id":""}'
+~~~
 
-    curl.exe -u admin:admin http://127.0.0.1:18743/app/status
+Legacy thread_fbid/text fields are accepted for text send. Text is limited to 10,000 bytes. Use GET /user/{username} to resolve a recipient before POST /send/new with username, recipient_id and message. A 502 or timeout can indicate an ambiguous outcome; inspect Instagram before retrying. 400 means invalid input, 401 authentication failure, 403 denied access, 409 state conflict; 5xx indicates gateway or upstream failure. Do not infer delivery from HTTP acknowledgement alone.
 
-Send JSON to /send/message: {"chat_id":"THREAD_FBID","message":"Hello","reply_to_message_id":""}. Legacy thread_fbid/text fields are also accepted. Instagram identifiers are not WhatsApp JIDs or phone numbers. A 502 on send may mean an ambiguous outcome: inspect the thread before retrying. Inbox and thread detail remain experimental raw responses. Only one account and one webhook destination are supported.
+### Media
 
-## Webhook
+~~~bash
+curl -u admin http://127.0.0.1:18743/send/media \
+  -F 'thread_fbid=YOUR_THREAD_FBID' \
+  -F 'file=@photo.jpg'
+~~~
+
+Optional multipart fields: voice=true (M4A), reply_to_message_id. No captions. File limit 24 MiB, still images normalized to JPEG (see below). Inspect error stage and outcome_unknown before any retry.
+
+## Webhooks
+
+| Event | Meaning |
+| --- | --- |
+| `message` | Incoming message; outgoing if enabled |
+| `message.deleted` | Observed message deletion |
+| `message.reaction` | Observed reaction creation/removal |
+| `message.edited` | Observed text edit (supported Iris patches) |
+| `chat.typing` | Observed typing activity, not online presence |
+| `message.read` | Observed read receipt; identifiers may be absent |
+| `message.unread` | Observed DGW mark-unread delta |
+| `stream.resnapshot` | Possible stream gap / cursor reset |
+| `webhook.test` | Explicit synthetic test |
+| `session.alert` | Separate operations webhook for connection failures/test |
+
 
 Use dashboard Settings to configure the HTTPS or local HTTP webhook endpoint. Before the first UI save, .env can also seed INSTAGRAM_WEBHOOK. Optional INSTAGRAM_WEBHOOK_SECRET must contain at least 32 characters. If unset when enabling webhook, a random key is generated and persisted locally. UI settings override initial environment values. Legacy GRAMRIFT_WEBHOOK_URL / GRAMRIFT_WEBHOOK_SECRET variables remain accepted.
 
-INSTAGRAM_WEBHOOK_EVENTS controls message, message.deleted and stream.resnapshot. INSTAGRAM_WEBHOOK_INCLUDE_OUTGOING defaults to false. A synthetic webhook.test event is sent only by the explicit test action.
+INSTAGRAM_WEBHOOK_EVENTS selects comma-separated filters: message, message.deleted, stream.resnapshot, message.reaction, message.edited, chat.typing, message.read, message.unread. The first three are the default. INSTAGRAM_WEBHOOK_INCLUDE_OUTGOING defaults to false. A synthetic webhook.test event is sent only by the explicit test action.
 
 Public payload example:
 
@@ -36,9 +89,11 @@ Public payload example:
 
 Verify X-Hub-Signature-256 = "sha256=" + hex(HMAC-SHA256(secret, exact HTTP body)). X-GramRift-Event-ID is the stable delivery ID for deduplication. A successful 2xx acknowledges delivery. Durable at-least-once retries, up to 10 attempts, with dead-letter status. Filtered events remain journaled but are not delivered. Changing a webhook URL does not forward existing events to the new destination. Existing custom signature/envelope consumers must migrate to this format. Settings changes affect future deliveries; an in-flight request may finish. Server host/port/UI changes require restart. For PUT /app/settings use host, port, basic_auth, ui_enabled, chrome, auto_reconnect, webhook_url, webhook_secret, webhook_events (array), include_outgoing. Auth/secret are write-only unless the explicit webhook secret reveal endpoint is called.
 
+Normal messaging envelopes currently emit session_id as "default"; use device_id (Instagram account ID), the receiver configuration, and event_id to identify the source. The separate session.alert envelope uses the local profile ID. Do not assume session_id uniquely identifies messaging profiles. X-GramRift-Timestamp is the delivery attempt Unix timestamp.
+
 No guarantee of protocol completeness; recovery after a resnapshot may have gaps. No E2EE support. Not a drop-in WhatsApp API replacement.
 
-## Development endpoints (experimental)
+## Sessions, conversations and actions (experimental)
 
 - GET /app/session: non-secret session metadata.
 - POST /app/session/validate: validate connected session with a read-only inbox request.
@@ -53,11 +108,11 @@ Pagination needs live testing; the underlying protocol is not a stable API.
 - POST /chat/read: JSON chat_id and message_id.
 - POST /chat/mute: JSON thread_fbid and seconds (-1, 0, 28800 or 86400).
 
-GET /openapi.json serves the embedded OpenAPI specification. The dashboard includes a local API Explorer (not Swagger UI). GET /ws/events upgrades to an authenticated WebSocket; optional `after` is a decimal journal cursor, and omitted means start at the latest event. Messages contain a string cursor and internal journal event. Reconnect with the last cursor to replay; clients must deduplicate. Account changes close the stream. WebSocket event delivery is limited to events that reached the journal.
+GET /openapi.json serves the embedded OpenAPI specification. The dashboard includes a local API Explorer and official Swagger UI at /swagger/. GET /ws/events upgrades to an authenticated WebSocket; optional `after` is a decimal journal cursor, and omitted means start at the latest event. Messages contain a string cursor and internal journal event. Reconnect with the last cursor to replay; clients must deduplicate. Account changes close the stream. WebSocket event delivery is limited to events that reached the journal.
 
 ### Account profiles
 
-GET /app/profiles lists local profiles. POST /app/profiles with {"label":"Shop"} creates an independent profile. Select it with X-GramRift-Profile (default omitted), then use the same login, chat, send and event endpoints. For WebSocket clients use ?profile=ID or the header. Each additional profile has its own database, browser profile, session key and webhook settings. GET/PUT /app/profile/settings manages label, webhook_url, webhook_secret, webhook_events, include_outgoing and auto_reconnect for a non-default profile. POST /app/profile/webhook-secret explicitly reveals its signing secret. Global gateway settings and default webhook remain in /app/settings. All profiles are administered by the same Basic Auth users. No profile deletion or account-level authorization yet. Do not connect the same Instagram account to multiple profiles.
+GET /app/profiles lists local profiles. POST /app/profiles with {"label":"Shop"} creates an independent profile. Select it with X-GramRift-Profile (default omitted), then use the same login, chat, send and event endpoints. For WebSocket clients use ?profile=ID or the header. Each additional profile has its own database, browser profile, session key and webhook settings. GET/PUT /app/profile/settings manages label, webhook_url, webhook_secret, webhook_events, include_outgoing and auto_reconnect for a non-default profile. POST /app/profile/webhook-secret explicitly reveals its signing secret. Global gateway settings and default webhook remain in /app/settings. Administrator accounts manage all profiles; restricted viewer/operator logins and API keys are bound to a single profile. Archive/restore and permanent deletion of additional archived profiles are supported. Do not connect the same Instagram account to multiple profiles.
 
 ### Multiple webhook destinations
 
@@ -71,19 +126,19 @@ GET /chat/{key}/reconcile?minutes=30 performs a read-only comparison of the late
 
 POST /chat/message-action accepts action edit, unsend or reaction, chat_id, message_id (GraphQL mid), text or emoji. POST /send/forward-text accepts source_chat_id, destination_chat_id, text and is_from_me. POST /chat/group-action supports create (recipient_ids containing messaging FBIDs), rename (thread_id/title), add/remove (thread_id/user_id). These are experimental observed web schemas; no automatic mutation retries. Non-null responses without an explicit confirmation are labelled response_received and verification_required.
 
-GET /chats/requests?cursor=... reads pending inbox using the current web session; POST /chat/request/approve with thread_id accepts a single request only after explicit action. These web endpoints are experimental. GET /chat/{thread}/receipts returns the upstream last_seen_at item IDs per participant. UI marks only exact matching message IDs; no inference about earlier messages or realtime receipt event delivery. Unsupported endpoints fail rather than retry with a different device identity.
+GET /chats/requests?cursor=... reads pending inbox using the current web session; POST /chat/request/approve with thread_id accepts a single request only after explicit action. These web endpoints are experimental. GET /chat/{thread}/receipts returns the upstream last_seen_at item IDs per participant. UI marks only exact matching message IDs. Realtime observed receipt events also update Seen badges when identifiers match; no inference about earlier messages. Unsupported endpoints fail rather than retry with a different device identity.
 
 POST /chat/request/decline hides one pending request. POST /send/native-share accepts thread_id, kind (story or sticker), media_id (numeric story/cutout ID). POST /send/forward-media accepts source_chat_id, destination_chat_id (FBIDs), attachment_id, is_from_me. Experimental and only for known attachment IDs; no server-side URL download.
 
 DELETE /app/profiles/{id} with confirmation equal to the exact archived profile UUID permanently deletes that additional profile's local data. Group action now supports promote/demote (thread_id, long_id, user_id messaging FBID), nickname (long_id, user_id, title), nickname-permission (long_id, permission). Group authorization is enforced upstream; admin mutation checks live membership. /swagger/ serves locally vendored official Swagger UI.
 
-Optional webhook event filters: message.reaction, message.edited, chat.typing, message.read. DGW recognizes observed create/delete reaction and mark-read deltas; Iris recognizes individual reactions, exact item text replacement, last-seen and activity-indicator patches. Not every transport provides every event. Events carry source and thread_fbid; only explicitly supplied identifiers are included. Unknown schemas are not fabricated. Live testing required.
+Optional webhook event filters: message.reaction, message.edited, chat.typing, message.read, message.unread. DGW recognizes observed create/delete reaction and mark-read deltas; Iris recognizes individual reactions, exact item text replacement, last-seen and activity-indicator patches. Not every transport provides every event. Events carry source and thread_fbid; only explicitly supplied identifiers are included. Unknown schemas are not fabricated. Live testing required.
 
 GET/PUT /app/recovery controls opt-in bounded history recovery. Recovered message events have source=history_recovery and recovered=true. The journal deduplicates exact message/item aliases within an account. Diagnostic metadata reports the most recent attempt; counts are candidates inserted or raced with realtime observations, not proof of total recovery.
 
 PNG, JPEG and WebP inputs to /send/media are decoded and re-encoded as JPEG before attachment upload. Maximum 32 megapixels decoded; longest edge 2048px. GIFs and audio/video are not converted. No automatic retry on upstream rejection.
 
-Server operations: GET/PUT /app/operations (health_minutes 0 or 15–1440, log_hours 1–168), GET /app/audit, GET /app/statistics?days=7 (1–90), GET /app/backup/database (private SQLite snapshot), GET/POST /app/keys (label, profile, scope read or send), DELETE /app/keys/{id}. All administration endpoints require Basic Auth. Integration keys use Authorization: Bearer gr_...; keys cannot access administration, change profile, or invoke session operations. Retain the token at creation; it is not returned later.
+Server operations: GET/PUT /app/operations (health_minutes 0 or 15–1440, log_hours 1–168), GET /app/audit (bounded metadata, checkpointed periodically), GET /app/statistics?days=7 (1–90), GET /app/backup/database (private SQLite snapshot), GET/POST /app/keys (label, profile, scope read or send), DELETE /app/keys/{id}. All administration endpoints require Basic Auth. Integration keys use Authorization: Bearer gr_...; keys cannot access administration, change profile, or invoke session operations. Retain the token at creation; it is not returned later.
 
 GET /app/alerts lists current in-memory connection/validation alerts for active profiles. POST /app/backup/import takes multipart file and label and restores journal history into a new archived profile, never overwriting an existing database. Pending deliveries are skipped; no session or cursor is imported. Admin Basic Auth required.
 
@@ -96,3 +151,21 @@ GET /app/hosting reports configured public URL, local listen address and remote 
 The UI consumes existing message.read/message.reaction/message.edited/chat.typing journal events. Automatic read uses /chat/read on visible open conversations with a known mid ID; automatic typing uses /chat/iris-action only when Iris is ready and the user opts in. These are browser-local preferences, not server-wide automation or Instagram privacy toggles.
 
 GET/PUT /app/auto-read (admin, selected profile) controls opt-in server auto-read. Payload {"enabled":true}. The optional `message.unread` webhook reports an observed mark-unread delta, not a read receipt or a native mark-unread mutation.
+
+### Webhook verification example (Node.js)
+
+Verify the raw body before parsing JSON. The example is a verification helper, not a complete receiver; enforce a body limit, durable idempotency and authenticated transport in your application.
+
+~~~js
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+export function verifyGramRift(rawBody, header, secret) {
+  if (!/^sha256=[a-f0-9]{64}$/.test(header ?? '')) return false;
+  const expected = createHmac('sha256', secret).update(rawBody).digest();
+  const supplied = Buffer.from(header.slice(7), 'hex');
+  return supplied.length === expected.length &&
+    timingSafeEqual(supplied, expected);
+}
+~~~
+
+Use `X-GramRift-Event-ID` as the durable deduplication key for normal deliveries. Validate the signature before trusting the event ID or body. Do not log credentials or message contents unnecessarily.
