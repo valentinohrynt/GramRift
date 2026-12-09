@@ -235,11 +235,15 @@ func deletionIDFormat(id string)string{
  return "numeric"
 }
 func captureDeleteTemplate(raw string)(string,string){
- u,e:=url.Parse(raw);if e!=nil||u.Scheme!="https"||u.Host!="www.instagram.com"||u.User!=nil{return "",""}
+ u,e:=url.Parse(raw);if e!=nil||u.Scheme!="https"||(u.Host!="www.instagram.com"&&u.Host!="instagram.com"&&u.Host!="i.instagram.com")||u.User!=nil{return "",""}
  parts:=strings.Split(strings.Trim(u.Path,"/"),"/")
  if len(parts)<5||parts[0]!="api"||parts[1]!="v1"||parts[len(parts)-1]!="delete"{return "",""}
  prefix:=strings.Join(parts[:len(parts)-2],"/")
  switch prefix{case "api/v1/web/media","api/v1/web","api/v1/media":default:return "",""}
- idFormat:=deletionIDFormat(parts[len(parts)-2]);if idFormat==""{return "",""}
+ token:=parts[len(parts)-2]
+ idFormat:=deletionIDFormat(token)
+ // Long opaque identifiers are diagnostic only; never decode or replay them.
+ if idFormat==""&&len(token)>12&&validationPostToken.MatchString(token){idFormat="opaque"}
+ if idFormat==""{return "",""}
  return "/"+prefix+"/{media_id}/delete",idFormat
 }

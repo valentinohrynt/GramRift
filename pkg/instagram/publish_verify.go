@@ -13,6 +13,7 @@ func(c *Client) VerifyPublishedWeb(ctx context.Context,kind,id string,observedCo
  if !ValidThreadID(account)||!ValidSocialID(id){return nil,ErrDrift}
  parts:=strings.Split(id,"_");pk:=parts[0];if len(parts)==2&&parts[1]!=account{return nil,ErrAuth}
  var raw Object;var e error
+ gridResult:=""
  switch kind{
  case "story","story-video":raw,e=c.storyWeb(ctx,account)
  case "feed","carousel","reel":
@@ -22,16 +23,18 @@ func(c *Client) VerifyPublishedWeb(ctx context.Context,kind,id string,observedCo
   own,readErr:=c.SocialRead(ctx,"user-feed",account,"")
   if c.Session().AccountID!=account{return nil,ErrAuth}
   if readErr==nil{
-   if match:=publishedReadback(own,kind,pk,account);match["status"]=="verified"{return match,nil}
+   if match:=publishedReadback(own,kind,pk,account);match["status"]=="verified"{match["verification_source"]="own_profile";return match,nil}
+   gridResult="OWN_PROFILE_NO_EXACT_MATCH"
   }else if errors.Is(readErr,ErrRate)||errors.Is(readErr,ErrAuth)||!errors.Is(readErr,ErrDrift){
    return pendingPublication(kind,pk,account,SocialErrorCategory(readErr)),nil
-  }
+  }else{gridResult="OWN_PROFILE_READ_FAILED: "+SocialErrorCategory(readErr)}
   if len(observedCodes)>0&&validationPostToken.MatchString(observedCodes[0]){raw,e=c.postWebWithCode(ctx,pk+"_"+account,observedCodes[0])}else{raw,e=c.postWeb(ctx,pk+"_"+account)}
  default:return nil,ErrDrift
  }
  if c.Session().AccountID!=account{return nil,ErrAuth}
  var result Object
  if e!=nil{result=pendingPublication(kind,pk,account,SocialErrorCategory(e))}else{result=publishedReadback(raw,kind,pk,account)}
+ if result["status"]=="verified"{if kind=="story"||kind=="story-video"{result["verification_source"]="own_story"}else{result["verification_source"]="post_read"}}else if gridResult!=""{result["verification_reason"]=gridResult+"; post read: "+Str(result["verification_reason"])}else if (kind=="story"||kind=="story-video")&&e==nil{result["verification_reason"]="OWN_STORY_NO_EXACT_MATCH (may be deleted, expired or not visible)"}
  return result,nil
 }
 func pendingPublication(kind,pk,account,reason string)Object{

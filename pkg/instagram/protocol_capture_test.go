@@ -67,3 +67,11 @@ func TestCaptureDeleteTemplateDoesNotExposeIDs(t *testing.T){
  if r.MediaIDFormat!="numeric_with_owner"{t.Fatal(r.MediaIDFormat)}
  b,_:=json.Marshal(r);if strings.Contains(string(b),"123456_789012"){t.Fatal("raw media ID leaked")}
 }
+
+func TestOpaqueDeletePathCapture(t *testing.T){
+ token:="Dabcdefghijklmnopqrstuvwxyz0123456789"
+ for _,host:=range []string{"https://www.instagram.com","https://instagram.com","https://i.instagram.com"}{
+  p,k:=captureDeleteTemplate(host+"/api/v1/web/"+token+"/delete/")
+  if p!="/api/v1/web/{media_id}/delete"||k!="opaque"||strings.Contains(p,token){t.Fatal(p,k)}
+ }
+}

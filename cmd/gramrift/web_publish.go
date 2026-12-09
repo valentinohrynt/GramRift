@@ -78,7 +78,7 @@ func(s *socialService) webPublishRoutes(mux *http.ServeMux,current func(*http.Re
   out,e:=c.VerifyPublishedWeb(r.Context(),instagram.Str(receipt["kind"]),instagram.Str(receipt["media_id"]),instagram.Str(receipt["media_code"]));if e!=nil{fail(w,502,"publication readback: "+instagram.SocialErrorCategory(e));return}
   // A transient read failure must not downgrade a previously verified receipt.
   if instagram.Str(receipt["status"])!="verified"||instagram.Str(out["status"])=="verified"{
-   for _,key:=range []string{"status","verification_required","verification_reason","permalink"}{if v,ok:=out[key];ok{receipt[key]=v}else{delete(receipt,key)}}
+   for _,key:=range []string{"status","verification_required","verification_reason","permalink","verification_source"}{if v,ok:=out[key];ok{receipt[key]=v}else{delete(receipt,key)}}
   }
   if e=atomicJSON(path,receipt);e!=nil{fail(w,500,"cannot persist verification");return};write(w,200,receipt)
  })
@@ -125,7 +125,7 @@ func executeWebPublish(ctx context.Context,p *runtimeProfile,c *instagram.Client
   out["request_id"]=id;out["kind"]=kind
   check,stop:=context.WithTimeout(ctx,12*time.Second)
   verified,verifyErr:=c.VerifyPublishedWeb(check,kind,instagram.Str(out["media_id"]),instagram.Str(out["media_code"]));stop()
-  if verifyErr==nil{for _,key:=range []string{"status","verification_required","verification_reason","permalink"}{if v,ok:=verified[key];ok{out[key]=v}}}else{out["verification_reason"]=instagram.SocialErrorCategory(verifyErr)}
+  if verifyErr==nil{for _,key:=range []string{"status","verification_required","verification_reason","permalink","verification_source"}{if v,ok:=verified[key];ok{out[key]=v}}}else{out["verification_reason"]=instagram.SocialErrorCategory(verifyErr)}
 
   if e=atomicJSON(receipt,out);e!=nil{return 500,instagram.Object{"error":"publish acknowledged but receipt persistence failed; inspect Instagram before retry"}}
   if e=os.Remove(pending);e!=nil{return 500,instagram.Object{"error":"publish acknowledged but pending cleanup failed; inspect Instagram"}}
