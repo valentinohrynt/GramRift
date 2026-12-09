@@ -38,6 +38,7 @@ type operations struct{
  logs []auditEntry
  health map[string]checkResult
  alerts map[string]auditEntry
+ incidents []connectionIncident
  storageAt time.Time
  storageBytes int64
  storagePartial bool
@@ -53,12 +54,16 @@ func openOperations(dir string)(*operations,error){
  o:=&operations{dir:dir,started:time.Now(),config:opsConfig{HealthMinutes:0,LogHours:24},health:map[string]checkResult{},alerts:map[string]auditEntry{}}
  b,e:=os.ReadFile(filepath.Join(dir,"operations.json"));if e==nil{if e=json.Unmarshal(b,&o.config);e!=nil||!validOps(o.config){return nil,errors.New("invalid operations settings")}}else if !os.IsNotExist(e){return nil,e}
  if b,e:=os.ReadFile(filepath.Join(dir,"audit.json"));e==nil&&len(b)<=2<<20{if json.Unmarshal(b,&o.logs)!=nil{o.logs=nil};o.trim()}
+ if b,e:=os.ReadFile(filepath.Join(dir,"connection-alerts.json"));e==nil&&len(b)<=2<<20{if json.Unmarshal(b,&o.incidents)!=nil{o.incidents=nil}}
+ o.trimIncidents()
+ // A restart ends the observation window; do not claim the previous incident recovered.
+ for i:=range o.incidents{if o.incidents[i].ResolvedAt==nil{now:=time.Now().UTC();o.incidents[i].ResolvedAt=&now;o.incidents[i].Resolution="Observation ended on gateway restart; recovery not verified"}}
  return o,nil
 }
 func(o *operations) get()opsConfig{o.mu.Lock();defer o.mu.Unlock();return o.config}
 func(o *operations) update(c opsConfig)error{
  if !validOps(c){return errors.New("health interval must be 0 or 15–1440 minutes; log retention 1–168 hours")}
- o.mu.Lock();defer o.mu.Unlock();if e:=atomicJSON(filepath.Join(o.dir,"operations.json"),c);e!=nil{return e};o.config=c;o.trim();return nil
+ o.mu.Lock();defer o.mu.Unlock();if e:=atomicJSON(filepath.Join(o.dir,"operations.json"),c);e!=nil{return e};o.config=c;o.trim();o.trimIncidents();return nil
 }
 func(o *operations) trim(){
  cutoff:=time.Now().Add(-time.Duration(o.config.LogHours)*time.Hour)
@@ -80,13 +85,14 @@ func(o *operations) monitor(ctx context.Context,p *profileManager){
    state,_:=v.g.Status()["state"].(string)
    if previous[id]!=state{
     o.record(id,"session_state",state)
-    switch state{case "SESSION_EXPIRED","FAILED","RATE_LIMITED","PROTOCOL_INCOMPATIBLE","RELOGIN_REQUIRED":o.setAlert(id,state);case "DISCONNECTED":if previous[id]=="CONNECTED"||previous[id]=="RECONNECTING"{o.setAlert(id,state)};case "CONNECTED":o.clearAlert(id)}
+    switch state{case "SESSION_EXPIRED","FAILED","RATE_LIMITED","PROTOCOL_INCOMPATIBLE","RELOGIN_REQUIRED":o.observeAlert(id,state,v.g.Diagnostics());case "DISCONNECTED":if previous[id]=="CONNECTED"||previous[id]=="RECONNECTING"{o.observeAlert(id,state,v.g.Diagnostics())};case "CONNECTED":o.clearAlert(id)}
     previous[id]=state
    }
+   o.reconcileAlert(id,state)
    if cfg.HealthMinutes==0||state!="CONNECTED"||time.Since(last[id])<time.Duration(cfg.HealthMinutes)*time.Minute{continue}
    last[id]=time.Now();c,cancel:=context.WithTimeout(ctx,20*time.Second);e:=v.g.Validate(c);cancel()
    result:="passed";if e!=nil{result="failed"}
-   o.mu.Lock();o.health[id]=checkResult{time.Now().UTC(),state,result};o.mu.Unlock();o.record(id,"session_validation",result);if e!=nil{o.setAlert(id,"VALIDATION_FAILED")}else if v.g.Status()["state"]=="CONNECTED"{o.clearAlert(id)}
+   o.mu.Lock();o.health[id]=checkResult{time.Now().UTC(),state,result};o.mu.Unlock();o.record(id,"session_validation",result);if e!=nil{o.observeAlert(id,"VALIDATION_FAILED",v.g.Diagnostics())}else if v.g.Status()["state"]=="CONNECTED"{o.clearAlert(id)}
   }
  }}
 }
@@ -104,10 +110,11 @@ func(o *operations) audit(next http.Handler)http.Handler{return http.HandlerFunc
  next.ServeHTTP(w,r)
 })}
 
-func(o *operations) setAlert(id,status string){o.mu.Lock();defer o.mu.Unlock();if a,ok:=o.alerts[id];!ok||a.Status!=status{o.alerts[id]=auditEntry{time.Now().UTC(),id,"session_alert",status}}}
-func(o *operations) clearAlert(id string){o.mu.Lock();defer o.mu.Unlock();delete(o.alerts,id)}
+func(o *operations) setAlert(id,status string){o.observeAlert(id,status,nil)}
+func(o *operations) clearAlert(id string){o.resolveIncident(id,"Connection or session validation recovered")}
 func(o *operations) activeAlerts(p *profileManager)[]auditEntry{
  // Filter deleted and archived profiles without holding both manager locks.
+ for _,row:=range p.list(){id,_:=row["id"].(string);if row["archived"]==true{o.resolveIncident(id,"Profile archived; observation ended");continue};if v:=p.lookup(id);v!=nil{state,_:=v.g.Status()["state"].(string);o.reconcileAlert(id,state)}}
  o.mu.Lock();a:=[]auditEntry{};for _,v:=range o.alerts{a=append(a,v)};o.mu.Unlock()
  out:=[]auditEntry{};for _,v:=range a{if p.lookup(v.Profile)!=nil{out=append(out,v)}};return out
 }
@@ -115,6 +122,7 @@ func(o *operations) activeAlerts(p *profileManager)[]auditEntry{
 func(o *operations) flush(){
  o.mu.Lock();defer o.mu.Unlock();o.trim()
  if e:=atomicJSON(filepath.Join(o.dir,"audit.json"),o.logs);e!=nil{log.Print("could not persist operations audit")}
+ o.persistIncidents()
 }
 func(o *operations) storageUsage()(int64,bool){
  o.mu.Lock();if time.Since(o.storageAt)<time.Minute{b,p:=o.storageBytes,o.storagePartial;o.mu.Unlock();return b,p};o.mu.Unlock()

@@ -21,6 +21,7 @@ const fixtures={
  '/app/keys':[{id:'fixture',label:'Synthetic application',profile:'default',scope:'read'}],
  '/app/audit':[{at:new Date(now).toISOString(),profile:'default',event:'session_state',status:'CONNECTED'}],
  '/app/alerts':[],
+ '/app/alerts/history':[{id:'fixture-alert',profile:'default',status:'PROTOCOL_INCOMPATIBLE',severity:'error',title:'Protocol incompatibility',detail:'Unexpected protocol response',guidance:'Review diagnostics',at:new Date(now-5000).toISOString(),resolved_at:new Date(now).toISOString(),resolution:'Connected state observed',evidence:{transport:'DGW'}}],
  '/app/statistics':{events:2,received:1,sent:1,delivered:2,pending:0,failed:0,skipped:0},
  '/app/status':status,
  '/app/info':{webhook_configured:true,webhook_events:['message']},
@@ -118,6 +119,19 @@ try{
     await page.locator('#keyRows .eventrow').first().waitFor();
     await layout();
     await page.screenshot({path:'test-screenshots/operations-'+width+'.png'});
+    await page.locator('#opsOpenAlerts').click();
+    await page.locator('#alertsDialog').waitFor({state:'visible'});
+    await page.locator('#alertResult').filter({hasText:'1 observed incident'}).waitFor();
+    await page.locator('#alertResolved').click();
+    await page.locator('#alertHistory').filter({hasText:'Protocol incompatibility'}).waitFor();
+    await page.locator('#alertHistory summary').click();
+    await page.locator('#alertHistory pre').filter({hasText:'DGW'}).waitFor();
+    await page.screenshot({path:'test-screenshots/alerts-'+width+'.png'});
+    await page.locator('#alertHistory button').click();
+    await page.locator('#doctorPage').waitFor({state:'visible'});
+    assert.ok((await page.locator('#doctorQuestion').inputValue()).includes('PROTOCOL_INCOMPATIBLE'));
+    assert.equal(await page.locator('#doctorConsent').isChecked(),false);
+    await page.locator('.navbtn[data-page="opsPage"]').click();
     await page.locator('#opsDays').selectOption('30');
     await page.locator('#opsStats .diag-cell').first().waitFor();
     await page.locator('#hostingDomain').fill('gateway.example.test');await page.locator('#hostingPlan').click();await page.locator('#hostingInstructions').filter({hasText:'APP_PUBLIC_URL=https://gateway.example.test'}).waitFor();await layout();

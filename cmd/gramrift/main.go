@@ -296,6 +296,7 @@ func main(){
  mux.HandleFunc("GET /app/operations",func(w http.ResponseWriter,r *http.Request){write(w,200,map[string]any{"system":ops.system(),"settings":ops.get(),"health":ops.checks(),"profiles":profiles.list()})})
  mux.HandleFunc("PUT /app/operations",func(w http.ResponseWriter,r *http.Request){var in opsConfig;if safeInput(r,&in)!=nil{fail(w,400,"invalid settings");return};if e:=ops.update(in);e!=nil{fail(w,400,e.Error());return};write(w,200,ops.get())})
  mux.HandleFunc("GET /app/alerts",func(w http.ResponseWriter,r *http.Request){write(w,200,ops.activeAlerts(profiles))})
+ mux.HandleFunc("GET /app/alerts/history",func(w http.ResponseWriter,r *http.Request){ops.activeAlerts(profiles);write(w,200,ops.incidentHistory())})
  mux.HandleFunc("GET /app/audit",func(w http.ResponseWriter,r *http.Request){write(w,200,ops.recent())})
  mux.HandleFunc("GET /app/statistics",func(w http.ResponseWriter,r *http.Request){
   days:=7;if raw:=r.URL.Query().Get("days");raw!=""{n,e:=strconv.Atoi(raw);if e!=nil||n<1||n>90{fail(w,400,"invalid days");return};days=n}
