@@ -26,7 +26,7 @@ func SocialContent(raw Object,account string)[]Object{
     if data["type"]=="ephemeral"{return}
     user:=Obj(v["user"]);if user==nil{user=Obj(v["owner"])}
     item:=Object{"id":id,"shortcode":code,"type":data["type"],"caption":data["text"],"attachments":data["attachments"],"username":messageString(user["username"],v["username"]),"user_id":messageString(user["pk"],user["id"]),"product_type":messageString(v["product_type"],v["media_product_type"])}
-    if liked,ok:=v["has_liked"].(bool);ok{item["has_liked"]=liked}
+    if liked,ok:=v["has_liked"].(bool);ok{item["has_liked"]=liked};if saved,ok:=postActionState(v,"save");ok{item["has_saved"]=saved}
     for _,k:=range []string{"can_comment","can_reply","comments_disabled"}{if b,ok:=v[k].(bool);ok{item[k]=b}}
     if comments,ok:=v["story_comments"].([]any);ok{item["story_comments"]=SocialComments(Object{"comments":comments})}
     if ValidThreadID(strings.Split(id,"_")[0])&&ValidThreadID(Str(item["user_id"])){if parts:=strings.Split(id,"_");len(parts)==1||parts[1]==item["user_id"]{item["story_action_id"]=parts[0]+"_"+Str(item["user_id"])}}

@@ -45,17 +45,12 @@ type SocialAction struct{
 }
 func(c *Client) SocialMutate(ctx context.Context,a SocialAction)(Object,error){
  if !ValidSocialID(a.MediaID){return nil,errors.New("media ID required")}
- var path string;v:=url.Values{}
  switch a.Action{
- case "like":path="/api/v1/web/likes/"+strings.Split(a.MediaID,"_")[0]+"/like/"
- case "unlike":path="/api/v1/web/likes/"+strings.Split(a.MediaID,"_")[0]+"/unlike/"
  case "story-like","story-unlike":return c.storyLikeWeb(ctx,a.MediaID,a.Action=="story-like")
  case "story-reply":return nil,&socialProtocolError{"NATIVE_STORY_REPLY_WEB_UNVERIFIED"}
- case "comment":if strings.TrimSpace(a.Text)==""||len(a.Text)>2200{return nil,errors.New("comment required (max 2200 bytes)")};path="/api/v1/web/comments/"+strings.Split(a.MediaID,"_")[0]+"/add/";v.Set("comment_text",a.Text)
+ case "like","unlike","save","unsave","comment":return c.postActionWeb(ctx,a)
  default:return nil,errors.New("unsupported web mutation")
  }
- raw,e:=c.webDirect(ctx,"POST",path,v);if e!=nil{return nil,e}
- return Object{"status":"acknowledged","verification_required":true,"comment_id":Str(Obj(raw["comment"])["pk"])},nil
 }
 
 func SocialUsername(raw string)(string,error){
