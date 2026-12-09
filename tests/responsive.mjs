@@ -12,6 +12,7 @@ const status={state:'CONNECTED',active:true,account_id:'1',protocol:'fixture',ir
 const settings={host:'127.0.0.1',port:18743,ui_enabled:true,chrome:'',auto_reconnect:true,webhook_url:'https://example.test/webhook',webhook_events:['message'],include_outgoing:false,usernames:['fixture'],webhook_secret_set:true,running_address:'127.0.0.1:18743'};
 const fixtures={
  '/app/auto-read':{enabled:false},
+ '/user/sample.test':{id:'9007199254740993',username:'sample.test',full_name:'Test Recipient'},
  '/app/hosting':{public_url:'',listen:'127.0.0.1:18743'},
  '/app/access':{role:'admin'},'/app/operators':[], '/app/maintenance':{alert_url:'',backup_hours:24,keep:3},'/app/maintenance/backups':[],
  '/app/operations':{system:{os:'linux',logical_cpus:2,go_heap_bytes:1048576},settings:{health_minutes:15,log_hours:24},profiles:[{id:'default',label:'Test profile',state:'CONNECTED'}],health:{}},
@@ -56,7 +57,7 @@ try{
     return {window:box('.window'),dock:box('.sidebar'),workspace:box('.workspace'),active:active?box('#'+active.id):null,doc:document.documentElement.scrollWidth,vw:innerWidth};
    });
    assert.ok(b.doc<=b.vw+1,'document overflow '+width);
-   assert.ok(b.workspace.bottom<=b.dock.y+1,'dock overlaps workspace '+width);
+   if(width>1000)assert.ok(b.dock.right<=b.workspace.x+1,'sidebar overlaps workspace '+width);else assert.ok(b.workspace.bottom<=b.dock.y+1,'dock overlaps workspace '+width);
    assert.ok(b.active.right<=b.window.right+1,'page exceeds shell '+width);
    assert.ok(b.active.scroll<=b.active.client+2,'horizontal content overflow '+width);
   }
@@ -64,7 +65,7 @@ try{
   await page.screenshot({path:'test-screenshots/overview-'+width+'.png'});
   await page.locator('#overviewCompose').click();
   await page.locator('#newDialog').waitFor({state:'visible'});
-  await page.locator('#closeNew').click();
+  await page.locator('#recipientUsername').fill('sample.test');await page.locator('#lookupRecipient').click();await page.locator('#recipientResult').filter({hasText:'@sample.test'}).waitFor();assert.equal(await page.locator('#sendNew').isEnabled(),true);await page.screenshot({path:'test-screenshots/new-message-'+width+'.png'});await page.locator('#closeNew').click();
   for(const p of ['profilesPage','eventsPage','apiPage','settings','chats']){
    await page.locator('.navbtn[data-page="'+p+'"]').click();
    await page.locator('#'+p).waitFor({state:'visible'});
@@ -88,6 +89,7 @@ try{
   await page.locator('#nativeShare').waitFor({state:'visible'});
   await page.locator('#chatTools summary').click();
   await page.screenshot({path:'test-screenshots/inbox-'+width+'.png'});
+  await page.locator('#attachment').setInputFiles({name:'fixture.gif',mimeType:'image/gif',buffer:Buffer.from('GIF89a')});await page.locator('#attachmentBar').waitFor({state:'visible'});await layout();await page.screenshot({path:'test-screenshots/composer-'+width+'.png'});await page.locator('#clearAttachment').click();
   await page.locator('#theme').click();await layout();
   await page.screenshot({path:'test-screenshots/inbox-dark-'+width+'.png'});
   assert.deepEqual(errors,[],'runtime JavaScript errors at '+width);

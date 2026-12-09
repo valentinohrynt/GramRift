@@ -197,3 +197,5 @@ GramRift is developed by [Valentino Hariyanto](https://github.com/valentinohrynt
 GOWA, created by [Aldino Kemal](https://github.com/aldinokemal), is an architectural inspiration; GramRift does not claim ownership of GOWA. Instagram protocol references include Aerogram, igrapiweb, instagrapi and mautrix/meta. See [third-party notices](THIRD_PARTY_NOTICES.md) for attribution and relevant upstream license text.
 
 GramRift is an independent unofficial project and is not endorsed by Instagram, Meta, GOWA or the referenced projects.
+
+The dashboard uses a light lavender workspace, desktop sidebar, responsive mobile navigation, a conversation search shortcut, separate overview metric cards, and improved composer, dialog and settings spacing. Responsive fixtures cover five viewport sizes, recipient resolution, and attachment selection. The desktop/sidebar and mobile/dock layouts share the same existing messaging and administration controls.
