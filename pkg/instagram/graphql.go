@@ -116,7 +116,7 @@ func(c *Client) queryAtPath(ctx context.Context,id,name string,vars Object,refer
  if adaptiveAllowed(name,path){m,e=decodeGraphQLRead(b)}else{m,e=Decode(b)}
  if e!=nil{if isSocialQuery(name)||adaptiveAllowed(name,path){return nil,&socialProtocolError{"INVALID_GRAPHQL_RESPONSE"}};return nil,e}
  if Int(m["error"])==1357001||Int(m["error"])==1357004{c.tokens=nil;return nil,fmt.Errorf("%w: expired page token; retry only after inspecting the operation",ErrDrift)}
- if m["error"]!=nil||m["errors"]!=nil{if isSocialQuery(name)||adaptiveAllowed(name,path){return nil,classifySocialGraphQLError(m)};return nil,fmt.Errorf("%w: %s returned GraphQL errors",ErrDrift,name)}
+ if m["error"]!=nil||m["errors"]!=nil{if isSocialQuery(name)||adaptiveAllowed(name,path){return nil,withGraphQLDiagnostic(classifySocialGraphQLError(m),m,name,vars)};return nil,fmt.Errorf("%w: %s returned GraphQL errors",ErrDrift,name)}
  if Obj(m["data"])==nil{return nil,fmt.Errorf("%w: missing data",ErrDrift)}
  c.s.LastValidatedAt=time.Now().UTC()
  return m,nil

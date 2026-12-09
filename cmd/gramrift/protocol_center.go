@@ -49,7 +49,8 @@ func protocolCenterRoutes(mux *http.ServeMux,current func(*http.Request)*runtime
    if errors.Is(e,instagram.ErrValidationPostRequired){fail(w,409,"Awaiting validation: paste the link of an existing post you own, or publish a test post and try again.");return}
    if instagram.SocialErrorCategory(e)=="GRAPHQL_REQUIRED_VARIABLE_CHANGED"{fail(w,409,"Required GraphQL variable changed. Capture opening an existing owned post (not publishing it), then validate again. The active contract is unchanged.");return}
    if instagram.SocialErrorCategory(e)=="POST_UNAVAILABLE_OR_ID_MISMATCH"{fail(w,409,"Post identity not confirmed. Select the receipt of a post still visible on Instagram. The active contract is unchanged.");return}
-   fail(w,409,"candidate not activated: "+instagram.SocialErrorCategory(e)+"; the active contract is unchanged");return};write(w,200,map[string]string{"status":"verified"})
+   detail:=instagram.GraphQLDiagnosticSummary(e);if detail!=""{detail=" · "+detail}
+   fail(w,409,"candidate not activated: "+instagram.SocialErrorCategory(e)+detail+"; the active contract is unchanged");return};write(w,200,map[string]string{"status":"verified"})
  })
  mux.HandleFunc("POST /app/protocol-center/rollback",func(w http.ResponseWriter,r *http.Request){
   if !admin(w,r){return};p:=current(r);var in struct{Account string `json:"account_id"`;Operation string `json:"operation"`;Path string `json:"path"`;Confirm bool `json:"confirm"`}
