@@ -13,6 +13,7 @@ const settings={host:'127.0.0.1',port:18743,ui_enabled:true,chrome:'',auto_recon
 const fixtures={
  '/social/web/user-stories':{source:'experimental_web',items:[{id:'456',username:'fixture-story',user_id:'123',story_action_id:'456_123',has_liked:false,type:'image',context:'story',attachments:[],caption:'Synthetic active story',story_comments:[{id:'1234',username:'example',text:'Fixture comment'}]}]}, '/social/shared/mid.shared':{source:'message_preview',notice:'Full media unavailable; displaying the observed DM preview only.',items:[{id:'mid.shared',type:'shared preview',permalink:'https://www.instagram.com/reel/B/',attachments:[{type:'audio',source_url:'https://fixture.fbcdn.net/shared.wav'}]}]},
  '/social/web/publish-schedule':{items:[]}, '/social/web/publish-pending':{pending:null}, '/social/web/notes':{source:'experimental_web',items:[{id:'99',mine:true,text:'Fixture note'}]}, '/social/web/saved-collections':{source:'experimental_web',items:[]}, '/social/web/stickers':{source:'experimental_web',packs:[]}, '/app/web-commerce/settings':{enabled:false,interval_seconds:180,posts:[]}, '/social/capabilities':{web_state:'CONNECTED',account_id:'1',meta_enabled:false}, '/app/social/settings':{enabled:false,version:'v27.0',user_id:'',token_set:false}, '/social/publisher/jobs':[], '/social/web/stories':{source:'experimental_web',users:[{id:'123',username:'fixture-story'}],items:[]},
+ '/app/protocol-center':{state:'complete',flows:['all','publisher','story-reply'],report:{id:'1234567890123',flow:'publisher',complete:true,records:[{endpoint:'/api/graphql',operation:'PolarisPostRootQuery',doc_id:'12345678901234567',http_status:200}]},registry:{health:[{operation:'PolarisPostRootQuery',state:'response_ok',ok:3,failed:0,doc_id:'12345678901234567'}],active:[],history:[]},history:[{id:'1234567890123',flow:'publisher',at:new Date(now).toISOString(),records:1}]},
  '/app/doctor/config':{enabled:false,key_set:false,model:'openrouter/free',daily_limit:50,requests_24h:0},
  '/app/doctor/report':{checks:[{name:'Database',status:'ok',detail:'SQLite responsive'}],evidence:{connection:'CONNECTED'}},
  '/app/auto-read':{enabled:false},
@@ -96,7 +97,7 @@ try{
   await page.evaluate(()=>{for(const b of document.querySelectorAll('#toastHost button'))b.click()});
   await page.locator('#closeAlerts').click();await navigate('dashboard');await page.locator('#recentChats .recent-row').first().waitFor();
   await layout();
-  assert.equal(await page.locator('.topnav .navbtn:visible').count(),7);assert.equal(await page.locator('[data-page]').count(),22);
+  assert.equal(await page.locator('.topnav .navbtn:visible').count(),7);assert.equal(await page.locator('[data-page]').count(),23);
   assert.equal(await page.locator('.kpi-grid .kpi').count(),3);
   assert.ok(await page.locator('#sentLine').getAttribute('points'));
   await page.screenshot({path:'test-screenshots/overview-'+width+'.png'});
@@ -139,6 +140,14 @@ try{
     assert.equal(await page.locator('#doctorAnalyze').isEnabled(),false);
     await layout();
     await page.screenshot({path:'test-screenshots/doctor-'+width+'.png'});
+    await navigate('protocolCenterPage');
+    await page.locator('#protocolHealth').filter({hasText:'PolarisPostRootQuery'}).waitFor();
+    await page.locator('#protocolCandidates').getByRole('button',{name:'Validate & activate'}).waitFor();
+    assert.equal(await page.locator('#protocolCaptureStop').isEnabled(),false);
+    assert.equal(await page.locator('#protocolAutoRead').isChecked(),false);
+    await page.locator('#protocolCaptureFlow').selectOption('publisher');
+    await layout();
+    await page.screenshot({path:'test-screenshots/protocol-center-'+width+'.png'});
     await navigate('settings');
     await navigate('opsPage');
     await page.locator('#opsPage').waitFor({state:'visible'});
