@@ -31,11 +31,11 @@ const fixtures={
  '/chats':{id:'1',threads_by_folder:{edges:[{node:{as_ig_direct_thread:thread}}],page_info:{has_next_page:false}}},
  ['/chat/'+thread.thread_key+'/messages']:thread
 };
-let feed=[];const sends=[];
+let feed=[];const sends=[];let rejectText=false;
 const server=createServer((req,res)=>{
  const url=new URL(req.url,'http://127.0.0.1');
  if(url.pathname==='/app/event-feed'){const after=url.searchParams.get('after');const events=after===null?[]:feed.filter(x=>Number(x.cursor)>Number(after));res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({account_id:'1',cursor:String(feed.length),events,reset:false}));return}
- if(req.method==='POST'&&['/send/media','/send/message'].includes(url.pathname)){let chunks=[];req.on('data',c=>chunks.push(c));req.on('end',()=>{sends.push({path:url.pathname,body:Buffer.concat(chunks).toString()});res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({message_id:'mid.sent'+sends.length,timestamp_ms:Date.now()}))});return}
+ if(req.method==='POST'&&['/send/media','/send/message'].includes(url.pathname)){let chunks=[];req.on('data',c=>chunks.push(c));req.on('end',()=>{sends.push({path:url.pathname,body:Buffer.concat(chunks).toString()});if(rejectText&&url.pathname==='/send/message'){res.writeHead(502,{'Content-Type':'application/json'});res.end(JSON.stringify({error:'Synthetic text rejection'}));return}res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({message_id:'mid.sent'+sends.length,timestamp_ms:Date.now()}))});return}
  const files={'/':['index.html','text/html'],'/logo.svg':['logo.svg','image/svg+xml'],'/openapi.json':['openapi.json','application/json']};
  if(files[url.pathname]){const [name,type]=files[url.pathname];res.writeHead(200,{'Content-Type':type});res.end(readFileSync(resolve(dir,name)));return}
  if(req.method!=='GET'||!(url.pathname in fixtures)){res.writeHead(404,{'Content-Type':'application/json'});res.end('{"error":"Fixture endpoint not found"}');return}
@@ -95,6 +95,8 @@ try{
   if(width===1440){
    await page.locator('#attachment').setInputFiles({name:'fixture.gif',mimeType:'image/gif',buffer:Buffer.from('GIF89a')});await page.locator('#message').fill('Accompanying text');await page.locator('#send').click();
    await page.locator('#chatNotice').filter({hasText:'Attachment and text sent'}).waitFor({timeout:8000});assert.deepEqual(sends.map(x=>x.path),['/send/media','/send/message']);assert.ok(sends[1].body.includes('Accompanying text'));assert.equal(await page.locator('#attachmentBar').isVisible(),false);assert.equal(await page.locator('#message').inputValue(),'');
+   rejectText=true;await page.locator('#attachment').setInputFiles({name:'second.gif',mimeType:'image/gif',buffer:Buffer.from('GIF89a')});await page.locator('#message').fill('Keep this draft');await page.locator('#send').click();
+   await page.locator('#chatNotice').filter({hasText:'Attachment sent. Text not confirmed'}).waitFor({timeout:8000});assert.equal(await page.locator('#attachmentBar').isVisible(),false);assert.equal(await page.locator('#message').inputValue(),'Keep this draft');rejectText=false;await page.locator('#message').fill('');
   }
   await layout();
   await page.locator('#chatTools summary').click();

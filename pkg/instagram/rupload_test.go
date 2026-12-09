@@ -24,7 +24,7 @@ func TestRawWebUploadThenSend(t *testing.T){
  var photo bytes.Buffer
  if e:=jpeg.Encode(&photo,image.NewRGBA(image.Rect(0,0,4,4)),nil);e!=nil{t.Fatal(e)}
  // MP4 file type box, sufficient for MIME detection (not an actual recording).
- audio:=[]byte{0,0,0,24,'f','t','y','p','M','4','A',' ',0,0,0,0,'M','4','A',' ','i','s','o','m'}
+ audio:=[]byte{0,0,0,24,'f','t','y','p','M','4','A',' ',0,0,0,0,'m','p','4','2','i','s','o','m'}
  for _,tc:=range []struct{name,mime,namespace,kind,value string;data []byte;voice bool}{
   {"photo.jpg","image/jpeg","messenger_image","image_type","FILE_ATTACHMENT",photo.Bytes(),false},
   {"voice.m4a","audio/mp4","messenger_audio","audio_type","fb_voice_message",audio,true},
