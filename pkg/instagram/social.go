@@ -69,7 +69,7 @@ func(c *Client) socialReadJSON(ctx context.Context,path,kind string)(Object,erro
  if status:=Str(v["status"]);status!=""&&status!="ok"{return nil,ErrDrift}
  if v["error"]!=nil||v["errors"]!=nil||v["challenge"]!=nil{return nil,ErrDrift}
  var fields []string
- switch kind{case "stories":fields=[]string{"tray","reels","reels_media"};case "user-stories":fields=[]string{"reel","reels","reels_media","items"};case "feed","user-feed","media":fields=[]string{"items","feed_items","media"};case "comments":fields=[]string{"comments"};case "viewers":fields=[]string{"users"};case "notifications":fields=[]string{"new_stories","old_stories"}}
+ switch kind{case "stories":fields=[]string{"tray","reels","reels_media"};case "user-stories":fields=[]string{"reel","reels","reels_media","items"};case "feed","user-feed","media":fields=[]string{"items","feed_items","media"};case "comments":fields=[]string{"comments"};case "viewers":fields=[]string{"users"};case "notifications":fields=[]string{"new_stories","old_stories"};case "saved-posts":fields=[]string{"items"}}
  for _,k:=range fields{switch v[k].(type){case []any,map[string]any:return v,nil}}
  return nil,fmt.Errorf("%w: unexpected social response shape",ErrDrift)
 }
