@@ -57,9 +57,11 @@ try{
    const b=await page.evaluate(()=>{
     const box=s=>{const e=document.querySelector(s),r=e.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height,scroll:e.scrollWidth,client:e.clientWidth}};
     const active=[...document.querySelectorAll('.page,.chats')].find(e=>!e.hidden);
-    return {window:box('.window'),dock:box('.sidebar'),workspace:box('.workspace'),active:active?box('#'+active.id):null,doc:document.documentElement.scrollWidth,vw:innerWidth};
+    return {window:box('.window'),dock:box('.sidebar'),workspace:box('.workspace'),active:active?box('#'+active.id):null,doc:document.documentElement.scrollWidth,vw:innerWidth,vh:innerHeight};
    });
    assert.ok(b.doc<=b.vw+1,'document overflow '+width);
+   assert.ok(Math.abs(b.window.x)<=1&&Math.abs(b.window.y)<=1,'shell must start at viewport origin '+width);
+   assert.ok(Math.abs(b.window.width-b.vw)<=1&&Math.abs(b.window.height-b.vh)<=1,'shell must fill viewport '+width);
    if(width>1000)assert.ok(b.dock.right<=b.workspace.x+1,'sidebar overlaps workspace '+width);else assert.ok(b.workspace.bottom<=b.dock.y+1,'dock overlaps workspace '+width);
    assert.ok(b.active.right<=b.window.right+1,'page exceeds shell '+width);
    assert.ok(b.active.scroll<=b.active.client+2,'horizontal content overflow '+width);
