@@ -17,12 +17,15 @@ func(c *Client) VerifyPublishedWeb(ctx context.Context,kind,id string)(Object,er
  case "feed","carousel","reel":raw,e=c.postWeb(ctx,pk+"_"+account)
  default:return nil,ErrDrift
  }
- if e!=nil{return nil,e}
  if c.Session().AccountID!=account{return nil,ErrAuth}
+ if e!=nil{return pendingPublication(kind,pk,account,SocialErrorCategory(e)),nil}
  return publishedReadback(raw,kind,pk,account),nil
 }
+func pendingPublication(kind,pk,account,reason string)Object{
+ return Object{"status":"acknowledged","verification_required":true,"media_id":pk,"account_id":account,"kind":kind,"verification_reason":reason}
+}
 func publishedReadback(raw Object,kind,pk,account string)Object{
- result:=Object{"status":"acknowledged","verification_required":true,"media_id":pk,"account_id":account,"kind":kind,"verification_reason":"media not yet visible in readback"}
+ result:=pendingPublication(kind,pk,account,"media not yet visible in readback")
  for _,v:=range SocialContent(raw,account){
   if strings.Split(Str(v["id"]),"_")[0]!=pk||Str(v["user_id"])!=account{continue}
   if kind=="reel"&&!strings.Contains(strings.ToLower(Str(v["product_type"])),"clip")&&!strings.Contains(strings.ToLower(Str(v["product_type"])),"reel"){continue}

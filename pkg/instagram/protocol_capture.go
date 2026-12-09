@@ -2,6 +2,9 @@ package instagram
 
 import (
  "context"
+ "bytes"
+ "io"
+ "mime/multipart"
  "encoding/base64"
  "encoding/json"
  "fmt"
@@ -34,6 +37,7 @@ type captureRecord struct{
  ResponseType string `json:"response_type,omitempty"`
  ResponseShape any `json:"response_shape,omitempty"`
  ResponseStatus string `json:"response_status,omitempty"`
+ ResponseIssue string `json:"response_issue,omitempty"`
 }
 type protocolCapture struct{
  mu sync.Mutex
@@ -49,7 +53,7 @@ var captureField=regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,79}$`)
 var captureOperation=regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,119}(Query|Mutation|Subscription)$`)
 var captureDocument=regexp.MustCompile(`^[0-9]{10,30}$`)
 // Known protocol field names only: arbitrary map keys may themselves be identifiers.
-var captureKeys=func()map[string]bool{out:=map[string]bool{};for _,k:=range strings.Fields("is_shh_mode reaction_emoji sampled share_client_context sensitive_string_value forwarded_from_thread_id is_forwarded_from_own_message input data variables payload message text body message_text message_id client_context client_mutation_id offline_threading_id thread_id thread_fbid thread_key recipient_users recipient_user_ids recipient_id user_id actor_id media_id reel_id story_id story_media_id story_owner_id owner_id item_id replied_to_item_id replied_to_client_context reply_to_message_id reply_to_story_id reply_to_media_id reply_to_story story_reply story_share reel_share share_type media_type item_type action send_data send_type source module_name container_module context status success error errors code result response media share message_type attachments attachment text_content content type id mutation_id client_mutation_id target_id quoted_message replied_to_message story story_context reply_context reply_type reply reply_to broadcast broadcast_type signed_body fb_api_req_friendly_name friendly_name operationName doc_id fb_dtsg lsd jazoest __a __user __req __rev __hs __hsi __s __d __comet_req __spin_r __spin_b __spin_t __dyn __csr __ccg __crn __aaid server_timestamps av __pc __hsdp __hblp __sjsp __jsses __jscall sessionid csrftoken device_id uuid _uuid _uid _csrftoken navigation_chain is_story_reply is_forwarded is_reaction reaction sticker_id recipient_users thread_ids action_type attribution source_type link_context reply_to_item_id reply_to_client_context story_pk message_body messageText messageId threadId threadFbid recipientIds mediaId storyId clientContext offlineThreadingId clientMutationId actorId sendData archive_only caption disable_comments like_and_view_counts_disabled video_subtitles_enabled media_share_flow configure_mode upload_id upload_media_width upload_media_height upload_media_duration_ms is_sidecar is_clips_video is_unified_video for_album video_format video_transform extract_cover_frame children_metadata client_sidecar_id medias media_dict statusCode original_width original_height collection_id collection_ids added_media_ids removed_collection_ids name collection_types note_id audience audience_type note_text shortcode reel_ids_arr media_id reels_media xdt_api__v1__feed__reels_media xdt_api__v1__media__shortcode__web_info xdt_get_inbox_tray_items direct_story_share_reply_with_slide_message_response page_info edges node nodes has_next_page end_cursor next_max_id more_available items users threads conversation_id call_id call_type action_type signal_type session_type participants __typename query_hash"){out[k]=true};return out}()
+var captureKeys=func()map[string]bool{out:=map[string]bool{};for _,k:=range strings.Fields("is_shh_mode reaction_emoji sampled share_client_context sensitive_string_value forwarded_from_thread_id is_forwarded_from_own_message input data variables payload message text body message_text message_id client_context client_mutation_id offline_threading_id thread_id thread_fbid thread_key recipient_users recipient_user_ids recipient_id user_id actor_id media_id reel_id story_id story_media_id story_owner_id owner_id item_id replied_to_item_id replied_to_client_context reply_to_message_id reply_to_story_id reply_to_media_id reply_to_story story_reply story_share reel_share share_type media_type item_type action send_data send_type source module_name container_module context status success error errors code result response media share message_type attachments attachment text_content content type id mutation_id client_mutation_id target_id quoted_message replied_to_message story story_context reply_context reply_type reply reply_to broadcast broadcast_type signed_body fb_api_req_friendly_name friendly_name operationName doc_id fb_dtsg lsd jazoest __a __user __req __rev __hs __hsi __s __d __comet_req __spin_r __spin_b __spin_t __dyn __csr __ccg __crn __aaid server_timestamps av __pc __hsdp __hblp __sjsp __jsses __jscall sessionid csrftoken device_id uuid _uuid _uid _csrftoken navigation_chain is_story_reply is_forwarded is_reaction reaction sticker_id recipient_users thread_ids action_type attribution source_type link_context reply_to_item_id reply_to_client_context story_pk message_body messageText messageId threadId threadFbid recipientIds mediaId storyId clientContext offlineThreadingId clientMutationId actorId sendData archive_only caption disable_comments like_and_view_counts_disabled video_subtitles_enabled media_share_flow configure_mode upload_id upload_media_width upload_media_height upload_media_duration_ms is_sidecar is_clips_video is_unified_video for_album video_format video_transform extract_cover_frame children_metadata client_sidecar_id medias media_dict statusCode original_width original_height collection_id collection_ids added_media_ids removed_collection_ids name collection_types note_id audience audience_type note_text shortcode reel_ids_arr media_id reels_media xdt_api__v1__feed__reels_media xdt_api__v1__media__shortcode__web_info xdt_get_inbox_tray_items direct_story_share_reply_with_slide_message_response page_info edges node nodes has_next_page end_cursor next_max_id more_available items users threads conversation_id call_id call_type action_type signal_type session_type participants __typename query_hash pk user owner product_type media_product_type image_versions2 video_versions carousel_media shortcode incremental path label hasNext extensions"){out[k]=true};return out}()
 
 // Only static endpoint families are retained. No query strings, user IDs,
 // usernames, arbitrary paths, authentication endpoints or third-party traffic.
@@ -137,16 +141,23 @@ func(c *protocolCapture) listen(ev any){
   }else{captureForm(capturePostData(v.Request),&row)}
   if i:=c.add(row);i>=0{c.requests[v.RequestID]=i}
  case *network.EventResponseReceived:
-  if i,ok:=c.requests[v.RequestID];ok&&v.Response!=nil{c.rows[i].HTTPStatus=int(v.Response.Status);mime:=strings.ToLower(v.Response.MimeType);switch{case strings.Contains(mime,"json"):c.rows[i].ResponseType="json";case strings.Contains(mime,"html"):c.rows[i].ResponseType="html";default:c.rows[i].ResponseType="other"};if c.loadResponse==nil||c.rows[i].ResponseType!="json"{delete(c.requests,v.RequestID)}}
+  if i,ok:=c.requests[v.RequestID];ok&&v.Response!=nil{
+   row:=&c.rows[i];row.HTTPStatus=int(v.Response.Status)
+   mime:=strings.ToLower(v.Response.MimeType)
+   switch{case strings.Contains(mime,"multipart/"):row.ResponseType="multipart";case strings.Contains(mime,"ndjson")||strings.Contains(mime,"json-seq"):row.ResponseType="ndjson";case strings.Contains(mime,"json"):row.ResponseType="json";case strings.Contains(mime,"html"):row.ResponseType="html";case strings.Contains(mime,"text/")||strings.Contains(mime,"graphql"):row.ResponseType="text";default:row.ResponseType="other"}
+   if c.loadResponse==nil||row.ResponseType=="html"||(row.ResponseType=="other"&&row.Operation==""){delete(c.requests,v.RequestID)}
+  }
  case *network.EventLoadingFinished:
   i,ok:=c.requests[v.RequestID];if !ok{return};delete(c.requests,v.RequestID)
-  if c.loadResponse==nil||c.rows[i].ResponseType!="json"||v.EncodedDataLength>256*1024||c.responseReads>=40{return}
+  if c.loadResponse==nil{return}
+  if v.EncodedDataLength>256*1024||c.responseReads>=40{c.rows[i].ResponseIssue="capture_limit";return}
   c.responseReads++;load,id:=c.loadResponse,v.RequestID
-  go func(){b,e:=load(id);if e!=nil||len(b)>256*1024{return};var m map[string]any
-   raw:=strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(string(b)),"for (;;);"))
-   if json.Unmarshal([]byte(raw),&m)!=nil||m==nil{return}
-   status,_:=m["status"].(string);switch status{case "ok","fail","error","pending","processing","completed":default:status=""}
-   c.mu.Lock();defer c.mu.Unlock();c.rows[i].ResponseShape=captureShape(m,0);c.rows[i].ResponseStatus=status
+  go func(){
+   b,e:=load(id)
+   format,status,issue:="","","body_unavailable";var shape any
+   if e==nil{format,shape,status,issue=captureResponse(b)}
+   c.mu.Lock();defer c.mu.Unlock()
+   if format!=""{c.rows[i].ResponseType=format};c.rows[i].ResponseShape=shape;c.rows[i].ResponseStatus=status;c.rows[i].ResponseIssue=issue
   }()
  case *network.EventLoadingFailed:delete(c.requests,v.RequestID)
  case *network.EventWebSocketCreated:
@@ -181,4 +192,46 @@ func runStoryProtocolCapture(ctx context.Context,profile string,c *protocolCaptu
  path,n,e:=c.save(profile);if e!=nil{return nil,mediaFailure("capture","could not save sanitized local capture",false,nil)}
  log.Printf("Protocol capture saved: %s (%d records)",path,n)
  return nil,mediaFailure("capture",fmt.Sprintf("capture complete; no automatic submission; %d records saved in %s",n,filepath.Base(path)),false,nil)
+}
+
+// captureResponse inspects a bounded response in memory. Only allowlisted field
+// names, primitive types and fixed status values are retained. Never persist
+// the body, MIME boundary, arbitrary keys or user content.
+func captureResponse(body []byte)(format string,shape any,status,issue string){
+ if len(body)>256*1024{return "",nil,"","capture_limit"}
+ body=bytes.TrimSpace(body);if len(body)==0{return "",nil,"","empty_body"}
+ var chunks []any
+ parse:=func(raw []byte)bool{
+  raw=bytes.TrimSpace(bytes.TrimPrefix(bytes.TrimSpace(raw),[]byte("for (;;);")))
+  d:=json.NewDecoder(bytes.NewReader(raw));d.UseNumber()
+  for{
+   var v any;e:=d.Decode(&v)
+   if e==io.EOF{return true}
+   if e!=nil||len(chunks)>=16{return false}
+   switch v.(type){case map[string]any,[]any:default:return false}
+   chunks=append(chunks,v)
+  }
+ }
+ if bytes.HasPrefix(body,[]byte("--")){
+  line:=bytes.IndexByte(body,'\n');if line<0||line>74{return "",nil,"","unsupported_response"}
+  boundary:=strings.TrimSpace(string(body[2:line]));if boundary==""||len(boundary)>70{return "",nil,"","unsupported_response"}
+  reader:=multipart.NewReader(bytes.NewReader(body),boundary)
+  for count:=0;;count++{
+   p,e:=reader.NextPart();if e==io.EOF{break};if e!=nil||count>=16{return "",nil,"","unsupported_response"}
+   b,e:=io.ReadAll(io.LimitReader(p,256*1024+1));p.Close()
+   if e!=nil||len(b)>256*1024||!parse(b){return "",nil,"","unsupported_response"}
+  }
+  format="multipart"
+ }else{
+  if !parse(body){return "",nil,"","unsupported_response"}
+  format="json";if len(chunks)>1{format="ndjson"}
+ }
+ if len(chunks)==0{return "",nil,"","empty_body"}
+ for _,chunk:=range chunks{
+  m,ok:=chunk.(map[string]any);if !ok{continue}
+  s,_:=m["status"].(string);switch s{case "ok","fail","error","pending","processing","completed":status=s}
+ }
+ if len(chunks)==1{return format,captureShape(chunks[0],0),status,""}
+ shapes:=make([]any,0,len(chunks));for _,chunk:=range chunks{shapes=append(shapes,captureShape(chunk,0))}
+ return format,shapes,status,""
 }

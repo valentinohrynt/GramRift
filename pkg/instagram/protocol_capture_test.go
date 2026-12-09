@@ -2,6 +2,7 @@ package instagram
 
 import (
  "encoding/json"
+ "reflect"
  "strings"
  "testing"
 )
@@ -25,4 +26,19 @@ func TestOwnedContentDeletionCaptureFlows(t *testing.T) {
  if ValidCaptureFlow("delete-all") { t.Fatal("unexpected bulk deletion flow") }
  got := captureEndpoint("https://www.instagram.com/api/v1/media/123456789/delete/?private=secret", false)
  if got != "/api/v1/media/{resource}/delete" { t.Fatal(got) }
+}
+
+func TestCaptureResponseFormatsAndPrivacy(t *testing.T){
+ cases:=[]struct{body,format string}{
+  {`for (;;);{"data":{"items":[{"pk":"123456","caption":"PRIVATE","owner":{"id":"987"}}]}}`,"json"},
+  {"{\"data\":{\"id\":\"PRIVATE\"}}\n{\"incremental\":[{\"data\":{\"caption\":\"PRIVATE\"}}]}","ndjson"},
+  {"--sample\r\nContent-Type: application/json\r\n\r\n{\"data\":{\"caption\":\"PRIVATE\"}}\r\n--sample--\r\n","multipart"},
+ }
+ for _,tc:=range cases{
+  f,s,_,issue:=captureResponse([]byte(tc.body));if f!=tc.format||s==nil||issue!=""{t.Fatalf("format %s: %s %v",tc.format,f,issue)}
+  b,_:=json.Marshal(s);for _,secret:=range []string{"PRIVATE","123456","987","sample"}{if strings.Contains(string(b),secret){t.Fatal("capture leaked value")}}
+ }
+ f,s,_,issue:=captureResponse([]byte("<html>PRIVATE</html>"));if f!=""||s!=nil||issue==""{t.Fatal("accepted unsupported body")}
+ _,s,_,_=captureResponse([]byte(`{"data":{"items":[{"pk":"123"}]}}`))
+ if !reflect.DeepEqual(s,map[string]any{"data":map[string]any{"items":[]any{map[string]any{"pk":"string"}}}}){t.Fatal(s)}
 }

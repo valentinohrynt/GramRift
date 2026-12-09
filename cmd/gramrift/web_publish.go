@@ -68,7 +68,10 @@ func(s *socialService) webPublishRoutes(mux *http.ServeMux,current func(*http.Re
   var receipt instagram.Object;if json.Unmarshal(b,&receipt)!=nil||instagram.Str(receipt["account_id"])!=account||instagram.Str(receipt["request_id"])!=id||!instagram.ValidSocialID(instagram.Str(receipt["media_id"])){fail(w,409,"publication receipt lacks confirmed media identity");return}
   c,e:=p.g.Client();if e!=nil{fail(w,409,"web session unavailable");return}
   out,e:=c.VerifyPublishedWeb(r.Context(),instagram.Str(receipt["kind"]),instagram.Str(receipt["media_id"]));if e!=nil{fail(w,502,"publication readback: "+instagram.SocialErrorCategory(e));return}
-  for _,key:=range []string{"status","verification_required","verification_reason","permalink"}{if v,ok:=out[key];ok{receipt[key]=v}else{delete(receipt,key)}}
+  // A transient read failure must not downgrade a previously verified receipt.
+  if instagram.Str(receipt["status"])!="verified"||instagram.Str(out["status"])=="verified"{
+   for _,key:=range []string{"status","verification_required","verification_reason","permalink"}{if v,ok:=out[key];ok{receipt[key]=v}else{delete(receipt,key)}}
+  }
   if e=atomicJSON(path,receipt);e!=nil{fail(w,500,"cannot persist verification");return};write(w,200,receipt)
  })
  mux.HandleFunc("GET /social/web/publish-pending",func(w http.ResponseWriter,r *http.Request){
