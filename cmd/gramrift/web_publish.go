@@ -60,6 +60,14 @@ func(s *socialService) webPublishRoutes(mux *http.ServeMux,current func(*http.Re
   if _,e=os.Stat(webSchedulePath(p,account,id));!os.IsNotExist(e){fail(w,409,"request ID already scheduled or journal unavailable");return}
   code,out:=executeWebPublish(r.Context(),p,c,account,id,kind,caption,assets,cover);write(w,code,out)
  })
+ mux.HandleFunc("GET /social/web/publish-receipts",func(w http.ResponseWriter,r *http.Request){
+  if _,ok:=requestOperator(r);ok{fail(w,403,"administrator required");return}
+  p:=current(r);account:=p.g.Account()
+  if !instagram.ValidThreadID(account){fail(w,409,"connected account required");return}
+  rows:=publicationReceiptList(p.dir,account,true)
+  if p.g.Account()!=account{fail(w,409,"account changed");return}
+  write(w,200,instagram.Object{"items":rows})
+ })
  mux.HandleFunc("GET /social/web/publish-verify",func(w http.ResponseWriter,r *http.Request){
   p:=current(r);if !s.lock(p.id){fail(w,409,"social worker busy");return};defer s.unlock(p.id)
   account:=p.g.Account();id:=r.URL.Query().Get("request_id")

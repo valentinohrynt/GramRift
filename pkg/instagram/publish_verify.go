@@ -2,6 +2,7 @@ package instagram
 
 import (
  "context"
+ "errors"
  "strings"
 )
 
@@ -15,18 +16,22 @@ func(c *Client) VerifyPublishedWeb(ctx context.Context,kind,id string,observedCo
  switch kind{
  case "story","story-video":raw,e=c.storyWeb(ctx,account)
  case "feed","carousel","reel":
+  // The own-profile grid is an independently usable read contract.
+  // A matching media ID and owner are sufficient positive evidence;
+  // absence on this bounded page is never evidence of deletion.
+  own,readErr:=c.SocialRead(ctx,"user-feed",account,"")
+  if c.Session().AccountID!=account{return nil,ErrAuth}
+  if readErr==nil{
+   if match:=publishedReadback(own,kind,pk,account);match["status"]=="verified"{return match,nil}
+  }else if errors.Is(readErr,ErrRate)||errors.Is(readErr,ErrAuth)||!errors.Is(readErr,ErrDrift){
+   return pendingPublication(kind,pk,account,SocialErrorCategory(readErr)),nil
+  }
   if len(observedCodes)>0&&validationPostToken.MatchString(observedCodes[0]){raw,e=c.postWebWithCode(ctx,pk+"_"+account,observedCodes[0])}else{raw,e=c.postWeb(ctx,pk+"_"+account)}
  default:return nil,ErrDrift
  }
  if c.Session().AccountID!=account{return nil,ErrAuth}
  var result Object
  if e!=nil{result=pendingPublication(kind,pk,account,SocialErrorCategory(e))}else{result=publishedReadback(raw,kind,pk,account)}
- // A bounded read of the own feed can establish exact identity, never absence.
- if kind!="story"&&kind!="story-video"&&result["status"]!="verified"&&(e==nil||SocialErrorCategory(e)=="POST_UNAVAILABLE_OR_ID_MISMATCH"){
-  own,readErr:=c.SocialRead(ctx,"user-feed",account,"")
-  if c.Session().AccountID!=account{return nil,ErrAuth}
-  if readErr==nil{if match:=publishedReadback(own,kind,pk,account);match["status"]=="verified"{return match,nil}}
- }
  return result,nil
 }
 func pendingPublication(kind,pk,account,reason string)Object{
@@ -35,7 +40,7 @@ func pendingPublication(kind,pk,account,reason string)Object{
 func publishedReadback(raw Object,kind,pk,account string)Object{
  result:=pendingPublication(kind,pk,account,"media not yet visible in readback")
  for _,v:=range SocialContent(raw,account){
-  if strings.Split(Str(v["id"]),"_")[0]!=pk||Str(v["user_id"])!=account{continue}
+  parts:=strings.Split(Str(v["id"]),"_");if parts[0]!=pk||Str(v["user_id"])!=account||len(parts)==2&&parts[1]!=account{continue}
   if kind=="reel"&&!strings.Contains(strings.ToLower(Str(v["product_type"])),"clip")&&!strings.Contains(strings.ToLower(Str(v["product_type"])),"reel"){continue}
   result["status"]="verified";result["verification_required"]=false;delete(result,"verification_reason")
   if kind=="story"||kind=="story-video"{

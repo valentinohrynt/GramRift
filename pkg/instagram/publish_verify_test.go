@@ -25,3 +25,8 @@ func TestPublicationPreservesObservedCode(t *testing.T){
  got:=publishedReadback(raw,"feed","123","456")
  if got["status"]!="verified"||got["permalink"]!=Origin+"/p/"+code+"/"{t.Fatal(got)}
 }
+
+func TestPublishedReadbackRejectsConflictingCompositeOwner(t *testing.T){
+ raw:=Object{"items":[]any{Object{"id":"123_999","media_type":1,"user":Object{"pk":"456"}}}}
+ if publishedReadback(raw,"feed","123","456")["status"]=="verified"{t.Fatal("conflicting owner accepted")}
+}
