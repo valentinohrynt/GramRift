@@ -45,3 +45,24 @@ func TestMercuryMultipartAndRejection(t *testing.T){
 func TestM4AMultipart(t *testing.T){
  b,typ,e:=mercuryBody(map[string]string{"voice_clip":"true"},"original.m4a","audio/mp4",[]byte("fixture"));if e!=nil{t.Fatal(e)};_,p,e:=mime.ParseMediaType(typ);if e!=nil{t.Fatal(e)};r:=multipart.NewReader(b,p["boundary"]);a,e:=r.NextPart();if e!=nil||a.FormName()!="voice_clip"{t.Fatal(e)};file,e:=r.NextPart();if e!=nil||!strings.HasSuffix(file.FileName(),".m4a")||file.Header.Get("Content-Type")!="audio/mp4"{t.Fatal(e)}
 }
+
+func TestWebRecipient404UsesVerifiedProfilePage(t *testing.T){
+ calls:=0
+ c:=testWebClient(t,func(r *http.Request)(*http.Response,error){
+  calls++
+  switch r.URL.Path{
+  case "/api/v1/users/web_profile_info/":return response(r,404,"{}"),nil
+  case "/sample.test/":return response(r,200,`{"profile_id":"9007199254740993"}`),nil
+  case "/direct/inbox/":return response(r,200,`"DTSGInitialData",[],{"token":"fixture-dtsg"},"LSD",[],{"token":"fixture-lsd"},"haste_session":"fixture-hs","__spin_r":123,"__spin_b":"trunk","__spin_t":1234`),nil
+  case "/api/graphql":
+   if e:=r.ParseForm();e!=nil||r.Form.Get("doc_id")!=DefaultProfile.UserProfile{t.Fatal("incorrect profile query",e)}
+   return response(r,200,`{"data":{"user":{"id":"9007199254740993","username":"sample.test"}}}`),nil
+  default:t.Fatalf("unexpected endpoint %s",r.URL.Path);return nil,nil
+  }
+ })
+ u,e:=c.LookupUser(context.Background(),"sample.test");if e!=nil||Str(u["id"])!="9007199254740993"||calls!=4{t.Fatal(u,e,calls)}
+}
+func TestWebRecipient404OnBothRoutes(t *testing.T){
+ calls:=0;c:=testWebClient(t,func(r *http.Request)(*http.Response,error){calls++;return response(r,404,"{}"),nil})
+ _,e:=c.LookupUser(context.Background(),"sample.test");if !errors.Is(e,ErrRecipient)||calls!=2{t.Fatal(e,calls)}
+}

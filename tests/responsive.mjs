@@ -65,7 +65,7 @@ try{
   await page.screenshot({path:'test-screenshots/overview-'+width+'.png'});
   await page.locator('#overviewCompose').click();
   await page.locator('#newDialog').waitFor({state:'visible'});
-  await page.locator('#recipientUsername').fill('sample.test');await page.locator('#lookupRecipient').click();await page.locator('#recipientResult').filter({hasText:'@sample.test'}).waitFor();assert.equal(await page.locator('#sendNew').isEnabled(),true);await page.screenshot({path:'test-screenshots/new-message-'+width+'.png'});await page.locator('#closeNew').click();
+  await page.locator('#recipientUsername').fill('sample.test');await page.locator('#lookupRecipient').click();await page.locator('#recipientResult .recipient-info').filter({hasText:'@sample.test'}).waitFor();assert.equal(await page.locator('#sendNew').isEnabled(),true);await page.locator('#recipientUsername').fill('changed.test');assert.equal(await page.locator('#sendNew').isEnabled(),false);await page.locator('#recipientUsername').fill('sample.test');await page.locator('#lookupRecipient').click();await page.locator('#recipientResult .recipient-info').filter({hasText:'@sample.test'}).waitFor();await page.screenshot({path:'test-screenshots/new-message-'+width+'.png'});await page.locator('#closeNew').click();
   for(const p of ['profilesPage','eventsPage','apiPage','settings','chats']){
    await page.locator('.navbtn[data-page="'+p+'"]').click();
    await page.locator('#'+p).waitFor({state:'visible'});

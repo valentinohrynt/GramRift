@@ -43,6 +43,9 @@ func (c *Client) sessionLocked() Session {
  return s
 }
 func (c *Client) Session() Session {c.mu.Lock();defer c.mu.Unlock();return c.sessionLocked()}
+// upstreamHTTPError retains only the status code, never private response content.
+type upstreamHTTPError struct{status int}
+func(e *upstreamHTTPError) Error()string{return fmt.Sprintf("Instagram HTTP %d",e.status)}
 func (c *Client) request(ctx context.Context,method,path string,form url.Values,headers map[string]string)([]byte,error){
  if time.Now().Before(c.rateUntil){return nil,ErrRate}
  var body io.Reader
@@ -60,7 +63,7 @@ func (c *Client) request(ctx context.Context,method,path string,form url.Values,
   c.rateUntil=time.Now().Add(wait);return nil,ErrRate
  case res.StatusCode==401||res.StatusCode==403:return nil,ErrAuth
  case res.StatusCode>=300&&res.StatusCode<400:return nil,ErrAuth
- case res.StatusCode!=200:return nil,fmt.Errorf("Instagram HTTP %d",res.StatusCode)}
+ case res.StatusCode!=200:return nil,&upstreamHTTPError{res.StatusCode}}
  b,e:=io.ReadAll(io.LimitReader(res.Body,16<<20+1));if e!=nil{return nil,e};if len(b)>16<<20{return nil,fmt.Errorf("%w: oversized response",ErrDrift)};return b,nil
 }
 var tokenPatterns=map[string]*regexp.Regexp{
@@ -151,7 +154,11 @@ func(c *Client) LookupUser(ctx context.Context,username string)(Object,error){
  if e==nil{return u,nil}
  // Never attempt another endpoint after authentication, rate-limit, network
  // or explicit recipient-confirmation failures.
- if !errors.Is(e,ErrDrift){return nil,e}
+ var status *upstreamHTTPError
+ // A missing read-only endpoint is distinct from authentication and throttling.
+ // Try the documented HTML/GraphQL lookup once; never retry an explicit
+ // mismatched recipient or a denied/rate-limited request.
+ if !errors.Is(e,ErrDrift)&&!(errors.As(e,&status)&&status.status==404){return nil,e}
  return c.lookupHTMLProfile(ctx,username)
 }
 func normalizeRecipient(u Object,username string)(Object,error){
@@ -178,7 +185,7 @@ func(c *Client) lookupHTMLProfile(ctx context.Context,username string)(Object,er
  c.mu.Lock()
  b,e:=c.request(ctx,"GET","/"+username+"/",nil,map[string]string{"Accept":"text/html,application/xhtml+xml","Accept-Language":"en-US,en;q=0.9","Upgrade-Insecure-Requests":"1","Sec-Fetch-Site":"none","Sec-Fetch-Mode":"navigate","Sec-Fetch-User":"?1","Sec-Fetch-Dest":"document"})
  c.mu.Unlock()
- if e!=nil{return nil,e}
+ if e!=nil{var status *upstreamHTTPError;if errors.As(e,&status)&&status.status==404{return nil,ErrRecipient};return nil,e}
  uid:="";for _,p:=range profileIDPatterns{m:=p.FindSubmatch(b);if len(m)>1{uid=string(m[1]);break}}
  if uid==""{return nil,fmt.Errorf("%w: profile not found or unsupported",ErrDrift)}
  raw,e:=c.queryReferer(ctx,c.p.UserProfile,"PolarisProfilePageContentQuery",Object{"enable_integrity_filters":true,"id":uid,"render_surface":"PROFILE","__relay_internal__pv__PolarisCannesGuardianExperienceEnabledrelayprovider":true,"__relay_internal__pv__PolarisCASB976ProfileEnabledrelayprovider":false,"__relay_internal__pv__PolarisWebSchoolsEnabledrelayprovider":false,"__relay_internal__pv__PolarisRepostsConsumptionEnabledrelayprovider":false,"__relay_internal__pv__PolarisShortDramaEnabledrelayprovider":false},Origin+"/"+username+"/")
