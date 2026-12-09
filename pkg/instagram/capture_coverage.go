@@ -19,6 +19,10 @@ type captureCoverage struct{
  MissingRequestBodies int `json:"missing_request_bodies"`
  ResponseShapes int `json:"response_shapes"`
  ResponseGaps int `json:"response_gaps"`
+ AttachedPages int `json:"attached_pages"`
+ PageAttachFailures int `json:"page_attach_failures"`
+ UnobservedWorkers int `json:"unobserved_workers"`
+ SkippedPages int `json:"skipped_pages"`
 }
 func firstPartyAPI(raw string)bool{
  u,e:=url.Parse(raw);if e!=nil||u.User!=nil||u.Scheme!="https"{return false}

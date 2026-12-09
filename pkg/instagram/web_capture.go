@@ -100,7 +100,9 @@ func captureNavigation(flow string,targets []string)(string,error){
 func CaptureWebProtocol(ctx context.Context,dir,executable string,s Session,flow string,targets ...string)error{
  if !ValidCaptureFlow(flow)||!s.Valid()||!ValidThreadID(s.AccountID){return ErrAuth}
  target,e:=captureNavigation(flow,targets);if e!=nil{return e}
- work,cancel:=context.WithTimeout(ctx,5*time.Minute);defer cancel()
+ // Keep Chrome alive while Stop drains pending CDP response reads.
+ work,cancel:=context.WithTimeout(context.WithoutCancel(ctx),5*time.Minute+15*time.Second);defer cancel()
+ deadline:=time.NewTimer(5*time.Minute);defer deadline.Stop()
  opts:=append([]chromedp.ExecAllocatorOption{},chromedp.DefaultExecAllocatorOptions[:]...)
  opts=append(opts,chromedp.UserDataDir(filepath.Join(dir,"browser-profile")),chromedp.Flag("headless",false),chromedp.WindowSize(1440,900))
  if executable!=""{opts=append(opts,chromedp.ExecPath(executable))}
@@ -119,16 +121,20 @@ func CaptureWebProtocol(ctx context.Context,dir,executable string,s Session,flow
   bounded,done:=context.WithTimeout(browser,3*time.Second);defer done()
   return network.GetRequestPostData(id).Do(cdp.WithExecutor(bounded,target))
  }
- chromedp.ListenTarget(browser,recorder.listen)
+ targetsObserver:=newCaptureTargets(browser,recorder);defer targetsObserver.close()
+ chromedp.ListenTarget(browser,func(ev any){recorder.listen(ev);targetsObserver.observe(ev)})
  if e:=chromedp.Run(browser,network.Enable().WithMaxPostDataSize(65536),chromedp.Navigate(target));e!=nil{return errors.New("capture browser could not open Instagram")}
  if e:=verifyBrowserAccount(browser,s.AccountID);e!=nil{return e}
+ targetsObserver.scan()
  ticker:=time.NewTicker(2*time.Second);defer ticker.Stop()
  verify:=time.NewTicker(10*time.Second);defer verify.Stop()
  for{
   select{
+  case <-ctx.Done():return recorder.writeWebCapture(dir,s.AccountID,flow,true)
+  case <-deadline.C:return recorder.writeWebCapture(dir,s.AccountID,flow,true)
   case <-work.Done():return recorder.writeWebCapture(dir,s.AccountID,flow,true)
   case <-browser.Done():return recorder.writeWebCapture(dir,s.AccountID,flow,true)
-  case <-ticker.C:if e:=recorder.writeWebCapture(dir,s.AccountID,flow,false);e!=nil{return e}
+  case <-ticker.C:targetsObserver.scan();if e:=recorder.writeWebCapture(dir,s.AccountID,flow,false);e!=nil{return e}
   case <-verify.C:if e:=verifyBrowserAccount(browser,s.AccountID);e!=nil{return errors.New("capture stopped: browser account not confirmed")}
   }
  }

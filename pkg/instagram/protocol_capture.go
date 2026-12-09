@@ -135,7 +135,8 @@ func(c *protocolCapture) add(r captureRecord)int{
  if r.Shape!=nil{if b,_:=json.Marshal(r.Shape);len(b)>8192{r.Shape=nil;r.BodyMissing=true}}
  r.AtMS=time.Since(c.started).Milliseconds();c.rows=append(c.rows,r);return len(c.rows)-1
 }
-func(c *protocolCapture) listen(ev any){
+func(c *protocolCapture) listen(ev any){c.listenFrom("",ev,c.loadResponse,c.loadPost)}
+func(c *protocolCapture) listenFrom(scope string,ev any,response func(network.RequestID)([]byte,error),post func(network.RequestID)(string,error)){
  c.mu.Lock();defer c.mu.Unlock()
  if c.closed{return}
  switch v:=ev.(type){
@@ -151,9 +152,9 @@ func(c *protocolCapture) listen(ev any){
    if u,e:=url.Parse(v.Request.URL);e==nil{captureForm(u.RawQuery,&row)}
   }else{captureForm(capturePostData(v.Request),&row)}
   if i:=c.add(row);i>=0{
-   c.requests[v.RequestID]=i
-   if row.BodyMissing&&v.Request.Method=="POST"&&!strings.Contains(p,"/rupload_")&&c.loadPost!=nil&&c.postReads<64{
-    c.postReads++;c.coverage.PostBodyAttempts++;load,id:=c.loadPost,v.RequestID
+   c.requests[captureScopedID(scope,v.RequestID)]=i
+   if row.BodyMissing&&v.Request.Method=="POST"&&!strings.Contains(p,"/rupload_")&&post!=nil&&c.postReads<64{
+    c.postReads++;c.coverage.PostBodyAttempts++;load,id:=post,v.RequestID
     c.pendingResponses.Add(1)
     go func(){
      defer c.pendingResponses.Done()
@@ -170,18 +171,18 @@ func(c *protocolCapture) listen(ev any){
    }
   }
  case *network.EventResponseReceived:
-  if i,ok:=c.requests[v.RequestID];ok&&v.Response!=nil{
+  if i,ok:=c.requests[captureScopedID(scope,v.RequestID)];ok&&v.Response!=nil{
    row:=&c.rows[i];row.HTTPStatus=int(v.Response.Status)
    mime:=strings.ToLower(v.Response.MimeType)
    switch{case strings.Contains(mime,"multipart/"):row.ResponseType="multipart";case strings.Contains(mime,"ndjson")||strings.Contains(mime,"json-seq"):row.ResponseType="ndjson";case strings.Contains(mime,"json"):row.ResponseType="json";case strings.Contains(mime,"html"):row.ResponseType="html";case strings.Contains(mime,"text/")||strings.Contains(mime,"graphql"):row.ResponseType="text";default:row.ResponseType="other"}
-   if c.loadResponse==nil||row.ResponseType=="html"||(row.ResponseType=="other"&&!capturePriority(*row)&&row.Operation==""){row.ResponseIssue="response_not_selected";delete(c.requests,v.RequestID)}
+   if response==nil||row.ResponseType=="html"||(row.ResponseType=="other"&&!capturePriority(*row)&&row.Operation==""){row.ResponseIssue="response_not_selected";delete(c.requests,captureScopedID(scope,v.RequestID))}
   }
  case *network.EventLoadingFinished:
-  i,ok:=c.requests[v.RequestID];if !ok{return};delete(c.requests,v.RequestID)
-  if c.loadResponse==nil{return}
+  i,ok:=c.requests[captureScopedID(scope,v.RequestID)];if !ok{return};delete(c.requests,captureScopedID(scope,v.RequestID))
+  if response==nil{return}
   priority:=capturePriority(c.rows[i])
   if v.EncodedDataLength>1<<20||(!priority&&c.responseReads>=128)||(priority&&c.mutationResponseReads>=64){c.rows[i].ResponseIssue="capture_limit";return}
-  if priority{c.mutationResponseReads++}else{c.responseReads++};load,id:=c.loadResponse,v.RequestID
+  if priority{c.mutationResponseReads++}else{c.responseReads++};load,id:=response,v.RequestID
   c.rows[i].ResponseIssue="body_pending";c.pendingResponses.Add(1)
   go func(){
    defer c.pendingResponses.Done()
@@ -191,17 +192,17 @@ func(c *protocolCapture) listen(ev any){
    c.mu.Lock();defer c.mu.Unlock()
    if format!=""{c.rows[i].ResponseType=format};c.rows[i].ResponseShape=shape;c.rows[i].ResponseStatus=status;c.rows[i].ResponseIssue=issue
   }()
- case *network.EventLoadingFailed:if i,ok:=c.requests[v.RequestID];ok{c.rows[i].ResponseIssue="network_failed";delete(c.requests,v.RequestID)}
+ case *network.EventLoadingFailed:if i,ok:=c.requests[captureScopedID(scope,v.RequestID)];ok{c.rows[i].ResponseIssue="network_failed";delete(c.requests,captureScopedID(scope,v.RequestID))}
  case *network.EventWebSocketCreated:
-  if p:=captureEndpoint(v.URL,true);p!=""&&len(c.sockets)<16{c.sockets[v.RequestID]=p}
- case *network.EventWebSocketClosed:delete(c.sockets,v.RequestID)
+  if p:=captureEndpoint(v.URL,true);p!=""&&len(c.sockets)<16{c.sockets[captureScopedID(scope,v.RequestID)]=p}
+ case *network.EventWebSocketClosed:delete(c.sockets,captureScopedID(scope,v.RequestID))
  case *network.EventWebSocketFrameSent:
-  p:=c.sockets[v.RequestID];if p==""||v.Response==nil{return}
+  p:=c.sockets[captureScopedID(scope,v.RequestID)];if p==""||v.Response==nil{return}
   row:=captureRecord{Method:"WS_SEND",Endpoint:p,Bytes:len(v.Response.PayloadData)}
   if v.Response.Opcode==1{row.Shape=captureJSON(v.Response.PayloadData)}else{row.Method="WS_BINARY_SEND"}
   c.add(row)
  case *network.EventWebSocketFrameReceived:
-  p:=c.sockets[v.RequestID];if p==""||v.Response==nil{return}
+  p:=c.sockets[captureScopedID(scope,v.RequestID)];if p==""||v.Response==nil{return}
   // Incoming messages are never parsed: only frame size and type.
   method:="WS_RECEIVE";if v.Response.Opcode!=1{method="WS_BINARY_RECEIVE"}
   c.add(captureRecord{Method:method,Endpoint:p,Bytes:len(v.Response.PayloadData)})
@@ -289,3 +290,6 @@ func captureDeletePathShape(raw string)string{
  }
  return "/"+strings.Join(append(out,"delete"),"/")
 }
+
+// Request IDs are only unique within a CDP target. Never persist the scope.
+func captureScopedID(scope string,id network.RequestID)network.RequestID{if scope==""{return id};return network.RequestID(scope+"\x00"+string(id))}
