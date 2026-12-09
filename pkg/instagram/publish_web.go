@@ -25,19 +25,8 @@ func(c *Client) PublishPhotoWeb(ctx context.Context,kind,name,caption string,dat
  if time.Now().Before(c.rateUntil){return nil,mediaFailure("preparation","rate limited",false,ErrRate)}
  s:=c.sessionLocked();if !s.Valid(){return nil,mediaFailure("preparation","session unavailable",false,ErrAuth)}
  uploadID:=strconv.FormatInt(time.Now().UnixMilli(),10)
- entity:="fb_uploader_"+uploadID
  headers:=map[string]string{"User-Agent":s.UserAgent,"Origin":Origin,"Referer":Origin+"/","Accept":"application/json","X-IG-App-ID":c.p.AppID,"X-ASBD-ID":"359341","X-IG-WWW-Claim":"0","X-CSRFToken":s.Cookies["csrftoken"],"X-Requested-With":"XMLHttpRequest"}
- req,e:=http.NewRequestWithContext(ctx,http.MethodPost,Origin+"/rupload_igphoto/"+entity,bytes.NewReader(photo))
- if e!=nil{return nil,mediaFailure("upload","cannot construct photo upload",false,nil)}
- for k,v:=range headers{if v!=""{req.Header.Set(k,v)}}
- for k,v:=range map[string]string{"X-Instagram-Rupload-Params":JSON(Object{"media_type":1,"upload_id":uploadID,"upload_media_width":cfg.Width,"upload_media_height":cfg.Height}),"X-Entity-Name":entity,"X-Entity-Length":strconv.Itoa(len(photo)),"Offset":"0","X-Entity-Type":"image/jpeg","Content-Type":"image/jpeg"}{req.Header.Set(k,v)}
- res,e:=c.http.Do(req);if e!=nil{return nil,mediaFailure("upload","photo upload transport failed; no publish attempted",false,nil)}
- b,e:=io.ReadAll(io.LimitReader(res.Body,(2<<20)+1));res.Body.Close()
- if res.StatusCode==429{wait:=5*time.Minute;if n,e:=strconv.Atoi(res.Header.Get("Retry-After"));e==nil&&n>0{wait=time.Duration(n)*time.Second}else if until,e:=http.ParseTime(res.Header.Get("Retry-After"));e==nil&&until.After(time.Now()){wait=time.Until(until)};c.rateUntil=time.Now().Add(wait);return nil,mediaFailure("upload","Instagram rate limited",false,ErrRate)}
- if res.StatusCode==401||res.StatusCode==403||res.StatusCode>=300&&res.StatusCode<400{return nil,mediaFailure("upload","Instagram authentication or permission rejected",false,ErrAuth)}
- if e!=nil||res.StatusCode!=200||len(b)>2<<20{return nil,mediaFailure("upload","photo upload not acknowledged; no publish attempted",false,ErrDrift)}
- raw,e:=Decode(b);if e!=nil||Str(raw["status"])!="ok"||raw["error"]!=nil||raw["errors"]!=nil||raw["challenge"]!=nil||Str(raw["upload_id"])!=uploadID{return nil,mediaFailure("upload","photo upload ID not explicitly acknowledged; no publish attempted",false,ErrDrift)}
- if claim:=res.Header.Get("X-IG-Set-WWW-Claim");claim!=""{headers["X-IG-WWW-Claim"]=claim}
+ if e=c.uploadPublishPhotoLocked(ctx,uploadID,photo,Object{"media_type":1,"upload_id":uploadID,"upload_media_width":cfg.Width,"upload_media_height":cfg.Height},headers);e!=nil{return nil,e}
  fresh:=c.sessionLocked();if fresh.AccountID!=s.AccountID||fresh.Cookies["ds_user_id"]!=s.Cookies["ds_user_id"]||!fresh.Valid(){return nil,mediaFailure("preparation","account changed during upload",false,ErrAuth)}
  headers["X-CSRFToken"]=fresh.Cookies["csrftoken"];headers["Content-Type"]="application/x-www-form-urlencoded"
  path,form:=photoConfigure(kind,uploadID,caption)
@@ -60,4 +49,57 @@ func decodePhotoPublish(raw Object,account string)(Object,error){
  }
  if parts:=strings.Split(id,"_");len(parts)==2&&parts[1]!=account{return nil,mediaFailure("publish","published media owner mismatch",true,ErrDrift)}
  return Object{"status":"acknowledged","media_id":id,"account_id":account,"verification_required":true},nil
+}
+
+// Caller holds c.mu. No configure request is made until each upload is acknowledged.
+func(c *Client) uploadPublishPhotoLocked(ctx context.Context,uploadID string,photo []byte,params Object,headers map[string]string)error{
+ entity:="fb_uploader_"+uploadID
+ req,e:=http.NewRequestWithContext(ctx,http.MethodPost,Origin+"/rupload_igphoto/"+entity,bytes.NewReader(photo))
+ if e!=nil{return mediaFailure("upload","cannot construct photo upload",false,nil)}
+ for k,v:=range headers{if v!=""{req.Header.Set(k,v)}}
+ for k,v:=range map[string]string{"X-Instagram-Rupload-Params":JSON(params),"X-Entity-Name":entity,"X-Entity-Length":strconv.Itoa(len(photo)),"Offset":"0","X-Entity-Type":"image/jpeg","Content-Type":"image/jpeg"}{req.Header.Set(k,v)}
+ res,e:=c.http.Do(req);if e!=nil{return mediaFailure("upload","photo upload transport failed; no publish attempted",false,nil)}
+ b,e:=io.ReadAll(io.LimitReader(res.Body,(2<<20)+1));res.Body.Close()
+ if res.StatusCode==429{wait:=5*time.Minute;if n,e:=strconv.Atoi(res.Header.Get("Retry-After"));e==nil&&n>0{wait=time.Duration(n)*time.Second}else if until,e:=http.ParseTime(res.Header.Get("Retry-After"));e==nil&&until.After(time.Now()){wait=time.Until(until)};c.rateUntil=time.Now().Add(wait);return mediaFailure("upload","Instagram rate limited",false,ErrRate)}
+ if res.StatusCode==401||res.StatusCode==403||res.StatusCode>=300&&res.StatusCode<400{return mediaFailure("upload","Instagram authentication or permission rejected",false,ErrAuth)}
+ if e!=nil||res.StatusCode!=200||len(b)>2<<20{return mediaFailure("upload","photo upload not acknowledged; no publish attempted",false,ErrDrift)}
+ raw,e:=Decode(b);if e!=nil||Str(raw["status"])!="ok"||raw["error"]!=nil||raw["errors"]!=nil||raw["challenge"]!=nil||Str(raw["upload_id"])!=uploadID{return mediaFailure("upload","photo upload ID not explicitly acknowledged; no publish attempted",false,ErrDrift)}
+ if claim:=res.Header.Get("X-IG-Set-WWW-Claim");claim!=""{headers["X-IG-WWW-Claim"]=claim}
+ return nil
+}
+
+type PublishPhotoAsset struct{Name string;Data []byte}
+func(c *Client) PublishPhotoCarouselWeb(ctx context.Context,caption string,assets []PublishPhotoAsset)(Object,error){
+ if len(assets)<2||len(assets)>10||len([]rune(caption))>2200{return nil,mediaFailure("preparation","2–10 photos and valid caption required",false,nil)}
+ type prepared struct{data []byte;width,height int}
+ items:=make([]prepared,0,len(assets));total:=0
+ for _,a:=range assets{
+  total+=len(a.Data);if total>MaxMediaSize{return nil,mediaFailure("preparation","carousel exceeds total 24 MiB",false,nil)}
+  _,photo,typ,e:=prepareMedia(a.Name,a.Data,false);if e!=nil||typ!="image/jpeg"{return nil,mediaFailure("preparation","valid still images required",false,nil)}
+  cfg,_,e:=image.DecodeConfig(bytes.NewReader(photo));if e!=nil{return nil,mediaFailure("preparation","image dimensions unavailable",false,nil)}
+  items=append(items,prepared{photo,cfg.Width,cfg.Height})
+ }
+ c.mu.Lock();defer c.mu.Unlock()
+ if time.Now().Before(c.rateUntil){return nil,mediaFailure("preparation","rate limited",false,ErrRate)}
+ sess:=c.sessionLocked();if !sess.Valid(){return nil,mediaFailure("preparation","session unavailable",false,ErrAuth)}
+ headers:=map[string]string{"User-Agent":sess.UserAgent,"Origin":Origin,"Referer":Origin+"/","Accept":"application/json","X-IG-App-ID":c.p.AppID,"X-ASBD-ID":"359341","X-IG-WWW-Claim":"0","X-CSRFToken":sess.Cookies["csrftoken"],"X-Requested-With":"XMLHttpRequest"}
+ base:=time.Now().UnixMilli();children:=make([]Object,0,len(items))
+ for i,item:=range items{
+  fresh:=c.sessionLocked();if !fresh.Valid()||fresh.AccountID!=sess.AccountID||fresh.Cookies["ds_user_id"]!=sess.Cookies["ds_user_id"]{return nil,mediaFailure("preparation","account changed during upload",false,ErrAuth)}
+  headers["X-CSRFToken"]=fresh.Cookies["csrftoken"]
+  id:=strconv.FormatInt(base+int64(i),10)
+  params:=Object{"media_type":1,"upload_id":id,"upload_media_width":item.width,"upload_media_height":item.height,"is_sidecar":"1"}
+  if e:=c.uploadPublishPhotoLocked(ctx,id,item.data,params,headers);e!=nil{return nil,e}
+  children=append(children,Object{"upload_id":id})
+ }
+ fresh:=c.sessionLocked();if !fresh.Valid()||fresh.AccountID!=sess.AccountID||fresh.Cookies["ds_user_id"]!=sess.Cookies["ds_user_id"]{return nil,mediaFailure("preparation","account changed during upload",false,ErrAuth)}
+ headers["X-CSRFToken"]=fresh.Cookies["csrftoken"];headers["Content-Type"]="application/json"
+ body:=carouselConfigure(children,strconv.FormatInt(base+int64(len(items)),10),caption)
+ b,e:=c.requestBody(ctx,http.MethodPost,"/api/v1/media/configure_sidecar/",strings.NewReader(JSON(body)),headers)
+ if e!=nil{return nil,mediaFailure("publish","carousel publication not confirmed; inspect Instagram before retry",true,e)}
+ raw,e:=Decode(bytes.TrimSpace(bytes.TrimPrefix(bytes.TrimSpace(b),[]byte("for (;;);"))));if e!=nil{return nil,mediaFailure("publish","invalid carousel response",true,ErrDrift)}
+ return decodePhotoPublish(raw,sess.AccountID)
+}
+func carouselConfigure(children []Object,id,caption string)Object{
+ return Object{"archive_only":false,"caption":caption,"children_metadata":children,"client_sidecar_id":id,"disable_comments":"0","like_and_view_counts_disabled":false,"source_type":"library"}
 }
