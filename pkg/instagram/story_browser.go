@@ -11,6 +11,7 @@ import (
  "unicode"
 
  "github.com/chromedp/chromedp"
+ "github.com/chromedp/cdproto/network"
 )
 
 // Resolve a single active, accessible Story using the existing web session.
@@ -36,17 +37,25 @@ func BrowserStoryAction(ctx context.Context,profile,executable string,session Se
  target,e:=url.Parse(storyURL);if e!=nil||target.Scheme!="https"||target.Host!="www.instagram.com"||target.RawQuery!=""||target.Fragment!=""||target.User!=nil{return nil,ErrDrift}
  p:=strings.Split(strings.Trim(target.Path,"/"),"/");if len(p)!=3||p[0]!="stories"||!usernamePattern.MatchString(p[1])||!ValidThreadID(p[2])||!ValidThreadID(account){return nil,ErrDrift}
  if action!="story-reply"&&action!="story-comment"{return nil,ErrDrift}
- debug:=os.Getenv("GRAMRIFT_STORY_BROWSER_DEBUG")=="1"
+ capture:=os.Getenv("GRAMRIFT_PROTOCOL_CAPTURE")=="1"
+ debug:=os.Getenv("GRAMRIFT_STORY_BROWSER_DEBUG")=="1"||capture
  opts:=append([]chromedp.ExecAllocatorOption{},chromedp.DefaultExecAllocatorOptions[:]...)
  opts=append(opts,chromedp.UserDataDir(profile),chromedp.Flag("lang","en-US"),chromedp.Flag("headless",!debug),chromedp.WindowSize(1440,900))
  if executable!=""{opts=append(opts,chromedp.ExecPath(executable))}
- work,cancel:=context.WithTimeout(ctx,45*time.Second);defer cancel()
+ limit:=45*time.Second;if capture{limit=50*time.Second};work,cancel:=context.WithTimeout(ctx,limit);defer cancel()
  alloc,stop:=chromedp.NewExecAllocator(work,opts...);defer stop()
  browser,closeBrowser:=chromedp.NewContext(alloc);defer closeBrowser()
  if e=restoreBrowserSession(browser,session);e!=nil{return nil,mediaFailure("browser",e.Error(),false,ErrAuth)}
+ var recorder *protocolCapture
+ if capture{
+  recorder=&protocolCapture{started:time.Now(),requests:map[network.RequestID]int{},sockets:map[network.RequestID]string{}}
+  chromedp.ListenTarget(browser,recorder.listen)
+  if e=chromedp.Run(browser,network.Enable().WithMaxPostDataSize(65536));e!=nil{return nil,mediaFailure("capture","could not enable network observation; nothing submitted",false,nil)}
+ }
  if e=chromedp.Run(browser,chromedp.Navigate(storyURL));e!=nil{return nil,mediaFailure("browser","Story browser navigation failed; nothing submitted",false,nil)}
  verifyAccount:=func()error{return verifyBrowserAccount(browser,account)}
  if e=verifyAccount();e!=nil{return nil,mediaFailure("browser","Instagram rejected restored session; reconnect matching account",false,ErrAuth)}
+ if capture{return runStoryProtocolCapture(work,profile,recorder)}
  // A narrow, allowlisted UI contract. Never choose a generic textarea, enter
  // key, ordinary inbox composer, or a send button outside the selected composer.
  config:=JSON(Object{"path":target.Path,"action":action,"username":p[1]})
