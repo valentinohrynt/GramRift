@@ -64,6 +64,7 @@ func main(){
  ops,e:=openOperations(dir);if e!=nil{log.Fatal(e)}
  keys,e:=openKeys(dir);if e!=nil{log.Fatal(e)}
  maint,e:=openMaintenance(dir);if e!=nil{log.Fatal(e)}
+ operators,e:=openOperators(dir);if e!=nil{log.Fatal(e)}
  go ops.monitor(ctx,profiles)
  go maint.run(ctx,profiles,ops)
  current:=func(r *http.Request)*runtimeProfile{return r.Context().Value(profileContextKey{}).(*runtimeProfile)}
@@ -93,7 +94,7 @@ func main(){
  api.HandleFunc("POST /api/v1/session/login",func(w http.ResponseWriter,r *http.Request){g:=current(r).g;if e:=g.Start(true);e!=nil{fail(w,409,e.Error());return};write(w,202,g.Status())})
  api.HandleFunc("POST /api/v1/session/reconnect",func(w http.ResponseWriter,r *http.Request){g:=current(r).g;if e:=g.Start(false);e!=nil{fail(w,409,e.Error());return};write(w,202,g.Status())})
  api.HandleFunc("POST /api/v1/session/disconnect",func(w http.ResponseWriter,r *http.Request){g:=current(r).g;g.Stop();write(w,202,g.Status())})
- api.HandleFunc("GET /api/v1/events",func(w http.ResponseWriter,r *http.Request){p:=current(r);g,s:=p.g,p.s;ev,e:=s.Recent(r.Context(),g.Account());if e!=nil{fail(w,500,"event store unavailable");return};write(w,200,ev)})
+ api.HandleFunc("GET /api/v1/events",func(w http.ResponseWriter,r *http.Request){p:=current(r);g,s:=p.g,p.s;ev,e:=s.Recent(r.Context(),g.Account());if e!=nil{fail(w,500,"event store unavailable");return};if _,ok:=requestOperator(r);ok{for _,v:=range ev{if delivery,ok:=v["delivery"].(map[string]any);ok{delete(delivery,"destinations")}}};write(w,200,ev)})
  api.HandleFunc("GET /api/v1/inbox",func(w http.ResponseWriter,r *http.Request){g:=current(r).g;c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.Inbox(r.Context());if e!=nil{fail(w,502,"inbox request failed; check session and protocol");return};write(w,200,v)})
  api.HandleFunc("GET /api/v1/threads/{key}",func(w http.ResponseWriter,r *http.Request){g:=current(r).g;c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.Thread(r.Context(),r.PathValue("key"),20);if e!=nil{fail(w,502,"thread request failed");return};write(w,200,v)})
  api.HandleFunc("POST /api/v1/messages/text",func(w http.ResponseWriter,r *http.Request){g:=current(r).g;
@@ -250,7 +251,11 @@ func main(){
   var in struct{Archived bool "json:\"archived\""};if safeInput(r,&in)!=nil{fail(w,400,"invalid archive request");return}
   if e:=profiles.archive(r.PathValue("id"),in.Archived);e!=nil{fail(w,409,e.Error());return};write(w,200,map[string]bool{"archived":in.Archived})
  })
- mux.HandleFunc("GET /app/profiles",func(w http.ResponseWriter,r *http.Request){write(w,200,profiles.list())})
+ mux.HandleFunc("GET /app/access",func(w http.ResponseWriter,r *http.Request){if a,ok:=requestOperator(r);ok{write(w,200,map[string]string{"role":a.Role,"profile":a.Profile});return};write(w,200,map[string]string{"role":"admin"})})
+ mux.HandleFunc("GET /app/operators",func(w http.ResponseWriter,r *http.Request){write(w,200,operators.list())})
+ mux.HandleFunc("POST /app/operators",func(w http.ResponseWriter,r *http.Request){var in struct{Label string "json:\"label\"";Role string "json:\"role\"";Profile string "json:\"profile\""};if safeInput(r,&in)!=nil||in.Profile==""||profiles.lookup(in.Profile)==nil{fail(w,400,"valid profile required");return};a,password,e:=operators.create(in.Label,in.Role,in.Profile);if e!=nil{fail(w,400,e.Error());return};write(w,201,map[string]any{"account":a,"password":password})})
+ mux.HandleFunc("DELETE /app/operators/{name}",func(w http.ResponseWriter,r *http.Request){if e:=operators.revoke(r.PathValue("name"));e!=nil{fail(w,404,e.Error());return};write(w,200,map[string]string{"status":"revoked"})})
+ mux.HandleFunc("GET /app/profiles",func(w http.ResponseWriter,r *http.Request){list:=profiles.list();if a,ok:=requestOperator(r);ok{out:=[]map[string]any{};for _,v:=range list{if v["id"]==a.Profile{out=append(out,v)}};list=out};write(w,200,list)})
  mux.HandleFunc("POST /app/profiles",func(w http.ResponseWriter,r *http.Request){
   var in struct{Label string "json:\"label\""}
   if safeInput(r,&in)!=nil{fail(w,400,"invalid profile");return}
@@ -334,13 +339,14 @@ func main(){
   if host!="localhost"&&host!="127.0.0.1"&&host!="[::1]"&&host!="::1"{fail(w,403,"local host required");return}
   w.Header().Set("Cache-Control","no-store");w.Header().Set("X-Content-Type-Options","nosniff");w.Header().Set("X-Frame-Options","DENY");w.Header().Set("Referrer-Policy","no-referrer");w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' https://*.cdninstagram.com https://*.fbcdn.net; media-src 'self' blob: https://*.cdninstagram.com https://*.fbcdn.net; frame-ancestors 'none'")
   accounts,_:=parseAuth(settings.Get().Auth)
-  keys.middleware(ops.audit(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  dispatch:=ops.audit(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
    id:=r.Header.Get("X-GramRift-Profile")
    if r.URL.Path=="/ws/events"&&id==""{id=r.URL.Query().Get("profile")}
-   if strings.HasPrefix(r.URL.Path,"/app/profiles/")||r.URL.Path=="/app/profiles"||r.URL.Path=="/app/settings"||r.URL.Path=="/app/settings/webhook-secret"{id="default"}
+   if _,restricted:=requestOperator(r);!restricted&&(strings.HasPrefix(r.URL.Path,"/app/profiles/")||r.URL.Path=="/app/profiles"||r.URL.Path=="/app/settings"||r.URL.Path=="/app/settings/webhook-secret"){id="default"}
    p:=profiles.lookup(id);if p==nil{fail(w,404,"unknown profile");return}
    mux.ServeHTTP(w,r.WithContext(context.WithValue(r.Context(),profileContextKey{},p)))
-  })),accounts).ServeHTTP(w,r)
+  }))
+  operators.middleware(dispatch,keys.middleware(dispatch,accounts),accounts).ServeHTTP(w,r)
  })
  server:=&http.Server{Addr:addr,Handler:handler,ReadHeaderTimeout:5*time.Second,ReadTimeout:20*time.Second,WriteTimeout:60*time.Second,IdleTimeout:60*time.Second}
  go func(){<-ctx.Done();profiles.stop();c,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel();_ =server.Shutdown(c)}()

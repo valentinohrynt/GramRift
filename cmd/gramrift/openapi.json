@@ -1634,6 +1634,69 @@
           }
         ]
       }
+    },
+    "/app/access": {
+      "get": {
+        "summary": "Current dashboard role and profile",
+        "responses": {
+          "200": {
+            "description": "Access"
+          }
+        }
+      }
+    },
+    "/app/operators": {
+      "get": {
+        "summary": "List restricted dashboard logins",
+        "responses": {
+          "200": {
+            "description": "Accounts"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create restricted dashboard login",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "label": "Support",
+                "role": "operator",
+                "profile": "default"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Login and one-time generated password"
+          }
+        }
+      }
+    },
+    "/app/operators/{name}": {
+      "delete": {
+        "summary": "Revoke dashboard login",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Revoked"
+          }
+        }
+      }
     }
   }
 }

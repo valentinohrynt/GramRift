@@ -88,3 +88,5 @@ Server operations: GET/PUT /app/operations (health_minutes 0 or 15–1440, log_h
 GET /app/alerts lists current in-memory connection/validation alerts for active profiles. POST /app/backup/import takes multipart file and label and restores journal history into a new archived profile, never overwriting an existing database. Pending deliveries are skipped; no session or cursor is imported. Admin Basic Auth required.
 
 GET/PUT /app/maintenance controls alert_url, alert_secret, backup_hours, keep. POST /app/maintenance/alert-secret reveals the configured secret; POST /app/maintenance/test-alert sends session.alert with state TEST. GET/POST /app/maintenance/backups lists or creates snapshots for the selected profile; GET /app/maintenance/backups/{name} downloads one. Admin Basic Auth required.
+
+GET /app/access reports dashboard role. GET/POST /app/operators and DELETE /app/operators/{name} manage restricted Basic Auth users (admin only). Roles viewer and operator are bound to one profile; the server enforces the allowlist independently of frontend visibility. Generated password is returned once.
