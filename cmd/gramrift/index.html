@@ -996,7 +996,7 @@ async function loadProtocolCenter(){
   const health=v.registry?.health||[],active=v.registry?.active||[],eligible=(v.candidates||[]).filter(x=>!active.some(d=>d.operation===x.operation&&d.path===x.path&&d.doc_id===x.doc_id));
   el('protocolSummary').textContent=(v.contracts||[]).length+' supported read contracts · '+active.length+' active overrides · '+eligible.length+' captured candidates · '+health.filter(x=>['contract_suspect','semantic_mismatch'].includes(x.state)).length+' suspected mismatches';
   for(const x of eligible){
-   const description='Awaiting validation · '+x.doc_id+' · '+(x.flow?'Captured in '+x.flow+' · ':'')+(x.response_shape_available?'response shape available':'response shape unavailable; live validation required')+(x.ambiguous?' · conflicting observations; manual validation only':'');
+   const description='Awaiting validation · '+x.doc_id+' · '+(x.flow?'Captured in '+x.flow+' · ':'')+(x.response_shape_available?'response shape available':'response shape unavailable; live validation required')+(x.read_feature_flags?' · '+Object.keys(x.read_feature_flags).length+' captured read flags':'')+(x.ambiguous?' · conflicting observations; manual validation only':'');
    protocolRow(candidates,x.feature||x.operation,description,'Validate & activate',()=>{if(running)return;const media=el('protocolOwnMedia').value.trim();if(confirm('Run read-only semantic validation and activate this contract only if it passes?'))protocolAction('activate',{account_id:a,operation:x.operation,path:x.path,doc_id:x.doc_id,own_media_id:media,confirm:true})})
   }
   if(!candidates.children.length)candidates.append(node('p','muted','No eligible captured read candidates. Other operations remain available for diagnosis.'));

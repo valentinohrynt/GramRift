@@ -5,6 +5,7 @@ import (
  "encoding/json"
  "errors"
  "os"
+ "reflect"
  "path/filepath"
  "sort"
  "sync"
@@ -20,6 +21,7 @@ type AdaptiveDocument struct{
  Document string `json:"doc_id"`
  At time.Time `json:"at"`
  Action string `json:"action,omitempty"`
+ ReadFlags map[string]bool `json:"read_feature_flags,omitempty"`
 }
 type ProtocolHealth struct{
  Operation string `json:"operation"`
@@ -74,14 +76,19 @@ func OpenAdaptiveRegistry(dir,account string)(*AdaptiveRegistry,error){
  f,e:=os.Open(a.path);if os.IsNotExist(e){return a,nil};if e!=nil{return nil,e};defer f.Close()
  info,e:=f.Stat();if e!=nil||info.Size()>256*1024{return nil,ErrDrift}
  var d adaptiveDisk;if json.NewDecoder(f).Decode(&d)!=nil||d.Active==nil||len(d.Active)>len(AdaptiveReadContracts())||len(d.Previous)>len(AdaptiveReadContracts())||len(d.History)>100{return nil,ErrDrift}
- for k,v:=range d.Active{if k!=adaptiveKey(v.Operation,v.Path)||!adaptiveAllowed(v.Operation,v.Path)||!docPattern.MatchString(v.Document){return nil,ErrDrift}}
- for k,v:=range d.Previous{if k!=adaptiveKey(v.Operation,v.Path)||!adaptiveAllowed(v.Operation,v.Path)||!docPattern.MatchString(v.Document){return nil,ErrDrift}}
- for _,v:=range d.History{if !adaptiveAllowed(v.Operation,v.Path)||!docPattern.MatchString(v.Document){return nil,ErrDrift}}
+ for k,v:=range d.Active{if k!=adaptiveKey(v.Operation,v.Path)||!adaptiveAllowed(v.Operation,v.Path)||!docPattern.MatchString(v.Document)||!validPostFlags(v.Operation,v.ReadFlags){return nil,ErrDrift}}
+ for k,v:=range d.Previous{if k!=adaptiveKey(v.Operation,v.Path)||!adaptiveAllowed(v.Operation,v.Path)||!docPattern.MatchString(v.Document)||!validPostFlags(v.Operation,v.ReadFlags){return nil,ErrDrift}}
+ for _,v:=range d.History{if !adaptiveAllowed(v.Operation,v.Path)||!docPattern.MatchString(v.Document)||!validPostFlags(v.Operation,v.ReadFlags){return nil,ErrDrift}}
  a.data=d;return a,nil
 }
 func(a *AdaptiveRegistry) resolve(name,path,id string)string{
  if a==nil{return id};a.mu.Lock();defer a.mu.Unlock()
  if v,ok:=a.data.Active[adaptiveKey(name,path)];ok{return v.Document};return id
+}
+func(a *AdaptiveRegistry) resolveRead(name,path,id string,vars Object)(string,Object){
+ if a==nil{return id,vars};a.mu.Lock();defer a.mu.Unlock()
+ if v,ok:=a.data.Active[adaptiveKey(name,path)];ok{return v.Document,mergePostFlags(name,vars,v.ReadFlags)}
+ return id,vars
 }
 func(a *AdaptiveRegistry) activeDocument(name,path string)string{
  if a==nil{return ""};a.mu.Lock();defer a.mu.Unlock()
@@ -133,8 +140,8 @@ func appendAdaptiveHistory(d *adaptiveDisk,v AdaptiveDocument){
 func adaptiveBaseline(name string)string{if name==postReadProfile.Name{return postReadProfile.Document};if name==modernStoryReadProfile.Name{return modernStoryReadProfile.Document};if name==noteTrayProfile.Name{return noteTrayProfile.Document};if name==savedCollectionsProfile.Name{return savedCollectionsProfile.Document};if name==stickerTrayProfile.Name{return stickerTrayProfile.Document};if name==profilePostsProfile.Name{return profilePostsProfile.Document};return ""}
 func(a *AdaptiveRegistry) activate(v AdaptiveDocument)error{
  a.mu.Lock();defer a.mu.Unlock();k:=adaptiveKey(v.Operation,v.Path)
- if old,ok:=a.data.Active[k];ok&&old.Document==v.Document{return nil}
- if _,ok:=a.data.Active[k];!ok&&adaptiveBaseline(v.Operation)==v.Document{return nil}
+ if old,ok:=a.data.Active[k];ok&&old.Document==v.Document&&reflect.DeepEqual(old.ReadFlags,v.ReadFlags){return nil}
+ if _,ok:=a.data.Active[k];!ok&&adaptiveBaseline(v.Operation)==v.Document&&len(v.ReadFlags)==0{return nil}
  next:=a.copyDisk()
  if old,ok:=next.Active[k];ok{next.Previous[k]=old}else{delete(next.Previous,k)}
  v.Action="activate";next.Active[k]=v;appendAdaptiveHistory(&next,v);return a.persist(next)
@@ -158,9 +165,11 @@ func(a *AdaptiveRegistry) rollbackOnDrift(name,path,id string,e error){
 type adaptiveProbeKey struct{}
 func(c *Client) AdaptiveSnapshot()Object{if c.adaptive==nil{return Object{"available":false}};return c.adaptive.Snapshot()}
 func(c *Client) AdaptiveRollback(name,path string)error{if c.adaptive==nil{return ErrDrift};return c.adaptive.Rollback(name,path)}
-func(c *Client) ValidateAdaptive(ctx context.Context,operation,path,doc,ownMedia string)error{
+func(c *Client) ValidateAdaptive(ctx context.Context,operation,path,doc,ownMedia string,observed ...map[string]bool)error{
  if c.adaptive==nil||!adaptiveAllowed(operation,path)||!docPattern.MatchString(doc){return ErrDrift}
  account:=c.Session().AccountID;if !ValidThreadID(account){return ErrAuth}
+ var flags map[string]bool
+ if len(observed)>0{flags=observed[0]};if !validPostFlags(operation,flags){return ErrDrift}
  probe:=context.WithValue(ctx,adaptiveProbeKey{},true)
  switch operation{
  case modernStoryReadProfile.Name:
@@ -171,7 +180,7 @@ func(c *Client) ValidateAdaptive(ctx context.Context,operation,path,doc,ownMedia
   if ownMedia==""{ownMedia,e=c.validationPost(ctx,account)}else{ownMedia,e=normalizeValidationPost(ownMedia,account)}
   if e!=nil{return e}
   id:=ownMedia+"_"+account;code,e:=socialShortcode(id);if e!=nil{return e}
-  raw,e:=c.queryAtPath(probe,doc,operation,postReadVariables(operation,code),Origin+"/p/"+code+"/",path);if e!=nil{return e}
+  raw,e:=c.queryAtPath(probe,doc,operation,mergePostFlags(operation,postReadVariables(operation,code),flags),Origin+"/p/"+code+"/",path);if e!=nil{return e}
   if _,e=decodePostWeb(raw,id,code);e!=nil{return e}
  case "PolarisDirectInboxQuery":
   raw,e:=c.queryAtPath(probe,doc,operation,inboxReadVariables(c.Session().DeviceID),InboxURL,path);if e!=nil{return e}
@@ -193,7 +202,7 @@ func(c *Client) ValidateAdaptive(ctx context.Context,operation,path,doc,ownMedia
  default:return ErrDrift
  }
  if c.Session().AccountID!=account{return ErrAuth}
- return c.adaptive.activate(AdaptiveDocument{Operation:operation,Path:path,Document:doc,At:time.Now().UTC()})
+ return c.adaptive.activate(AdaptiveDocument{Operation:operation,Path:path,Document:doc,At:time.Now().UTC(),ReadFlags:flags})
 }
 
 // Configure before the Client is published to other goroutines. A damaged

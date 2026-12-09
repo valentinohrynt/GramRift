@@ -37,6 +37,7 @@ type captureRecord struct{
  ResponseIssue string `json:"response_issue,omitempty"`
  DeletePath string `json:"delete_path_template,omitempty"`
  MediaIDFormat string `json:"media_id_format,omitempty"`
+ ReadFlags map[string]bool `json:"read_feature_flags,omitempty"`
 }
 type protocolCapture struct{
  mu sync.Mutex
@@ -113,7 +114,7 @@ func captureForm(body string,r *captureRecord){
  for k:=range vals{if captureField.MatchString(k)&&captureKeys[k]{r.Fields=append(r.Fields,k)}};sort.Strings(r.Fields);if len(r.Fields)>80{r.Fields=r.Fields[:80]};if len(vals)>len(r.Fields){r.Fields=append(r.Fields,"_other_fields_redacted")}
  for _,k:=range []string{"fb_api_req_friendly_name","friendly_name","operationName"}{if v:=vals.Get(k);captureOperation.MatchString(v){r.Operation=v;break}}
  if v:=vals.Get("doc_id");captureDocument.MatchString(v){r.Document=v}
- if v:=vals.Get("variables");v!=""{r.Shape=captureJSON(v);if r.Operation==storyDeleteProfile.Name{var obj Object;if json.Unmarshal([]byte(v),&obj)==nil{r.MediaIDFormat=deletionIDFormat(Str(obj["mediaId"]))}}}
+ if v:=vals.Get("variables");v!=""{r.Shape=captureJSON(v);if postFlagOperation(r.Operation){var vars Object;if json.Unmarshal([]byte(v),&vars)==nil{r.ReadFlags=postFlags(vars)}};if r.Operation==storyDeleteProfile.Name{var obj Object;if json.Unmarshal([]byte(v),&obj)==nil{r.MediaIDFormat=deletionIDFormat(Str(obj["mediaId"]))}}}
 }
 func capturePostData(req *network.Request)string{
  var b strings.Builder

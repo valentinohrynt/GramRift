@@ -19,20 +19,22 @@ type retainedReadCandidate struct{
  At time.Time `json:"at"`
  Shape bool `json:"response_shape_available"`
  Ambiguous bool `json:"ambiguous"`
+ Flags map[string]bool `json:"read_feature_flags,omitempty"`
 }
 func candidateFile(dir,account string)string{return filepath.Join(dir,"capture-candidates-"+account+".json")}
 func retainedReadEvidence(dir,account string)[]retainedReadCandidate{
  out:=[]retainedReadCandidate{};if !ValidThreadID(account){return out}
  seen:=map[string]bool{}
  add:=func(v retainedReadCandidate){
-  if !adaptiveAllowed(v.Operation,v.Path)||!docPattern.MatchString(v.Document)||!ValidCaptureFlow(v.Flow){return}
+  if !adaptiveAllowed(v.Operation,v.Path)||!docPattern.MatchString(v.Document)||!ValidCaptureFlow(v.Flow)||!validPostFlags(v.Operation,v.Flags){return}
   key:=v.Operation+"|"+v.Path+"|"+v.Document
-  if seen[key]||len(out)>=maxRetainedReadCandidates{return};seen[key]=true;out=append(out,v)
+  if seen[key]{for i:=range out{if out[i].Operation==v.Operation&&out[i].Path==v.Path&&out[i].Document==v.Document&&out[i].Flags==nil&&v.Flags!=nil{out[i].Flags=v.Flags;break}};return};if len(out)>=maxRetainedReadCandidates{return};seen[key]=true;out=append(out,v)
  }
  report:=func(v WebCaptureReport){
   for _,r:=range v.ReadCandidates(){
    shape,_:=r["response_shape_available"].(bool);ambiguous,_:=r["ambiguous"].(bool)
-   add(retainedReadCandidate{Str(r["operation"]),Str(r["path"]),Str(r["doc_id"]),v.Flow,v.At,shape,ambiguous})
+   op,path,doc:=Str(r["operation"]),Str(r["path"]),Str(r["doc_id"])
+   add(retainedReadCandidate{op,path,doc,v.Flow,v.At,shape,ambiguous,v.ObservedReadFlags(op,path,doc)})
   }
  }
  if v,e:=ReadWebCapture(dir,account);e==nil&&v.Complete{report(v)}
@@ -62,7 +64,7 @@ func RetainedReadCandidates(dir,account string)[]Object{
  rows:=retainedReadEvidence(dir,account);out:=[]Object{}
  for _,v:=range rows{for _,c:=range AdaptiveReadContracts(){
   if c.Operation==v.Operation&&c.Path==v.Path{
-   out=append(out,Object{"operation":v.Operation,"path":v.Path,"doc_id":v.Document,"feature":c.Feature,"requires_owned_media":c.RequiresOwnedMedia,"response_shape_available":v.Shape,"ambiguous":v.Ambiguous,"flow":v.Flow,"at":v.At});break
+   out=append(out,Object{"operation":v.Operation,"path":v.Path,"doc_id":v.Document,"feature":c.Feature,"requires_owned_media":c.RequiresOwnedMedia,"response_shape_available":v.Shape,"ambiguous":v.Ambiguous,"flow":v.Flow,"at":v.At,"read_feature_flags":v.Flags});break
   }
  }}
  return out
@@ -70,4 +72,9 @@ func RetainedReadCandidates(dir,account string)[]Object{
 func HasRetainedReadCandidate(dir,account,operation,path,doc string)bool{
  for _,v:=range retainedReadEvidence(dir,account){if v.Operation==operation&&v.Path==path&&v.Document==doc{return true}}
  return false
+}
+
+func RetainedReadFlags(dir,account,op,path,doc string)map[string]bool{
+ for _,v:=range retainedReadEvidence(dir,account){if v.Operation==op&&v.Path==path&&v.Document==doc{return v.Flags}}
+ return nil
 }
