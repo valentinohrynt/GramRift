@@ -48,7 +48,7 @@ func (c *Client) SavedPosts(ctx context.Context,id,cursor string)(Object,error){
  items,ok:=raw["items"].([]any);if !ok{return nil,fmt.Errorf("%w: saved items missing",ErrDrift)}
  out:=[]any{}
  for _,item:=range items{if m:=Obj(Obj(item)["media"]);m!=nil{out=append(out,m)}}
- next:="";if raw["more_available"]==true{next=Str(raw["next_max_id"])}
+ next:="";if raw["more_available"]==true{next=messageString(raw["next_max_id"],raw["max_id"]);if next==""||next==cursor{return nil,fmt.Errorf("%w: collection pagination cursor unavailable",ErrDrift)}}
  return Object{"items":out,"next_max_id":next},nil
 }
 
