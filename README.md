@@ -198,7 +198,7 @@ Use Node.js 22 for dashboard tests. Linux environments may also need Playwright 
 
 ## Roadmap
 
-Open work includes persistent presence subscriptions, complete realtime coverage, global message search, professional inbox folders, more chat/group controls, native Story replies, public Story comment writes and full listing, voice/video calls, mixed-media carousels, collection membership updates, web scheduling, and fuller recovery. The development branch now includes experimental web Story/Feed/Reel publishing, Notes, selected-thread presence, native sticker tray/send and saved collection management. These operations require live acceptance. Track [acceptance issue #2](https://github.com/valentinohrynt/GramRift/issues/2). No unsupported private API operation is considered implemented simply because a UI exists.
+Open work includes persistent presence subscriptions, complete realtime coverage, global message search, professional inbox folders, more chat/group controls, direct-protocol native Story replies and comment writes, full Story comment listing, embedded voice/video calls, incoming call handling, and fuller recovery. The development branch now includes experimental web Story/Feed/Reel publishing, Notes, selected-thread presence, native sticker tray/send and saved collection management. These operations require live acceptance. Track [acceptance issue #2](https://github.com/valentinohrynt/GramRift/issues/2). No unsupported private API operation is considered implemented simply because a UI exists.
 
 ## Credits
 
@@ -221,3 +221,5 @@ Experimental social reads and actions, shared DM media resolver, optional offici
 ### Web-only commerce (dev)
 
 Opt-in own-post comment monitoring, signed context webhooks and ordinary DM delivery to verified commenters who request contact. No Meta Graph API token required. See [API guide](docs/API.md#web-only-commerce-experimental-no-meta-graph-api). Experimental, pending live acceptance.
+
+The development branch also includes experimental native browser Story reply/comment and local voice/video call actions, mixed photo/video carousel publishing, saved collection membership, and persistent web scheduling. Browser calls run in a visible Chrome window on the host, not inside the dashboard; these features require live acceptance. See [API documentation](docs/API.md).
