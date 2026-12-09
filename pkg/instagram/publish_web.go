@@ -83,14 +83,18 @@ func(c *Client) uploadPublishMediaLocked(ctx context.Context,uploadID string,dat
 
 type PublishPhotoAsset struct{Name string;Data []byte}
 func(c *Client) PublishPhotoCarouselWeb(ctx context.Context,caption string,assets []PublishPhotoAsset)(Object,error){
- if len(assets)<2||len(assets)>10||len([]rune(caption))>2200{return nil,mediaFailure("preparation","2–10 photos and valid caption required",false,nil)}
- type prepared struct{data []byte;width,height int}
+ if len(assets)<2||len(assets)>10||len([]rune(caption))>2200{return nil,mediaFailure("preparation","2–10 photos or MP4 videos and valid caption required",false,nil)}
+ type prepared struct{data []byte;width,height,durationMS int}
  items:=make([]prepared,0,len(assets));total:=0
  for _,a:=range assets{
   total+=len(a.Data);if total>MaxMediaSize{return nil,mediaFailure("preparation","carousel exceeds total 24 MiB",false,nil)}
+  if http.DetectContentType(a.Data)=="video/mp4"{
+   f,e:=parseStoryVideo(a.Data);if e!=nil||f.DurationMS<3000{return nil,mediaFailure("preparation","carousel MP4 must be 3–60 seconds",false,nil)}
+   items=append(items,prepared{a.Data,f.Width,f.Height,f.DurationMS});continue
+  }
   _,photo,typ,e:=prepareMedia(a.Name,a.Data,false);if e!=nil||typ!="image/jpeg"{return nil,mediaFailure("preparation","valid still images required",false,nil)}
   cfg,_,e:=image.DecodeConfig(bytes.NewReader(photo));if e!=nil{return nil,mediaFailure("preparation","image dimensions unavailable",false,nil)}
-  items=append(items,prepared{photo,cfg.Width,cfg.Height})
+  items=append(items,prepared{photo,cfg.Width,cfg.Height,0})
  }
  c.mu.Lock();defer c.mu.Unlock()
  if time.Now().Before(c.rateUntil){return nil,mediaFailure("preparation","rate limited",false,ErrRate)}
@@ -102,7 +106,10 @@ func(c *Client) PublishPhotoCarouselWeb(ctx context.Context,caption string,asset
   headers["X-CSRFToken"]=fresh.Cookies["csrftoken"]
   id:=strconv.FormatInt(base+int64(i),10)
   params:=Object{"media_type":1,"upload_id":id,"upload_media_width":item.width,"upload_media_height":item.height,"is_sidecar":"1"}
-  if e:=c.uploadPublishPhotoLocked(ctx,id,item.data,params,headers);e!=nil{return nil,e}
+  if item.durationMS>0{
+   params=Object{"client-passthrough":"1","is_clips_video":"0","is_sidecar":"1","is_unified_video":"0","media_type":2,"for_album":false,"video_format":"","upload_id":id,"upload_media_duration_ms":item.durationMS,"upload_media_width":item.width,"upload_media_height":item.height,"video_transform":nil,"extract_cover_frame":"1"}
+   if e:=c.uploadPublishMediaLocked(ctx,id,item.data,params,headers,"video");e!=nil{return nil,e}
+  }else if e:=c.uploadPublishPhotoLocked(ctx,id,item.data,params,headers);e!=nil{return nil,e}
   children=append(children,Object{"upload_id":id})
  }
  fresh:=c.sessionLocked();if !fresh.Valid()||fresh.AccountID!=sess.AccountID||fresh.Cookies["ds_user_id"]!=sess.Cookies["ds_user_id"]{return nil,mediaFailure("preparation","account changed during upload",false,ErrAuth)}
