@@ -19,3 +19,5 @@ assert.equal(ctx.parseThreads({threads_by_folder:{edges:[{node:{as_ig_direct_thr
 console.log('Dashboard parser and script syntax passed');
 
 const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length,'duplicate UI IDs');for(const [,name] of script.matchAll(/\bel\('([^']+)'\)/g))assert.ok(ids.includes(name),'missing UI element '+name);
+
+assert.equal(ctx.readMessages({items:[{message_id:'mid.test',text:'test',is_edited:true}]},'1')[0].edited,true);

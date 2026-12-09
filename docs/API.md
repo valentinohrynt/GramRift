@@ -92,3 +92,5 @@ GET/PUT /app/maintenance controls alert_url, alert_secret, backup_hours, keep. P
 GET /app/access reports dashboard role. GET/POST /app/operators and DELETE /app/operators/{name} manage restricted Basic Auth users (admin only). Roles viewer and operator are bound to one profile; the server enforces the allowlist independently of frontend visibility. Generated password is returned once.
 
 GET /app/hosting reports configured public URL, local listen address and remote browser availability (admin only). Public HTTPS is startup-only via APP_PUBLIC_URL; the exact host and loopback proxy peer are checked and administrator passwords must be at least 16 characters.
+
+The UI consumes existing message.read/message.reaction/message.edited/chat.typing journal events. Automatic read uses /chat/read on visible open conversations with a known mid ID; automatic typing uses /chat/iris-action only when Iris is ready and the user opts in. These are browser-local preferences, not server-wide automation or Instagram privacy toggles.
