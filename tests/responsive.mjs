@@ -76,6 +76,25 @@ try{
    await page.locator('#'+p).waitFor({state:'visible'});
    await layout();
    if(p==='settings'){
+    await page.locator('#appearanceMode').selectOption('dark');
+    assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+    await page.locator('#accentColor').fill('#e0b957');
+    assert.equal(await page.locator('html').getAttribute('data-custom-accent'),'true');
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()),'#e0b957');
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--accenttext').trim()),'#000000');
+    assert.equal(await page.evaluate(()=>localStorage.getItem('gramrift-accent')),'#e0b957');
+    if(width===1440){
+     await page.reload();
+     assert.equal(await page.locator('html').getAttribute('data-custom-accent'),'true');
+     assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+     await page.locator('#badge').filter({hasText:'CONNECTED'}).waitFor();
+     await page.locator('.navbtn[data-page="settings"]').click();
+    }
+    await page.locator('#resetAccent').click();
+    assert.equal(await page.locator('html').getAttribute('data-custom-accent'),'false');
+    assert.equal(await page.evaluate(()=>localStorage.getItem('gramrift-accent')),null);
+    await page.locator('#appearanceMode').selectOption('light');
+    await layout();
     await page.locator('#openOps').click();
     await page.locator('#opsPage').waitFor({state:'visible'});
     await page.locator('#opsMetrics .diag-cell').first().waitFor();
