@@ -2928,7 +2928,7 @@
     },
     "/social/web/collection-action": {
       "post": {
-        "summary": "Create or delete a custom saved collection",
+        "summary": "Create, delete or change membership of a custom saved collection",
         "security": [
           {
             "basicAuth": []
@@ -2948,7 +2948,9 @@
                     "type": "string",
                     "enum": [
                       "create",
-                      "delete"
+                      "delete",
+                      "add-media",
+                      "remove-media"
                     ]
                   },
                   "name": {
@@ -2962,6 +2964,14 @@
                   },
                   "confirm": {
                     "type": "boolean"
+                  },
+                  "media_id": {
+                    "type": "string",
+                    "description": "Saved post or Reel ID/link for membership changes."
+                  },
+                  "experimental": {
+                    "type": "boolean",
+                    "description": "Must be true for membership changes."
                   }
                 },
                 "required": [
@@ -3130,6 +3140,79 @@
           },
           "409": {
             "description": "Not queued or unavailable"
+          }
+        }
+      }
+    },
+    "/social/web/story-browser-action": {
+      "post": {
+        "summary": "Experimentally submit a native Story reply or public comment using the local authenticated browser",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "story-reply",
+                      "story-comment"
+                    ]
+                  },
+                  "media_id": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 2200
+                  },
+                  "account_id": {
+                    "type": "string"
+                  },
+                  "confirm": {
+                    "type": "boolean"
+                  },
+                  "experimental": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "action",
+                  "media_id",
+                  "text",
+                  "account_id",
+                  "confirm",
+                  "experimental"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Native browser control clicked; delivery unverified. Inspect Instagram before retry."
+          },
+          "400": {
+            "description": "Invalid or unconfirmed request"
+          },
+          "409": {
+            "description": "Social worker busy"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "502": {
+            "description": "Native control unavailable or submission outcome unknown"
           }
         }
       }
