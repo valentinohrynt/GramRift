@@ -2056,7 +2056,7 @@
     "/social/web/{kind}": {
       "get": {
         "summary": "Experimental web social reads",
-        "description": "For user-stories-batch, supply 1–25 distinct numeric owner IDs separated by commas in id, without a cursor. Returns owners in request order with normalized items. Empty items indicate no visible active items in this response.",
+        "description": "For user-stories-batch, supply 1–25 distinct numeric owner IDs separated by commas in id, without a cursor. Returns owners in request order with normalized items. Empty items indicate no visible active items in this response. Additional kinds: saved-collections (no ID), saved-posts (all or an observed numeric collection ID, optional cursor), story-comments (media_owner ID, embedded preview only), stickers (optional search in id).",
         "security": [
           {
             "basicAuth": []
@@ -2077,13 +2077,17 @@
           {
             "name": "id",
             "in": "query",
-            "schema": {"type": "string"},
+            "schema": {
+              "type": "string"
+            },
             "description": "Target ID, username or permalink according to kind; comma-separated numeric owner IDs for user-stories-batch."
           },
           {
             "name": "cursor",
             "in": "query",
-            "schema": {"type": "string"},
+            "schema": {
+              "type": "string"
+            },
             "description": "Optional read cursor for supported kinds; not accepted for user-stories-batch."
           }
         ],
@@ -2658,6 +2662,244 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/social/web/sticker-send": {
+      "post": {
+        "summary": "Experimental native sticker send",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "thread_id": {
+                    "type": "string"
+                  },
+                  "pack_id": {
+                    "type": "string"
+                  },
+                  "sticker_id": {
+                    "type": "string"
+                  },
+                  "reply_to_message_id": {
+                    "type": "string"
+                  },
+                  "confirm": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "thread_id",
+                  "pack_id",
+                  "sticker_id",
+                  "confirm"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Acknowledged or successful response; check verification fields"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "409": {
+            "description": "Unavailable, busy or unresolved publish"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "502": {
+            "description": "Upstream failed or outcome unconfirmed"
+          }
+        }
+      }
+    },
+    "/social/web/publish-photo": {
+      "post": {
+        "summary": "Experimental immediate web photo publication",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 80
+                  },
+                  "account_id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "feed",
+                      "story"
+                    ]
+                  },
+                  "caption": {
+                    "type": "string",
+                    "maxLength": 2200
+                  },
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "confirm": {
+                    "type": "string",
+                    "enum": [
+                      "true"
+                    ]
+                  },
+                  "experimental": {
+                    "type": "string",
+                    "enum": [
+                      "true"
+                    ]
+                  }
+                },
+                "required": [
+                  "request_id",
+                  "account_id",
+                  "kind",
+                  "file",
+                  "confirm",
+                  "experimental"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Acknowledged or successful response; check verification fields"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "409": {
+            "description": "Unavailable, busy or unresolved publish"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "502": {
+            "description": "Upstream failed or outcome unconfirmed"
+          }
+        }
+      }
+    },
+    "/social/web/publish-pending": {
+      "get": {
+        "summary": "Read pending publication state",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Acknowledged or successful response; check verification fields"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "409": {
+            "description": "Unavailable, busy or unresolved publish"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "502": {
+            "description": "Upstream failed or outcome unconfirmed"
+          }
+        }
+      }
+    },
+    "/social/web/publish-resolve": {
+      "post": {
+        "summary": "Resolve an uncertain publish after manually checking Instagram",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string"
+                  },
+                  "account_id": {
+                    "type": "string"
+                  },
+                  "confirm": {
+                    "type": "boolean"
+                  },
+                  "checked_instagram": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "request_id",
+                  "account_id",
+                  "confirm",
+                  "checked_instagram"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Acknowledged or successful response; check verification fields"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "409": {
+            "description": "Unavailable, busy or unresolved publish"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "502": {
+            "description": "Upstream failed or outcome unconfirmed"
           }
         }
       }
