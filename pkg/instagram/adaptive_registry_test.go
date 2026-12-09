@@ -1,0 +1,57 @@
+package instagram
+
+import (
+ "encoding/json"
+ "errors"
+ "strings"
+ "testing"
+ "time"
+)
+
+func TestAdaptiveReadRegistryPersistenceAndRollback(t *testing.T){
+ dir:=t.TempDir();a,e:=OpenAdaptiveRegistry(dir,"123");if e!=nil{t.Fatal(e)}
+ op,path:=postReadProfile.Name,"/api/graphql"
+ one,two:="11111111111111111","22222222222222222"
+ for _,id:=range []string{one,two}{if e=a.activate(AdaptiveDocument{Operation:op,Path:path,Document:id,At:time.Now()});e!=nil{t.Fatal(e)}}
+ if got:=a.resolve(op,path,postReadProfile.Document);got!=two{t.Fatal(got)}
+ a.rollbackOnDrift(op,path,two,ErrRate);if got:=a.resolve(op,path,postReadProfile.Document);got!=two{t.Fatal("rate limit rolled back")}
+ a.rollbackOnDrift(op,path,two,&socialProtocolError{"GRAPHQL_REQUIRED_VARIABLE_CHANGED"})
+ if got:=a.resolve(op,path,postReadProfile.Document);got!=one{t.Fatal("prior validated document not restored",got)}
+ b,e:=OpenAdaptiveRegistry(dir,"123");if e!=nil{t.Fatal(e)}
+ if got:=b.resolve(op,path,postReadProfile.Document);got!=one{t.Fatal("rollback not persisted",got)}
+ other,e:=OpenAdaptiveRegistry(dir,"456");if e!=nil{t.Fatal(e)}
+ if got:=other.resolve(op,path,postReadProfile.Document);got!=postReadProfile.Document{t.Fatal("account scope leaked")}
+ if e=b.Rollback(op,path);e!=nil{t.Fatal(e)}
+ if got:=b.resolve(op,path,postReadProfile.Document);got!=postReadProfile.Document{t.Fatal("baseline not restored")}
+ if adaptiveAllowed(storyReplyProfile.Name,"/api/graphql")||adaptiveAllowed(op,"/graphql/query"){t.Fatal("unsafe update allowed")}
+}
+func TestCaptureCandidateEvidenceAndPrivacy(t *testing.T){
+ op,path:=postReadProfile.Name,"/api/graphql";doc:="11111111111111111"
+ report:=WebCaptureReport{Complete:true,Records:[]captureRecord{{Operation:op,Endpoint:path,Document:doc,Method:"POST",HTTPStatus:200,Shape:map[string]any{"caption":"PRIVATE_VALUE","private_account":"PRIVATE_NAME"}}}}
+ if report.UniqueDocument(op,path)!=doc||!report.ContainsDocument(op,path,doc){t.Fatal("candidate missing")}
+ report.Records=append(report.Records,captureRecord{Operation:op,Endpoint:path,Document:"22222222222222222",Method:"POST",HTTPStatus:200})
+ if report.UniqueDocument(op,path)!=""{t.Fatal("ambiguous auto candidate")}
+ evidence,_:=json.Marshal(report.DoctorEvidence());if strings.Contains(string(evidence),"PRIVATE_VALUE")||strings.Contains(string(evidence),"PRIVATE_NAME")||strings.Contains(string(evidence),"private_account"){t.Fatal("private evidence escaped")}
+ report.Complete=false;if report.ContainsDocument(op,path,doc){t.Fatal("partial report activated")}
+}
+func TestExtendedCaptureEndpoints(t *testing.T){
+ cases:=map[string]string{
+ "https://i.instagram.com/rupload_igphoto/fb_uploader_123?secret=abc":"i.instagram.com/rupload_igphoto/{upload}",
+ "https://www.instagram.com/api/v1/media/123456/like/":"/api/v1/media/{resource}/like",
+ "https://www.instagram.com/api/v1/media/configure_sidecar/":"/api/v1/media/configure_sidecar",
+ "https://www.instagram.com/api/v1/collections/private-name/edit/":"/api/v1/collections/{resource}/edit",
+ "https://www.instagram.com/accounts/login/":"",
+ "https://example.com/api/graphql":"",
+ }
+ for raw,want:=range cases{if got:=captureEndpoint(raw,false);got!=want{t.Fatal(raw,got,want)}}
+ if captureEndpoint("wss://gateway.instagram.com/ws/lightspeed?secret=abc",true)!="gateway.instagram.com/ws/lightspeed"{t.Fatal("native stream missing")}
+ if !ValidCaptureFlow("carousel")||!ValidCaptureFlow("calls")||ValidCaptureFlow("unknown"){t.Fatal("flow validation")}
+}
+func TestAdaptiveHealthClassifiesFailures(t *testing.T){
+ a,e:=OpenAdaptiveRegistry(t.TempDir(),"123");if e!=nil{t.Fatal(e)}
+ op:=postReadProfile.Name
+ a.observe(op,"/api/graphql",postReadProfile.Document,ErrRate)
+ v:=a.Snapshot()["health"].([]ProtocolHealth);if len(v)!=1||v[0].State!="rate_limited"{t.Fatal(v)}
+ a.observe(op,"/api/graphql",postReadProfile.Document,errors.New("private error content"))
+ raw,_:=json.Marshal(a.Snapshot());if strings.Contains(string(raw),"private error content"){t.Fatal("raw error leaked")}
+}
