@@ -2203,7 +2203,8 @@
               }
             }
           }
-        }
+        },
+        "description": " Native story-reply uses the captured Instagram Web GraphQL mutation. Acknowledged means message ID returned, not verified delivery."
       }
     },
     "/social/meta/{kind}": {
@@ -3146,7 +3147,7 @@
     },
     "/social/web/story-browser-action": {
       "post": {
-        "summary": "Experimentally submit a native Story reply or public comment using the local authenticated browser",
+        "summary": "Native Story reply (GraphQL by default) or experimental browser public comment",
         "security": [
           {
             "basicAuth": []
@@ -3199,6 +3200,9 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "Native GraphQL Story reply acknowledged with message ID; delivery not verified."
+          },
           "202": {
             "description": "Native browser control clicked; delivery unverified. Inspect Instagram before retry."
           },
