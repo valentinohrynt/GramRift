@@ -133,3 +133,15 @@ func(p *profileManager) deleteArchived(id,confirmation string)error{
  if e:=os.RemoveAll(tomb);e!=nil{return errors.New("profile removed from UI; residual .deleted directory requires local cleanup")}
  return nil
 }
+
+func(p *profileManager) importHistory(ctx context.Context,label,source string)(*runtimeProfile,int,error){
+ c:=profileConfig{Label:strings.TrimSpace(label),AutoReconnect:false,Archived:true,Events:"message,message.deleted,stream.resnapshot"}
+ if e:=validateProfile(c);e!=nil{return nil,0,e}
+ p.mu.Lock();defer p.mu.Unlock();if len(p.profiles)>=16{return nil,0,errors.New("maximum 16 profiles")}
+ id:=instagram.ID();path:=filepath.Join(p.dir,id);if e:=os.Mkdir(path,0700);e!=nil{return nil,0,e}
+ committed:=false;defer func(){if !committed{_ =os.RemoveAll(path)}}()
+ s,e:=store.Open(filepath.Join(path,"gateway.db"));if e!=nil{return nil,0,e}
+ n,e:=s.ImportHistory(ctx,source);closeErr:=s.DB.Close();if e!=nil{return nil,0,e};if closeErr!=nil{return nil,0,closeErr}
+ if e=writeProfile(path,c);e!=nil{return nil,0,e}
+ v,e:=p.open(id,path,c);if e!=nil{return nil,0,e};committed=true;return v,n,nil
+}

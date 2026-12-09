@@ -1500,6 +1500,49 @@
           }
         ]
       }
+    },
+    "/app/alerts": {
+      "get": {
+        "summary": "Current local connection alerts",
+        "responses": {
+          "200": {
+            "description": "Alerts"
+          }
+        }
+      }
+    },
+    "/app/backup/import": {
+      "post": {
+        "summary": "Restore history into a separate archived profile",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file",
+                  "label"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "label": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Archived profile imported"
+          }
+        }
+      }
     }
   }
 }

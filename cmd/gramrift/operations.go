@@ -35,6 +35,7 @@ type operations struct{
  config opsConfig
  logs []auditEntry
  health map[string]checkResult
+ alerts map[string]auditEntry
 }
 func atomicJSON(path string,value any)error{
  b,e:=json.MarshalIndent(value,"","  ");if e!=nil{return e}
@@ -44,7 +45,7 @@ func atomicJSON(path string,value any)error{
 }
 func validOps(c opsConfig)bool{return (c.HealthMinutes==0||c.HealthMinutes>=15&&c.HealthMinutes<=1440)&&c.LogHours>=1&&c.LogHours<=168}
 func openOperations(dir string)(*operations,error){
- o:=&operations{dir:dir,started:time.Now(),config:opsConfig{HealthMinutes:0,LogHours:24},health:map[string]checkResult{}}
+ o:=&operations{dir:dir,started:time.Now(),config:opsConfig{HealthMinutes:0,LogHours:24},health:map[string]checkResult{},alerts:map[string]auditEntry{}}
  b,e:=os.ReadFile(filepath.Join(dir,"operations.json"));if e==nil{if e=json.Unmarshal(b,&o.config);e!=nil||!validOps(o.config){return nil,errors.New("invalid operations settings")}}else if !os.IsNotExist(e){return nil,e}
  return o,nil
 }
@@ -71,11 +72,15 @@ func(o *operations) monitor(ctx context.Context,p *profileManager){
   for _,row:=range p.list(){
    if row["archived"]==true{continue};id,_:=row["id"].(string);v:=p.lookup(id);if v==nil{continue}
    state,_:=v.g.Status()["state"].(string)
-   if previous[id]!=state{o.record(id,"session_state",state);previous[id]=state}
+   if previous[id]!=state{
+    o.record(id,"session_state",state)
+    switch state{case "SESSION_EXPIRED","FAILED","RATE_LIMITED","PROTOCOL_DRIFT":o.setAlert(id,state);case "DISCONNECTED":if previous[id]=="CONNECTED"||previous[id]=="RECONNECTING"{o.setAlert(id,state)};case "CONNECTED":o.clearAlert(id)}
+    previous[id]=state
+   }
    if cfg.HealthMinutes==0||state!="CONNECTED"||time.Since(last[id])<time.Duration(cfg.HealthMinutes)*time.Minute{continue}
    last[id]=time.Now();c,cancel:=context.WithTimeout(ctx,20*time.Second);e:=v.g.Validate(c);cancel()
    result:="passed";if e!=nil{result="failed"}
-   o.mu.Lock();o.health[id]=checkResult{time.Now().UTC(),state,result};o.mu.Unlock();o.record(id,"session_validation",result)
+   o.mu.Lock();o.health[id]=checkResult{time.Now().UTC(),state,result};o.mu.Unlock();o.record(id,"session_validation",result);if e!=nil{o.setAlert(id,"VALIDATION_FAILED")}else if v.g.Status()["state"]=="CONNECTED"{o.clearAlert(id)}
   }
  }}
 }
@@ -92,3 +97,11 @@ func(o *operations) audit(next http.Handler)http.Handler{return http.HandlerFunc
  }
  next.ServeHTTP(w,r)
 })}
+
+func(o *operations) setAlert(id,status string){o.mu.Lock();defer o.mu.Unlock();if a,ok:=o.alerts[id];!ok||a.Status!=status{o.alerts[id]=auditEntry{time.Now().UTC(),id,"session_alert",status}}}
+func(o *operations) clearAlert(id string){o.mu.Lock();defer o.mu.Unlock();delete(o.alerts,id)}
+func(o *operations) activeAlerts(p *profileManager)[]auditEntry{
+ // Filter deleted and archived profiles without holding both manager locks.
+ o.mu.Lock();a:=[]auditEntry{};for _,v:=range o.alerts{a=append(a,v)};o.mu.Unlock()
+ out:=[]auditEntry{};for _,v:=range a{if p.lookup(v.Profile)!=nil{out=append(out,v)}};return out
+}

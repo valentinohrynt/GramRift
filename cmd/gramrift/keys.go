@@ -1,6 +1,6 @@
 package main
 
-import("crypto/sha256";"crypto/subtle";"encoding/hex";"encoding/json";"errors";"net/http";"os";"path/filepath";"strings";"sync";"time")
+import("crypto/sha256";"crypto/subtle";"encoding/hex";"encoding/json";"errors";"net/http";"os";"path/filepath";"path";"strings";"sync";"time")
 type appKey struct{
  ID string `json:"id"`
  Label string `json:"label"`
@@ -31,7 +31,7 @@ func(k *keyStore) match(token string)(appKey,bool){
  for _,a:=range k.keys{b,e:=hex.DecodeString(a.Hash);if e==nil&&subtle.ConstantTimeCompare(h[:],b)==1{return a,true}};return appKey{},false
 }
 func keyAllowed(a appKey,r *http.Request)bool{
- path:=r.URL.Path
+ p:=r.URL.Path;if path.Clean(p)!=p||strings.Contains(p,"\\"){return false};path:=p
  if r.Method=="GET"{switch path{case "/app/status","/app/info","/app/events","/chats","/chats/page","/api/v1/status","/api/v1/inbox","/api/v1/events":return true};return strings.HasPrefix(path,"/chat/")&&(strings.HasSuffix(path,"/messages")||strings.HasSuffix(path,"/history"))||strings.HasPrefix(path,"/api/v1/threads/")}
  if r.Method=="POST"&&a.Scope=="send"{switch path{case "/send/message","/send/media","/api/v1/messages/text":return true}}
  return false

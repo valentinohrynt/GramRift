@@ -271,6 +271,7 @@ func main(){
  })
  mux.HandleFunc("GET /app/operations",func(w http.ResponseWriter,r *http.Request){write(w,200,map[string]any{"system":ops.system(),"settings":ops.get(),"health":ops.checks(),"profiles":profiles.list()})})
  mux.HandleFunc("PUT /app/operations",func(w http.ResponseWriter,r *http.Request){var in opsConfig;if safeInput(r,&in)!=nil{fail(w,400,"invalid settings");return};if e:=ops.update(in);e!=nil{fail(w,400,e.Error());return};write(w,200,ops.get())})
+ mux.HandleFunc("GET /app/alerts",func(w http.ResponseWriter,r *http.Request){write(w,200,ops.activeAlerts(profiles))})
  mux.HandleFunc("GET /app/audit",func(w http.ResponseWriter,r *http.Request){write(w,200,ops.recent())})
  mux.HandleFunc("GET /app/statistics",func(w http.ResponseWriter,r *http.Request){
   days:=7;if raw:=r.URL.Query().Get("days");raw!=""{n,e:=strconv.Atoi(raw);if e!=nil||n<1||n>90{fail(w,400,"invalid days");return};days=n}
@@ -283,6 +284,17 @@ func main(){
   w.Header().Set("Content-Type","application/octet-stream");w.Header().Set("Content-Disposition","attachment; filename=gramrift-"+current(r).id+"-"+time.Now().UTC().Format("20060102-150405")+".db")
   if info,e:=file.Stat();e==nil{w.Header().Set("Content-Length",strconv.FormatInt(info.Size(),10))}
   _,_=io.Copy(w,file)
+ })
+ mux.HandleFunc("POST /app/backup/import",func(w http.ResponseWriter,r *http.Request){
+  // Restore is isolated into a new archived profile. Existing accounts remain untouched.
+  r.Body=http.MaxBytesReader(w,r.Body,65<<20);if e:=r.ParseMultipartForm(1<<20);e!=nil{fail(w,400,"invalid or oversized snapshot");return};defer r.MultipartForm.RemoveAll()
+  file,_,e:=r.FormFile("file");if e!=nil{fail(w,400,"snapshot file required");return};defer file.Close()
+  temp,e:=os.MkdirTemp("","gramrift-import-*");if e!=nil{fail(w,500,"temporary storage unavailable");return};defer os.RemoveAll(temp)
+  path:=filepath.Join(temp,"source.db");out,e:=os.OpenFile(path,os.O_CREATE|os.O_EXCL|os.O_WRONLY,0600);if e!=nil{fail(w,500,"temporary storage unavailable");return}
+  n,e:=io.Copy(out,io.LimitReader(file,(64<<20)+1));closeErr:=out.Close();if e!=nil||closeErr!=nil||n>64<<20{fail(w,400,"snapshot exceeds 64 MiB or could not be read");return}
+  ctx,cancel:=context.WithTimeout(r.Context(),45*time.Second);defer cancel()
+  v,count,e:=profiles.importHistory(ctx,r.FormValue("label"),path);if e!=nil{fail(w,400,"snapshot import failed: invalid database, profile limit or storage error");return}
+  write(w,201,map[string]any{"profile_id":v.id,"events":count,"archived":true})
  })
  mux.HandleFunc("GET /app/keys",func(w http.ResponseWriter,r *http.Request){write(w,200,keys.list())})
  mux.HandleFunc("POST /app/keys",func(w http.ResponseWriter,r *http.Request){
