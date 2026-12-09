@@ -1,0 +1,87 @@
+package instagram
+
+import (
+ "context"
+ "encoding/json"
+ "errors"
+ "os"
+ "path/filepath"
+ "time"
+
+ "github.com/chromedp/chromedp"
+ "github.com/chromedp/cdproto/network"
+)
+
+type WebCaptureReport struct{
+ Schema string `json:"schema"`
+ Flow string `json:"flow"`
+ At time.Time `json:"at"`
+ Complete bool `json:"complete"`
+ Records []captureRecord `json:"records"`
+}
+var webCaptureFlows=[]string{"all","inbox","messages","message-actions","groups","requests","stories","story-reply","story-comments","feed","publisher","reels","carousel","notes","collections","stickers","presence","people","notifications","calls","realtime","commerce"}
+func WebCaptureFlows()[]string{return append([]string{},webCaptureFlows...)}
+func ValidCaptureFlow(flow string)bool{for _,v:=range webCaptureFlows{if v==flow{return true}};return false}
+func webCaptureFile(dir,account string)string{return filepath.Join(dir,"capture-latest-"+account+".json")}
+func ReadWebCapture(dir,account string)(WebCaptureReport,error){
+ var v WebCaptureReport;if !ValidThreadID(account){return v,ErrAuth}
+ f,e:=os.Open(webCaptureFile(dir,account));if e!=nil{return v,e};defer f.Close()
+ info,e:=f.Stat();if e!=nil||info.Size()>4<<20{return v,ErrDrift}
+ if e=json.NewDecoder(f).Decode(&v);e!=nil||v.Schema!="gramrift.web-capture.v1"||!ValidCaptureFlow(v.Flow)||len(v.Records)>240{return WebCaptureReport{},ErrDrift}
+ return v,nil
+}
+func(c *protocolCapture) writeWebCapture(dir,account,flow string,complete bool)error{
+ c.mu.Lock();rows:=append([]captureRecord{},c.rows...);c.mu.Unlock()
+ f,e:=os.CreateTemp(dir,".capture-*");if e!=nil{return e};name:=f.Name();defer os.Remove(name)
+ v:=WebCaptureReport{Schema:"gramrift.web-capture.v1",Flow:flow,At:c.started.UTC(),Complete:complete,Records:rows}
+ if e=json.NewEncoder(f).Encode(v);e!=nil{f.Close();return e};if e=f.Sync();e!=nil{f.Close();return e};if e=f.Close();e!=nil{return e}
+ return os.Rename(name,webCaptureFile(dir,account))
+}
+func(v WebCaptureReport) ContainsDocument(operation,path,doc string)bool{
+ if !v.Complete||!captureOperation.MatchString(operation)||!docPattern.MatchString(doc){return false}
+ for _,r:=range v.Records{if r.Operation==operation&&r.Endpoint==path&&r.Document==doc&&r.HTTPStatus==200{return true}}
+ return false
+}
+// Doctor receives only fixed operation names/IDs and categorical response
+// metadata. Payload shapes, raw page data and account identity are excluded.
+func(v WebCaptureReport) DoctorEvidence()[]Object{
+ out:=[]Object{}
+ for _,r:=range v.Records{
+  if len(out)>=60{break}
+  if r.Operation!=""&&(!captureOperation.MatchString(r.Operation)||!docPattern.MatchString(r.Document)){continue}
+  if r.Endpoint==""{continue}
+  // Only accept endpoints re-derived from the fixed capture allowlist.
+  // Browser-generated reports are local; do not accept imported arbitrary files.
+  if r.Method!="POST"&&r.Method!="GET"{continue}
+  row:=Object{"operation":r.Operation,"doc_id":r.Document,"http_status":r.HTTPStatus,"body_unavailable":r.BodyMissing}
+  out=append(out,row)
+ }
+ return out
+}
+// Visible, user-operated browser capture. No navigation to arbitrary caller
+// URLs, no automated actions, no credentials or raw response bodies in reports.
+func CaptureWebProtocol(ctx context.Context,dir,executable string,s Session,flow string)error{
+ if !ValidCaptureFlow(flow)||!s.Valid()||!ValidThreadID(s.AccountID){return ErrAuth}
+ work,cancel:=context.WithTimeout(ctx,3*time.Minute);defer cancel()
+ opts:=append([]chromedp.ExecAllocatorOption{},chromedp.DefaultExecAllocatorOptions[:]...)
+ opts=append(opts,chromedp.UserDataDir(filepath.Join(dir,"browser-profile")),chromedp.Flag("headless",false),chromedp.WindowSize(1440,900))
+ if executable!=""{opts=append(opts,chromedp.ExecPath(executable))}
+ alloc,stop:=chromedp.NewExecAllocator(work,opts...);defer stop()
+ browser,closeBrowser:=chromedp.NewContext(alloc);defer closeBrowser()
+ if e:=restoreBrowserSession(browser,s);e!=nil{return e}
+ recorder:=&protocolCapture{started:time.Now(),requests:map[network.RequestID]int{},sockets:map[network.RequestID]string{}}
+ if e:=recorder.writeWebCapture(dir,s.AccountID,flow,false);e!=nil{return e}
+ chromedp.ListenTarget(browser,recorder.listen)
+ if e:=chromedp.Run(browser,network.Enable().WithMaxPostDataSize(65536),chromedp.Navigate(Origin+"/"));e!=nil{return errors.New("capture browser could not open Instagram")}
+ if e:=verifyBrowserAccount(browser,s.AccountID);e!=nil{return e}
+ ticker:=time.NewTicker(2*time.Second);defer ticker.Stop()
+ verify:=time.NewTicker(10*time.Second);defer verify.Stop()
+ for{
+  select{
+  case <-work.Done():return recorder.writeWebCapture(dir,s.AccountID,flow,true)
+  case <-browser.Done():return recorder.writeWebCapture(dir,s.AccountID,flow,true)
+  case <-ticker.C:if e:=recorder.writeWebCapture(dir,s.AccountID,flow,false);e!=nil{return e}
+  case <-verify.C:if e:=verifyBrowserAccount(browser,s.AccountID);e!=nil{return errors.New("capture stopped: browser account not confirmed")}
+  }
+ }
+}
