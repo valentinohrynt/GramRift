@@ -19,6 +19,8 @@ func extendedDGW(d instagram.Object)(string,instagram.Object){
  case "SlideUQPPCreateReaction","SlideUQPPDeleteReaction":
   r:=instagram.Obj(d["reaction"]);id:=first(d["message_id"],r["message_id"]);if id==""{return "",nil}
   p["message_id"]=id;p["sender_id"]=first(r["sender_fbid"]);p["emoji"]=first(r["reaction"],r["emoji"]);p["removed"]=kind=="SlideUQPPDeleteReaction";p["timestamp_ms"]=instagram.Int(r["reaction_timestamp_ms"]);return "message.reaction",p
+ case "SlideUQPPIGMarkThreadUnread":
+  p["marked_unread"]=true;return "message.unread",p
  case "SlideUQPPMarkRead":
   p["message_id"]=first(d["message_id"]);p["sender_id"]=first(d["user_igid"],d["sender_fbid"]);p["timestamp_ms"]=instagram.Int(d["read_timestamp_ms"]);return "message.read",p
  }

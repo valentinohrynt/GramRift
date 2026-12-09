@@ -94,3 +94,5 @@ GET /app/access reports dashboard role. GET/POST /app/operators and DELETE /app/
 GET /app/hosting reports configured public URL, local listen address and remote browser availability (admin only). Public HTTPS is startup-only via APP_PUBLIC_URL; the exact host and loopback proxy peer are checked and administrator passwords must be at least 16 characters.
 
 The UI consumes existing message.read/message.reaction/message.edited/chat.typing journal events. Automatic read uses /chat/read on visible open conversations with a known mid ID; automatic typing uses /chat/iris-action only when Iris is ready and the user opts in. These are browser-local preferences, not server-wide automation or Instagram privacy toggles.
+
+GET/PUT /app/auto-read (admin, selected profile) controls opt-in server auto-read. Payload {"enabled":true}. The optional `message.unread` webhook reports an observed mark-unread delta, not a read receipt or a native mark-unread mutation.

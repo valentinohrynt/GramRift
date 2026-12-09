@@ -178,6 +178,8 @@ func main(){
   var in instagram.GroupAction;if safeInput(r,&in)!=nil{fail(w,400,"invalid group request");return}
   c,e:=current(r).g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.GroupAction(r.Context(),in);if e!=nil{fail(w,502,"group action rejected or unconfirmed; check Instagram permissions");return};write(w,200,v)
  })
+ mux.HandleFunc("GET /app/auto-read",func(w http.ResponseWriter,r *http.Request){write(w,200,map[string]bool{"enabled":current(r).g.AutoReadEnabled()})})
+ mux.HandleFunc("PUT /app/auto-read",func(w http.ResponseWriter,r *http.Request){var in struct{Enabled bool "json:\"enabled\""};if safeInput(r,&in)!=nil{fail(w,400,"invalid auto-read setting");return};if e:=current(r).g.SetAutoRead(in.Enabled);e!=nil{fail(w,409,e.Error());return};write(w,200,map[string]bool{"enabled":in.Enabled})})
  mux.HandleFunc("GET /app/recovery",func(w http.ResponseWriter,r *http.Request){write(w,200,map[string]bool{"enabled":current(r).g.RecoveryEnabled()})})
  mux.HandleFunc("PUT /app/recovery",func(w http.ResponseWriter,r *http.Request){
   var in struct{Enabled bool "json:\"enabled\""};if safeInput(r,&in)!=nil{fail(w,400,"invalid recovery setting");return}

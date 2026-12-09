@@ -22,7 +22,7 @@ func(g *Gateway) IrisAction(ctx context.Context,p instagram.Object)(instagram.Ob
  g.mu.RLock();iris:=g.iris;g.mu.RUnlock();if iris==nil||!iris.Ready(){return nil,errors.New("Iris transport is not connected")};return iris.Action(ctx,p)
 }
 var irisItemPath=regexp.MustCompile("^/direct_v2/threads/([0-9]+)/items/([^/]+)$")
-func(g *Gateway) runIris(ctx context.Context,c *instagram.Client,s instagram.Session,inbox instagram.Object){
+func(g *Gateway) runIris(ctx context.Context,c *instagram.Client,s instagram.Session,inbox instagram.Object,readAgent *autoReadAgent){
  key:=s.AccountID+"#iris";seq,snapshot,e:=g.store.Cursor(ctx,key);if e!=nil{g.failure(e);return}
  if seq==0{seq=instagram.Int(inbox["iris_inactive_subscription_uq_seq_id"]);snapshot=instagram.Int(inbox["snapshot_at_ms"]);if seq<=0{g.failure(instagram.ErrDrift);return};if e=g.store.ResetCursor(ctx,key,seq,snapshot);e!=nil{g.failure(e);return}
   if e=g.store.Save(ctx,s.AccountID,0,0,s.AccountID+":iris:"+instagram.ID(),"stream.resnapshot",map[string]string{"warning":"Iris cursor initialized; possible gap or cross-transport duplicate. Compare inbox."},g.Target());e!=nil{g.failure(e);return}
@@ -48,7 +48,7 @@ func(g *Gateway) runIris(ctx context.Context,c *instagram.Client,s instagram.Ses
      }
     }
     eid:="";if event!=""{eid=s.AccountID+":"+event+":"+id}else if extra,body:=extendedIris(op);extra!=""{event=extra;data=body;eid=derivedID(s.AccountID,event,"iris",p.Seq,ordinal,body)}
-    if event!=""{if e:=g.store.Save(ctx,s.AccountID,0,0,eid,event,data,g.Target());e!=nil{return e}}
+    if event!=""{if e:=g.store.Save(ctx,s.AccountID,0,0,eid,event,data,g.Target());e!=nil{return e};if event=="message.received"&&instagram.Str(op["op"])=="add"{if body,ok:=data.(map[string]any);ok{if typ:=instagram.Str(body["content_type"]);typ=="text"||typ=="media"||typ=="voice_media"{readAgent.submit(thread,id,instagram.Str(body["sender_id"]),s.AccountID,func()int64{n,_:=body["timestamp_ms"].(int64);return n}())}}}}
     g.mu.Lock();g.deltaCount++;g.lastDelta=time.Now();if event==""{g.unknownCount++};g.mu.Unlock()
    }
    // Advance only after all patches were persisted. On crash, event IDs dedupe replay.

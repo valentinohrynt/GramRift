@@ -1707,6 +1707,39 @@
           }
         }
       }
+    },
+    "/app/auto-read": {
+      "get": {
+        "summary": "Read server auto-read preference",
+        "responses": {
+          "200": {
+            "description": "Preference"
+          }
+        }
+      },
+      "put": {
+        "summary": "Enable/disable opt-in bounded incoming-message auto-read",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved"
+          }
+        }
+      }
     }
   }
 }
