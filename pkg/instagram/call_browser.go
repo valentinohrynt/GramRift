@@ -7,7 +7,6 @@ import (
  "time"
 
  "github.com/chromedp/chromedp"
- "github.com/chromedp/cdproto/network"
 )
 
 // LocalBrowserCall is a visible Chrome window owned by the gateway. The
@@ -28,7 +27,8 @@ func(c *Client) BrowserCallThread(ctx context.Context,key string)(string,error){
  if viewer:=Str(t["viewer_id"]);viewer!=""&&viewer!=self{return "",ErrAuth}
  return id,nil
 }
-func StartLocalBrowserCall(root,request context.Context,profile,executable,account,thread,mode string)(*LocalBrowserCall,error){
+func StartLocalBrowserCall(root,request context.Context,profile,executable string,session Session,thread,mode string)(*LocalBrowserCall,error){
+ account:=session.AccountID
  if !ValidThreadID(account)||!ValidThreadID(thread)||(mode!="voice"&&mode!="video"){return nil,ErrDrift}
  opts:=append([]chromedp.ExecAllocatorOption{},chromedp.DefaultExecAllocatorOptions[:]...)
  opts=append(opts,chromedp.UserDataDir(profile),chromedp.Flag("headless",false),chromedp.Flag("lang","en-US"),chromedp.Flag("mute-audio",false))
@@ -41,12 +41,9 @@ func StartLocalBrowserCall(root,request context.Context,profile,executable,accou
  start,stopStart:=context.WithTimeout(request,30*time.Second);defer stopStart()
  abort:=context.AfterFunc(start,cancel);defer abort()
  path:="/direct/t/"+thread+"/"
- if e:=chromedp.Run(browser,network.Enable(),chromedp.Navigate(Origin+path));e!=nil{return nil,errors.New("visible Chrome could not open the native conversation; use a desktop host")}
- if e:=chromedp.Run(browser,chromedp.ActionFunc(func(ctx context.Context)error{
-  all,e:=network.GetCookies().Do(ctx);if e!=nil{return e};got:=""
-  for _,v:=range all{d:=strings.TrimPrefix(v.Domain,".");if v.Name=="ds_user_id"&&(d=="instagram.com"||d=="www.instagram.com"){if got!=""&&got!=v.Value{return ErrAuth};got=v.Value}}
-  if got!=account{return ErrAuth};return nil
- }));e!=nil{return nil,errors.New("native browser account not confirmed; reconnect through GramRift")}
+ if e:=restoreBrowserSession(browser,session);e!=nil{return nil,e}
+ if e:=chromedp.Run(browser,chromedp.Navigate(Origin+path));e!=nil{return nil,errors.New("visible Chrome could not open the native conversation; use a desktop host")}
+ if e:=verifyBrowserAccount(browser,account);e!=nil{return nil,errors.New("Instagram rejected restored session; reconnect matching account")}
  cfg:=JSON(Object{"path":path,"mode":mode})
  js:=`(() => {const cfg=`+cfg+`;if(location.origin!=='https://www.instagram.com'||location.pathname.replace(/\/$/,'')!==cfg.path.replace(/\/$/,''))return 'wrong_thread';
  const names=cfg.mode==='voice'?['audio call','voice call','start audio call','start voice call']:['video call','start video call'];
