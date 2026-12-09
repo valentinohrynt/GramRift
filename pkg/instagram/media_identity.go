@@ -68,4 +68,4 @@ func(c *Client) findOwnProfileIdentity(ctx context.Context,account,pk,code strin
  return MediaIdentity{},ErrValidationPostRequired
 }
 
-func mediaTypeCode(v any)int{switch n:=v.(type){case int:return n;case int64:if n>=0&&n<=100{return int(n)}};return Int(v)}
+func mediaTypeCode(v any)int64{if n,ok:=v.(int);ok{return int64(n)};if n,ok:=v.(int64);ok{return n};return Int(v)}
