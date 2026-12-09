@@ -30,3 +30,11 @@ func TestPublishedReadbackRejectsConflictingCompositeOwner(t *testing.T){
  raw:=Object{"items":[]any{Object{"id":"123_999","media_type":1,"user":Object{"pk":"456"}}}}
  if publishedReadback(raw,"feed","123","456")["status"]=="verified"{t.Fatal("conflicting owner accepted")}
 }
+
+func TestOwnedProfileMediaPresenceIsNotPublicationReceipt(t *testing.T){
+ raw:=Object{"items":[]any{Object{"pk":"123","media_type":8,"user":Object{"pk":"456"},"code":"B"}}}
+ for _,tc:=range []struct{account,id,want string}{{"456","123","visible"},{"456","124","not_observed"},{"999","123","not_observed"}}{
+  v:=ownedProfileMediaPresence(raw,tc.account,tc.id)
+  if v["status"]!=tc.want||v["request_id"]!=nil||v["verification_required"]!=nil{t.Fatal(v)}
+ }
+}

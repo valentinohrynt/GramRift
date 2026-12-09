@@ -60,6 +60,16 @@ func(s *socialService) webPublishRoutes(mux *http.ServeMux,current func(*http.Re
   if _,e=os.Stat(webSchedulePath(p,account,id));!os.IsNotExist(e){fail(w,409,"request ID already scheduled or journal unavailable");return}
   code,out:=executeWebPublish(r.Context(),p,c,account,id,kind,caption,assets,cover);write(w,code,out)
  })
+ mux.HandleFunc("GET /social/web/owned-media-presence",func(w http.ResponseWriter,r *http.Request){
+  if _,ok:=requestOperator(r);ok{fail(w,403,"administrator required");return}
+  p:=current(r);account:=p.g.Account();id:=r.URL.Query().Get("media_id")
+  if !instagram.ValidThreadID(account)||r.URL.Query().Get("account_id")!=account||!instagram.ValidSocialID(id){fail(w,400,"matching connected account and media ID required");return}
+  if !s.lock(p.id){fail(w,409,"social worker busy");return};defer s.unlock(p.id)
+  c,e:=p.g.Client();if e!=nil{fail(w,409,"web session unavailable");return}
+  out,e:=c.CheckOwnedProfileMedia(r.Context(),account,id)
+  if e!=nil{if errors.Is(e,instagram.ErrRate){fail(w,429,"Instagram rate limited; stop requests")}else{fail(w,502,"Own profile read: "+instagram.SocialErrorCategory(e))};return}
+  if p.g.Account()!=account{fail(w,409,"account changed");return};write(w,200,out)
+ })
  mux.HandleFunc("GET /social/web/publish-receipts",func(w http.ResponseWriter,r *http.Request){
   if _,ok:=requestOperator(r);ok{fail(w,403,"administrator required");return}
   p:=current(r);account:=p.g.Account()

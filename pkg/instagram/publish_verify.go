@@ -64,3 +64,21 @@ func(c *Client) OwnedDeletionTarget(ctx context.Context,kind,id string)(string,e
  if Str(out["status"])!="verified"||Str(out["permalink"])==""{return "",ErrRecipient}
  return Str(out["permalink"]),nil
 }
+
+// CheckOwnedProfileMedia reads the connected account's profile grid once.
+// This verifies current presence, not who originally published the item.
+// It does not create or modify publication receipts or replay a mutation.
+func(c *Client) CheckOwnedProfileMedia(ctx context.Context,account,id string)(Object,error){
+ if !ValidThreadID(account)||account!=c.Session().AccountID{return nil,ErrAuth}
+ if !ValidSocialID(id){return nil,ErrRecipient}
+ parts:=strings.Split(id,"_");if len(parts)==2&&parts[1]!=account{return nil,ErrRecipient}
+ raw,e:=c.SocialRead(ctx,"user-feed",account,"");if e!=nil{return nil,e}
+ if c.Session().AccountID!=account{return nil,ErrAuth}
+ return ownedProfileMediaPresence(raw,account,parts[0]),nil
+}
+func ownedProfileMediaPresence(raw Object,account,pk string)Object{
+ v:=publishedReadback(raw,"feed",pk,account)
+ out:=Object{"status":"not_observed","media_id":pk,"source":"own_profile"}
+ if v["status"]=="verified"{out["status"]="visible";if link:=Str(v["permalink"]);link!=""{out["permalink"]=link}}
+ return out
+}
