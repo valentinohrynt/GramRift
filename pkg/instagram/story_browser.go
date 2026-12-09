@@ -3,6 +3,8 @@ package instagram
 import (
  "context"
  "errors"
+ "fmt"
+ "os"
  "net/url"
  "strings"
  "time"
@@ -34,8 +36,9 @@ func BrowserStoryAction(ctx context.Context,profile,executable string,session Se
  target,e:=url.Parse(storyURL);if e!=nil||target.Scheme!="https"||target.Host!="www.instagram.com"||target.RawQuery!=""||target.Fragment!=""||target.User!=nil{return nil,ErrDrift}
  p:=strings.Split(strings.Trim(target.Path,"/"),"/");if len(p)!=3||p[0]!="stories"||!usernamePattern.MatchString(p[1])||!ValidThreadID(p[2])||!ValidThreadID(account){return nil,ErrDrift}
  if action!="story-reply"&&action!="story-comment"{return nil,ErrDrift}
+ debug:=os.Getenv("GRAMRIFT_STORY_BROWSER_DEBUG")=="1"
  opts:=append([]chromedp.ExecAllocatorOption{},chromedp.DefaultExecAllocatorOptions[:]...)
- opts=append(opts,chromedp.UserDataDir(profile),chromedp.Flag("lang","en-US"),chromedp.Flag("headless",true),chromedp.WindowSize(1440,900))
+ opts=append(opts,chromedp.UserDataDir(profile),chromedp.Flag("lang","en-US"),chromedp.Flag("headless",!debug),chromedp.WindowSize(1440,900))
  if executable!=""{opts=append(opts,chromedp.ExecPath(executable))}
  work,cancel:=context.WithTimeout(ctx,45*time.Second);defer cancel()
  alloc,stop:=chromedp.NewExecAllocator(work,opts...);defer stop()
@@ -55,15 +58,16 @@ func BrowserStoryAction(ctx context.Context,profile,executable string,session Se
    const st=getComputedStyle(e),r=e.getBoundingClientRect();if(st.visibility!=='visible'||st.display==='none'||r.width<1||r.height<1)return false;
    const left=Math.max(0,r.left),right=Math.min(innerWidth,r.right),top=Math.max(0,r.top),bottom=Math.min(innerHeight,r.bottom);
    if(right<=left||bottom<=top)return false;
-   const hit=document.elementFromPoint((left+right)/2,(top+bottom)/2);return !!hit&&(hit===e||e.contains(hit));
+   return [0.25,0.5,0.75].some(f=>{const hit=document.elementFromPoint(left+(right-left)*f,(top+bottom)/2);return !!hit&&(hit===e||e.contains(hit))});
   };
   const norm=s=>String(s||'').trim().toLowerCase().replace(/[. …:]+$/g,'').replace(/\s+/g,' ');
-  const label=e=>[e.getAttribute('aria-label'),e.getAttribute('placeholder'),e.getAttribute('data-placeholder'),e.getAttribute('aria-placeholder')].map(norm).filter(Boolean);
+  const label=e=>[e.getAttribute('aria-label'),e.getAttribute('placeholder'),e.getAttribute('data-placeholder'),e.getAttribute('aria-placeholder'),...(e.getAttribute('aria-labelledby')||'').split(/\s+/).filter(Boolean).map(id=>document.getElementById(id)?.textContent)].map(norm).filter(Boolean);
   const accepted=cfg.action==='story-reply'?['send message','reply to story','reply to this story','reply to','reply','kirim pesan','balas','balas ke']:['add a comment','write a comment','comment on this story','add comment','tulis komentar','tambahkan komentar'];
   const user=cfg.username.toLowerCase();
   const match=l=>accepted.includes(l)||cfg.action==='story-reply'&&['reply to '+user,'reply to @'+user,'balas ke '+user,'balas ke @'+user,'balas '+user,'balas @'+user].includes(l);
+  const displayReply=(e,l)=>cfg.action==='story-reply'&&e.tagName==='TEXTAREA'&&/^(reply to|balas ke) .+$/i.test(l)&&!/(comment|komentar)/i.test(l);
   const fields='textarea,input:not([type]),input[type=text],[contenteditable=true]';
-  const candidates=[...document.querySelectorAll(fields)].filter(e=>visible(e)&&!e.readOnly&&label(e).some(match));
+  const candidates=[...document.querySelectorAll(fields)].filter(e=>visible(e)&&!e.readOnly&&label(e).some(l=>match(l)||displayReply(e,l)));
   if(candidates.length===1){const e=candidates[0];if((e.value??e.textContent??'').trim())return 'nonempty';e.setAttribute('data-gramrift-story-input','1');e.focus();return 'ready'}
   if(candidates.length>1)return 'ambiguous';
   if(cfg.action==='story-comment'){
@@ -82,7 +86,8 @@ func BrowserStoryAction(ctx context.Context,profile,executable string,session Se
   if state=="ambiguous"||state=="nonempty"||state=="wrong_story"{break}
   select{case <-work.Done():return nil,mediaFailure("browser","native Story control unavailable; nothing submitted",false,nil);case <-time.After(300*time.Millisecond):}
  }
- if !ready{reason:="native Story composer unavailable";switch lastState{case "ambiguous":reason="multiple visible Story composers";case "nonempty":reason="native composer already contains text";case "wrong_story":reason="Instagram navigated away from the exact Story";case "browser_evaluation_failed":reason="browser composer inspection failed"};return nil,mediaFailure("browser",reason+"; nothing submitted",false,ErrDrift)}
+ if debug{diag:=inspectStoryBrowser(browser,target.Path);select{case <-work.Done():case <-time.After(12*time.Second):};return nil,mediaFailure("browser","diagnostic only; nothing submitted; "+diag,false,ErrDrift)}
+ if !ready{reason:="native Story composer unavailable";switch lastState{case "ambiguous":reason="multiple visible Story composers";case "nonempty":reason="native composer already contains text";case "wrong_story":reason="Instagram navigated away from the exact Story";case "browser_evaluation_failed":reason="browser composer inspection failed"};return nil,mediaFailure("browser",reason+"; nothing submitted; "+inspectStoryBrowser(browser,target.Path),false,ErrDrift)}
  if e=chromedp.Run(browser,chromedp.SendKeys(`[data-gramrift-story-input="1"]`,text,chromedp.ByQuery));e!=nil{return nil,mediaFailure("browser","could not fill native Story composer; nothing submitted",false,nil)}
  if e=verifyAccount();e!=nil{return nil,mediaFailure("browser","browser account changed; nothing submitted",false,ErrAuth)}
  args:=JSON(Object{"path":target.Path,"action":action,"text":text})
@@ -112,4 +117,33 @@ func BrowserStoryAction(ctx context.Context,profile,executable string,session Se
  // Allow the native client to finish the actual request before closing.
  select{case <-work.Done():case <-time.After(3*time.Second):}
  return Object{"status":"submitted_unverified","verification_required":true,"outcome_unknown":true,"transport":"native_browser","action":action},nil
+}
+
+// Diagnostic output is deliberately structural: no HTML, usernames, text,
+// URLs, cookies, page screenshots or account credentials leave the browser.
+type storyBrowserInspection struct{
+ Route string `json:"route"`
+ Fields int `json:"fields"`
+ Visible int `json:"visible"`
+ ReplyLike int `json:"replyLike"`
+ CommentLike int `json:"commentLike"`
+ Dialogs int `json:"dialogs"`
+ Media int `json:"media"`
+ Password bool `json:"password"`
+}
+func(d storyBrowserInspection)summary()string{
+ if d.Route!="exact_story"&&d.Route!="other_story"&&d.Route!="login"&&d.Route!="challenge"&&d.Route!="other"{d.Route="unknown"}
+ return fmt.Sprintf("route=%s fields=%d visible=%d reply=%d comment=%d dialogs=%d media=%d login=%t",d.Route,d.Fields,d.Visible,d.ReplyLike,d.CommentLike,d.Dialogs,d.Media,d.Password)
+}
+func inspectStoryBrowser(ctx context.Context,path string)string{
+ var d storyBrowserInspection
+ js:=`(() => {
+ const expected=`+JSON(path)+`,p=location.pathname.replace(/\/$/,'');
+ const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return !!e.getClientRects().length&&s.visibility==='visible'&&s.display!=='none'&&r.width>0&&r.height>0&&r.right>0&&r.bottom>0&&r.left<innerWidth&&r.top<innerHeight&&!e.closest('[inert],[aria-hidden="true"]')};
+ const fields=[...document.querySelectorAll('textarea,input:not([type]),input[type=text],[contenteditable=true]')],shown=fields.filter(visible);
+ const labels=e=>[e.getAttribute('aria-label'),e.getAttribute('placeholder'),e.getAttribute('data-placeholder'),e.getAttribute('aria-placeholder')].filter(Boolean).join(' ').toLowerCase();
+ return {route:location.origin!=='https://www.instagram.com'?'other':p===expected.replace(/\/$/,'')?'exact_story':p.startsWith('/stories/')?'other_story':p.startsWith('/accounts/login')?'login':/challenge|checkpoint/.test(p)?'challenge':'other',fields:fields.length,visible:shown.length,replyLike:shown.filter(e=>/reply|balas|send message|kirim pesan/.test(labels(e))).length,commentLike:shown.filter(e=>/comment|komentar/.test(labels(e))).length,dialogs:[...document.querySelectorAll('[role=dialog],dialog')].filter(visible).length,media:[...document.querySelectorAll('video,img')].filter(visible).length,password:[...document.querySelectorAll('input[type=password]')].some(visible)};
+ })()`
+ if e:=chromedp.Run(ctx,chromedp.Evaluate(js,&d));e!=nil{return "browser inspection unavailable"}
+ return d.summary()
 }
