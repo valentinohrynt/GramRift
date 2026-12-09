@@ -27,6 +27,7 @@ type Client struct {
  tokenAt time.Time
  req uint64
  rateUntil time.Time
+ adaptive *AdaptiveRegistry
 }
 func NewClient(s Session,p Profile)(*Client,error){
  if !s.Valid(){return nil,ErrAuth}
@@ -97,8 +98,10 @@ func (c *Client) Query(ctx context.Context,id,name string,vars Object)(Object,er
 func(c *Client) queryReferer(ctx context.Context,id,name string,vars Object,referer string)(Object,error){
  return c.queryAtPath(ctx,id,name,vars,referer,"/api/graphql")
 }
-func(c *Client) queryAtPath(ctx context.Context,id,name string,vars Object,referer,path string)(Object,error){
+func(c *Client) queryAtPath(ctx context.Context,id,name string,vars Object,referer,path string)(result Object,err error){
  c.mu.Lock();defer c.mu.Unlock()
+ probe,_:=ctx.Value(adaptiveProbeKey{}).(bool)
+ if !probe&&c.adaptive!=nil{id=c.adaptive.resolve(name,path,id);defer func(){c.adaptive.observe(name,path,id,err)}()}
  if e:=c.refreshTokens(ctx);e!=nil{return nil,e}
  s:=c.sessionLocked();t:=c.tokens;c.req++
  sum:=0;for _,r:=range t["fb_dtsg"]{sum+=int(r)}
