@@ -28,7 +28,7 @@ type WebCaptureReport struct{
 }
 const webCaptureSchema="gramrift.web-capture"
 func supportedWebCaptureSchema(s string)bool{return s==webCaptureSchema||s=="gramrift.web-capture.v1"}
-var webCaptureFlows=[]string{"all","inbox","messages","message-actions","groups","requests","stories","story-reply","story-comments","story-delete","feed","feed-delete","publisher","reels","reel-delete","carousel","notes","collections","stickers","presence","people","notifications","calls","realtime","commerce"}
+var webCaptureFlows=[]string{"all","inbox","messages","message-actions","groups","requests","stories","story-reply","story-comments","story-delete","feed","feed-delete","publisher","reels","reel-delete","carousel","carousel-delete","notes","collections","stickers","presence","people","notifications","calls","realtime","commerce"}
 func WebCaptureFlows()[]string{return append([]string{},webCaptureFlows...)}
 func ValidCaptureFlow(flow string)bool{for _,v:=range webCaptureFlows{if v==flow{return true}};return false}
 func webCaptureFile(dir,account string)string{return filepath.Join(dir,"capture-latest-"+account+".json")}
@@ -90,7 +90,7 @@ func captureNavigation(flow string,targets []string)(string,error){
  p:=strings.Split(strings.Trim(u.Path,"/"),"/")
  switch flow{
  case "story-delete":if len(p)!=3||p[0]!="stories"||!usernamePattern.MatchString(p[1])||!ValidThreadID(p[2]){return "",ErrDrift}
- case "feed-delete","reel-delete":
+ case "feed-delete","reel-delete","carousel-delete":
   expected:="p";if flow=="reel-delete"{expected="reel"}
   if len(p)!=2||p[0]!=expected||!validationPostToken.MatchString(p[1]){return "",ErrDrift}
  default:return "",ErrDrift

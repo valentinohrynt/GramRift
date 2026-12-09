@@ -103,6 +103,18 @@ func(s *socialService) routes(mux *http.ServeMux,current func(*http.Request)*run
  })
  mux.HandleFunc("GET /social/web/call-browser",func(w http.ResponseWriter,r *http.Request){p:=current(r);write(w,200,p.g.BrowserCallStatus(p.g.Account()))})
  mux.HandleFunc("POST /social/web/call-browser/stop",func(w http.ResponseWriter,r *http.Request){p:=current(r);var in struct{ID string `json:"call_id"`;Account string `json:"account_id"`;Confirm bool `json:"confirm"`};if safeInput(r,&in)!=nil||!in.Confirm||!instagram.ValidThreadID(in.Account)||in.Account!=p.g.Account()||in.ID==""{fail(w,400,"matching account and confirmation required");return};if e:=p.g.StopBrowserCall(in.Account,in.ID);e!=nil{fail(w,409,e.Error());return};write(w,202,map[string]string{"status":"closing_browser"})})
+ mux.HandleFunc("POST /social/web/owned-media-delete",func(w http.ResponseWriter,r *http.Request){
+  if _,ok:=requestOperator(r);ok{fail(w,403,"administrator required");return}
+  p:=current(r);var in struct{Account string `json:"account_id"`;Media string `json:"media_id"`;Kind string `json:"kind"`;Confirm bool `json:"confirm"`;Experimental bool `json:"experimental"`}
+  if safeInput(r,&in)!=nil||!in.Confirm||!in.Experimental||!instagram.ValidThreadID(in.Account)||in.Account!=p.g.Account()||!instagram.ValidSocialID(in.Media){fail(w,400,"explicit confirmation of exact owned media required");return}
+  if !s.lock(p.id){fail(w,409,"social worker busy");return};defer s.unlock(p.id)
+  c,e:=p.g.Client();if e!=nil||c.Session().AccountID!=in.Account{fail(w,409,"connected account required");return}
+  evidence,ok:=instagram.OwnedDeleteCapabilities(p.dir,in.Account)[in.Kind]
+  if !ok||evidence==""{write(w,409,map[string]any{"error":"Native delete contract awaiting exact matching local capture; no deletion submitted","outcome_unknown":false});return}
+  out,e:=c.DeleteOwnedPost(r.Context(),in.Account,in.Kind,in.Media,evidence)
+  if e!=nil{status:=502;if errors.Is(e,instagram.ErrRate){status=429};stage,reason,unknown:=instagram.ExplainMediaError(e);if stage==""{reason=instagram.SocialErrorCategory(e)};write(w,status,map[string]any{"error":reason,"outcome_unknown":unknown});return}
+  if p.g.Account()!=in.Account{write(w,409,map[string]any{"error":"account changed; inspect Instagram","outcome_unknown":true});return};write(w,200,out)
+ })
  mux.HandleFunc("POST /social/web/story-delete",func(w http.ResponseWriter,r *http.Request){
   if _,ok:=requestOperator(r);ok{fail(w,403,"administrator required");return}
   p:=current(r);var in struct{Account string `json:"account_id"`;Media string `json:"media_id"`;Confirm bool `json:"confirm"`;Experimental bool `json:"experimental"`}

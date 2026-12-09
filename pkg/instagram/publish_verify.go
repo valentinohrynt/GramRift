@@ -62,7 +62,10 @@ func publishedReadback(raw Object,kind,pk,account string)Object{
 
 // OwnedDeletionTarget resolves exact readable owned media. No mutation is sent.
 func(c *Client) OwnedDeletionTarget(ctx context.Context,kind,id string)(string,error){
- switch kind{case "feed","reel","story":default:return "",ErrDrift}
+ switch kind{case "feed","reel","carousel":
+  account:=c.Session().AccountID;parts:=strings.Split(id,"_");if !ValidSocialID(id)||len(parts)==2&&parts[1]!=account{return "",ErrRecipient}
+  m,e:=c.findOwnProfileIdentity(ctx,account,parts[0],"");if e!=nil{return "",e};if m.Kind!=kind{return "",ErrRecipient};return m.permalink(),nil
+ case "story":default:return "",ErrDrift}
  out,e:=c.VerifyPublishedWeb(ctx,kind,id);if e!=nil{return "",e}
  if Str(out["status"])!="verified"||Str(out["permalink"])==""{return "",ErrRecipient}
  return Str(out["permalink"]),nil

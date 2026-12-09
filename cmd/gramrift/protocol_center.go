@@ -13,7 +13,7 @@ import (
 func protocolCenterRoutes(mux *http.ServeMux,current func(*http.Request)*runtimeProfile,d *doctor){
  admin:=func(w http.ResponseWriter,r *http.Request)bool{if _,ok:=requestOperator(r);ok{fail(w,403,"administrator required");return false};return true}
  mux.HandleFunc("GET /app/protocol-center",func(w http.ResponseWriter,r *http.Request){
-  if !admin(w,r){return};p:=current(r);v:=p.g.ProtocolCaptureStatus();v["validation_posts"]=validationPublicationReceipts(p.dir,p.g.Account())
+  if !admin(w,r){return};p:=current(r);v:=p.g.ProtocolCaptureStatus();v["validation_posts"]=validationPublicationReceipts(p.dir,p.g.Account());v["native_delete_contracts"]=instagram.OwnedDeleteCapabilities(p.dir,p.g.Account())
   if c,e:=p.g.Client();e==nil{v["registry"]=c.AdaptiveSnapshot()}else{v["registry"]=instagram.Object{"available":false}}
   write(w,200,v)
  })
@@ -28,7 +28,7 @@ func protocolCenterRoutes(mux *http.ServeMux,current func(*http.Request)*runtime
  mux.HandleFunc("POST /app/protocol-center/delete-capture",func(w http.ResponseWriter,r *http.Request){
   if !admin(w,r){return};p:=current(r)
   var in struct{Account string `json:"account_id"`;Kind string `json:"kind"`;Media string `json:"media_id"`;Confirm bool `json:"confirm"`}
-  if safeInput(r,&in)!=nil||!in.Confirm||!instagram.ValidThreadID(in.Account)||in.Account!=p.g.Account()||!instagram.ValidSocialID(in.Media)||(in.Kind!="feed"&&in.Kind!="reel"&&in.Kind!="story"){fail(w,400,"confirmed exact own media and matching account required");return}
+  if safeInput(r,&in)!=nil||!in.Confirm||!instagram.ValidThreadID(in.Account)||in.Account!=p.g.Account()||!instagram.ValidSocialID(in.Media)||(in.Kind!="feed"&&in.Kind!="reel"&&in.Kind!="story"&&in.Kind!="carousel"){fail(w,400,"confirmed exact own media and matching account required");return}
   c,e:=p.g.Client();if e!=nil||c.Session().AccountID!=in.Account{fail(w,409,"connected account required");return}
   target,e:=c.OwnedDeletionTarget(r.Context(),in.Kind,in.Media);if e!=nil{fail(w,409,"ownership or exact media not confirmed; use manual capture instead");return}
   flow:=in.Kind+"-delete"

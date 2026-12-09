@@ -263,7 +263,7 @@ func captureDeleteTemplate(raw string)(string,string){
  parts:=strings.Split(strings.Trim(u.Path,"/"),"/")
  if len(parts)<5||parts[0]!="api"||parts[1]!="v1"||parts[len(parts)-1]!="delete"{return "",""}
  prefix:=strings.Join(parts[:len(parts)-2],"/")
- switch prefix{case "api/v1/web/media","api/v1/web","api/v1/media":default:return "",""}
+ switch prefix{case "api/v1/web/create","api/v1/web/media","api/v1/web","api/v1/media":default:return "",""}
  token:=parts[len(parts)-2]
  idFormat:=deletionIDFormat(token)
  // Long opaque identifiers are diagnostic only; never decode or replay them.
@@ -281,7 +281,7 @@ func captureDeletePathShape(raw string)string{
  if len(p)<4||len(p)>16||p[0]!="api"||p[1]!="v1"||(p[2]!="web"&&p[2]!="media")||p[len(p)-1]!="delete"{return ""}
  out:=append([]string{},p[:3]...)
  for _,s:=range p[3:len(p)-1]{
-  switch s{case "media","posts","post","reels","clips","story","stories":out=append(out,s);continue}
+  switch s{case "create","media","posts","post","reels","clips","story","stories":out=append(out,s);continue}
   if kind:=deletionIDFormat(s);kind!=""{out=append(out,"{"+kind+"}");continue}
   if len(s)>12&&validationPostToken.MatchString(s){out=append(out,"{opaque}");continue}
   if s==""{out=append(out,"{empty}");continue}
