@@ -18,3 +18,28 @@ Protocol changes should be reviewed with sanitized fixtures, unit tests, authori
 - Multi-day stability test before relying on production.
 
 The main branch supports isolated accounts, experimental native DGW/Iris, media, pagination, message actions and group controls. Each profile has an optional validated protocol.json registry editable in Overview while disconnected. Only known numeric GraphQL document IDs and version can change; no arbitrary URLs or operation names. Reset restores built-ins. A change requires new live testing and may be incompatible with existing cursor state. No automated protocol discovery or repair is claimed.
+
+
+## Adaptive Protocol Center
+
+Open **More → Protocol Center** as the administrator. The existing disconnected-only DM registry remains separate and compatible. The new optional account-scoped registry observes live GraphQL request results and normalized native REST request results (not a full semantic success or end-to-end test). Authentication, rate limiting, transport errors and suspected contract incompatibility are distinct. Health counters are in memory for the current connection. A warning/error in Alerts can open Protocol Center with a suggested feature flow; it does not open Instagram or repeat the failed operation.
+
+### General capture
+
+Choose a flow (or All), grant consent and start capture. A visible Chrome window opens on the GramRift host, using its existing connected, authorized Instagram session. Perform the desired action in the native site yourself, then Stop and save. Capture is capped at three minutes; the latest report is checkpointed every two seconds and up to 12 completed reports per profile/account are retained. The flow selector labels the experiment, not a request filter or automated scenario. If the browser/account cannot be verified, the capture fails. A desktop or configured browser viewer is required.
+
+Coverage includes observed first-party GraphQL operations and known REST families for inbox, messaging, message actions, group controls, requests, Stories, Feed, Reels, mixed carousel, Notes, collections, stickers, presence, people, notifications, calls, realtime and commerce. The recorder stores normalized paths, operation/document IDs, allowlisted request field names and type shapes, HTTP status, response content category, bounded JSON response shapes (up to 40 reads), and WebSocket frame direction/type/size. The report is capped at 240 records, with a separate 60-frame WebSocket budget. It observes one browser target; new tabs/popups, unknown endpoint families, encrypted/binary payloads, WebRTC media and features absent from the desktop web client are not decoded or guaranteed. The standalone automated Feed/Reel/Carousel script remains available. No raw headers, tokens, cookies, private messages, media bytes, raw response bodies or arbitrary dynamic path/field values are persisted. Review before sharing.
+
+### Adaptive update policy
+
+The first hot-reload targets are the explicitly allowlisted modern Story read and Post read GraphQL contracts on /api/graphql. A completed local capture with matching name/path/document and HTTP 200 is required. A candidate must pass an actual read using the existing request builder and decoder: the connected account's own Story batch or an explicitly provided numeric owned post ID. The user can select Validate & activate, or opt in to automatically validate unique eligible read candidates after a capture. Nothing is inferred from a mutation's HTTP 200. Mutation, upload, call and realtime protocol changes require review and a code release; no self-modifying Go source, automatic patch deployment, request replay, challenge bypass or rate limit evasion.
+
+The registry persists per account within the selected profile, with bounded version history. Activation is local and atomic, no gateway restart. On explicit required-variable/field mismatch a changed read contract rolls back to its previous validated ID or compiled baseline; no automatic retry is triggered by that rollback. Manual rollback is also available. A prior validated contract may itself be stale. The existing Story read fallback behavior is unchanged. A damaged adaptive registry leaves the normal compiled engine available but disables adaptive overrides.
+
+### Doctor BYOK
+
+Protocol Center uses the existing Doctor model/key, quota, provider and explicit consent. Only filtered operation/endpoint metadata, bounded structural shapes, status and observed health are submitted. Doctor provides advisory analysis and reviewable suggestions, not executable instructions. No second API key or mandatory AI dependency is needed.
+
+### Current boundaries
+
+This implementation is an initial adaptive maintenance layer, not a universal self-healing client. General browser capture requires user operation; automatic capture of native request metadata is observational. Only the two read operations above support validated hot reload. Additional contracts need operation-specific semantic tests before adding them. Native browser success and fixture tests do not prove live gateway compatibility.
