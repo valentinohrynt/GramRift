@@ -86,8 +86,8 @@ func readWebPublishPending(path string,v *webPublishPending)error{b,e:=os.ReadFi
 func executeWebPublish(ctx context.Context,p *runtimeProfile,c *instagram.Client,account,id,kind,caption string,assets []instagram.PublishPhotoAsset,cover instagram.PublishPhotoAsset)(int,instagram.Object){
   dir:=filepath.Join(p.dir,"web-publish",account);if e:=os.MkdirAll(dir,0700);e!=nil{return 500,instagram.Object{"error":"publish journal unavailable"}}
   pending:=filepath.Join(dir,"pending.json");receipt:=filepath.Join(dir,"receipt-"+id+".json")
-  if _,e=os.Stat(pending);!os.IsNotExist(e){return 409,instagram.Object{"error":"pending publish or journal error; inspect Instagram and resolve before publishing again"}}
-  if _,e=os.Stat(receipt);!os.IsNotExist(e){return 409,instagram.Object{"error":"request ID already used or receipt unavailable"}}
+  if _,e:=os.Stat(pending);!os.IsNotExist(e){return 409,instagram.Object{"error":"pending publish or journal error; inspect Instagram and resolve before publishing again"}}
+  if _,e:=os.Stat(receipt);!os.IsNotExist(e){return 409,instagram.Object{"error":"request ID already used or receipt unavailable"}}
   if e:=atomicJSON(pending,webPublishPending{id,account,kind,time.Now().UTC()});e!=nil{return 500,instagram.Object{"error":"cannot persist pending publish"}}
   if p.g.Account()!=account{_ = os.Remove(pending);return 409,instagram.Object{"error":"account changed"}}
   var out instagram.Object
