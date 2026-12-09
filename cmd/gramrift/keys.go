@@ -16,7 +16,7 @@ func openKeys(dir string)(*keyStore,error){
 }
 func(k *keyStore) list()[]appKey{k.mu.RLock();defer k.mu.RUnlock();out:=append([]appKey{},k.keys...);for i:=range out{out[i].Hash=""};return out}
 func(k *keyStore) create(label,profile,scope string)(appKey,string,error){
- label=strings.TrimSpace(label);if len(label)==0||len(label)>100||(scope!="read"&&scope!="send"){return appKey{},"",errors.New("invalid key label or scope")}
+ label=strings.TrimSpace(label);if len(label)==0||len(label)>100||(scope!="read"&&scope!="send"&&scope!="social"){return appKey{},"",errors.New("invalid key label or scope")}
  k.mu.Lock();defer k.mu.Unlock();if len(k.keys)>=100{return appKey{},"",errors.New("key limit reached")}
  secret,e:=randomSecret();if e!=nil{return appKey{},"",e};id:=secret[:16];token:="gr_"+secret;hash:=sha256.Sum256([]byte(token))
  a:=appKey{ID:id,Label:label,Profile:profile,Scope:scope,Created:time.Now().UTC(),Hash:hex.EncodeToString(hash[:])}
@@ -32,7 +32,8 @@ func(k *keyStore) match(token string)(appKey,bool){
 }
 func keyAllowed(a appKey,r *http.Request)bool{
  p:=r.URL.Path;if path.Clean(p)!=p||strings.Contains(p,"\\"){return false};path:=p
- if r.Method=="GET"{switch path{case "/app/status","/app/info","/app/events","/app/event-feed","/chats","/chats/page","/api/v1/status","/api/v1/inbox","/api/v1/events":return true};return strings.HasPrefix(path,"/media/")||strings.HasPrefix(path,"/messages/")||strings.HasPrefix(path,"/chat/")&&(strings.HasSuffix(path,"/messages")||strings.HasSuffix(path,"/history"))||strings.HasPrefix(path,"/api/v1/threads/")}
+ if r.Method=="GET"{if strings.HasPrefix(path,"/social/web/")||strings.HasPrefix(path,"/social/shared/")||strings.HasPrefix(path,"/social/meta/")||path=="/social/capabilities"||path=="/social/publisher/jobs"&&a.Scope=="social"{return true};switch path{case "/app/status","/app/info","/app/events","/app/event-feed","/chats","/chats/page","/api/v1/status","/api/v1/inbox","/api/v1/events":return true};return strings.HasPrefix(path,"/media/")||strings.HasPrefix(path,"/messages/")||strings.HasPrefix(path,"/chat/")&&(strings.HasSuffix(path,"/messages")||strings.HasSuffix(path,"/history"))||strings.HasPrefix(path,"/api/v1/threads/")}
+ if r.Method=="POST"&&a.Scope=="social"{switch path{case "/social/web/action","/social/meta/comment","/social/publisher/jobs":return true};return strings.HasPrefix(path,"/social/publisher/jobs/")&&strings.HasSuffix(path,"/action")}
  if r.Method=="POST"&&a.Scope=="send"{switch path{case "/send/message","/send/media","/api/v1/messages/text":return true}}
  return false
 }
