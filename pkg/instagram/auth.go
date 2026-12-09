@@ -52,7 +52,7 @@ func BrowserLogin(ctx context.Context, profile, executable string, state func(st
   client,e:=NewClient(s,DefaultProfile)
   if e!=nil{return Session{},e}
   _,e=client.Inbox(ctx)
-  if e==nil {return client.Session(),nil}
+  if e==nil {validated:=client.Session();_ =chromedp.Cancel(browser);return validated,nil}
   if errors.Is(e,ErrAuth){state("WAITING_FOR_VERIFICATION");continue}
   return Session{},e
  }
