@@ -15,5 +15,5 @@ func(g *Gateway) SetRegistry(r *instagram.Registry)error{
  if _,e=tmp.Write(b);e!=nil{tmp.Close();return e};if e=tmp.Sync();e!=nil{tmp.Close();return e};if e=tmp.Close();e!=nil{return e};return os.Rename(name,path)
 }
 func(g *Gateway) protocolVersion()string{r,e:=g.ProtocolRegistry();if e!=nil{return "invalid-registry"};return r.Version}
-func(g *Gateway) Retire()error{g.mu.Lock();defer g.mu.Unlock();if g.active{return errors.New("disconnect profile first")};g.retired=true;return nil}
+func(g *Gateway) Retire()error{if !g.browserMu.TryLock(){return errors.New("browser in use; close native browser first")};defer g.browserMu.Unlock();g.mu.Lock();defer g.mu.Unlock();if g.active{return errors.New("disconnect profile first")};g.retired=true;return nil}
 func(g *Gateway) Unretire(){g.mu.Lock();defer g.mu.Unlock();g.retired=false}
