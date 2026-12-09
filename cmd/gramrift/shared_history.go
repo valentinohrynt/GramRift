@@ -50,16 +50,17 @@ func sharedMediaID(data instagram.Object)string{
  var found string;var links []string;switch x:=data["links"].(type){case []string:links=x;case []any:for _,v:=range x{links=append(links,instagram.Str(v))}}
  for _,u:=range links{if id,e:=instagram.SocialMediaID(u);e==nil{if found!=""&&found!=id{return ""};found=id}};return found
 }
-func sharedPreview(data instagram.Object)[]instagram.Object{
+func sharedPreview(data instagram.Object,accounts ...string)[]instagram.Object{
  if data["type"]=="ephemeral"{return nil}
  s:=instagram.Obj(data["share"]);if s==nil{return nil}
  preview:=instagram.Object{"type":"shared preview","id":instagram.Str(data["message_id"]),"caption":instagram.Str(s["title"]),"attachments":[]instagram.Object{}}
  if desc:=instagram.Str(s["description"]);desc!=""{preview["caption"]=strings.TrimSpace(instagram.Str(preview["caption"])+"\n"+desc)}
  for _,k:=range []string{"url","target_url","canonical_url","permalink","link_url"}{u:=instagram.Str(s[k]);if _,e:=instagram.SocialMediaID(u);e==nil{preview["permalink"]=u;break}}
- if u:=instagram.Str(s["preview_url"]);instagram.CDNURL(u){preview["attachments"]=[]instagram.Object{{"type":"image","source_url":u}}}
- if preview["caption"]==""&&preview["permalink"]==nil&&len(preview["attachments"].([]instagram.Object))==0{return nil}
+ if u:=instagram.Str(s["preview_url"]);instagram.CDNURL(u){preview["attachments"]=[]instagram.Object{{"type":"image","source_url":u}};if len(accounts)>0{n:=instagram.Object{"item_type":"image","attachment":instagram.Object{"url":u,"item_type":"image"}};m:=instagram.Object{};instagram.NormalizeMessage(m,n,accounts[0]);preview["attachments"]=m["attachments"]}}
+ if preview["caption"]==""&&preview["permalink"]==nil&&preview["attachments"]!=nil&&len(attachmentPreviewRows(preview["attachments"]))==0{return nil}
  return []instagram.Object{preview}
 }
+func selectedShare(data instagram.Object,quoted bool)instagram.Object{if data["type"]=="ephemeral"{return nil};if !quoted{return data};q:=instagram.Obj(data["reply_to"]);if q["available"]!=true{return nil};return q}
 func(s *socialService) resolveShared(ctx context.Context,p *runtimeProfile,key,fbid,cursor,id string,quoted ...bool)(instagram.Object,error){
  account:=p.g.Account();if account==""{return nil,errors.New("account unavailable")}
  if id==""||len(id)>512{return nil,errSharedNotFound}
@@ -70,17 +71,18 @@ func(s *socialService) resolveShared(ctx context.Context,p *runtimeProfile,key,f
  c,e:=p.g.Client();if e!=nil{return nil,errors.New("account not connected")}
  // Old or sparsely journaled messages can be resolved on demand from the
  // exact thread/page displayed in the inbox, not by scanning the inbox.
- if sharedMediaID(data)==""&&key!=""{
+ wantQuote:=len(quoted)>0&&quoted[0];if key==""{key=instagram.Str(data["thread_key"])};if fbid==""{fbid=instagram.Str(data["thread_fbid"])}
+ if sharedMediaID(selectedShare(data,wantQuote))==""&&key!=""{
   n,e:=findSharedHistory(ctx,c,key,fbid,cursor,id)
   if e!=nil&&data==nil{return nil,e}
   if n!=nil{data=instagram.Object{"message_id":id,"source":"history_lookup"};instagram.NormalizeMessage(data,n,account)}
  }
  if p.g.Account()!=account{return nil,errors.New("account changed")}
  if data==nil{return nil,errSharedNotFound}
- if len(quoted)>0&&quoted[0]{q:=instagram.Obj(data["reply_to"]);if q==nil||q["available"]!=true{return nil,errors.New("quoted message context unavailable")};data=q}
+ if wantQuote{data=selectedShare(data,true);if data==nil{return nil,errors.New("quoted message context unavailable")}}
  if data["type"]=="ephemeral"{return nil,errors.New("ephemeral media is not available")}
  mediaID:=sharedMediaID(data)
- preview:=sharedPreview(data)
+ preview:=sharedPreview(data,account);for _,item:=range preview{if e=p.s.RegisterMessageMedia(ctx,account,item);e!=nil{return nil,e}}
  if mediaID==""{if len(preview)>0{return instagram.Object{"items":preview,"source":"message_preview","notice":"Only share preview is available; Instagram did not expose a resolvable post or Reel ID."},nil};return nil,errors.New("shared media metadata unavailable in the selected message")}
  raw,e:=c.SocialRead(ctx,"media",mediaID,"")
  if p.g.Account()!=account{return nil,errors.New("account changed")}
@@ -90,3 +92,5 @@ func(s *socialService) resolveShared(ctx context.Context,p *runtimeProfile,key,f
  for _,item:=range rows{if e=p.s.RegisterMessageMedia(ctx,account,item);e!=nil{return nil,e}}
  return instagram.Object{"items":rows,"source":"experimental_web"},nil
 }
+
+func attachmentPreviewRows(v any)[]any{switch x:=v.(type){case []any:return x;case []instagram.Object:r:=make([]any,len(x));for i,v:=range x{r[i]=v};return r};return nil}

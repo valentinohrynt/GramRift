@@ -17,6 +17,7 @@ import (
  "time"
  "database/sql"
  "github.com/valentinohrynt/GramRift/internal/store"
+ "github.com/valentinohrynt/GramRift/pkg/instagram"
 )
 func Validate(target,secret string)error{
  urls:=store.Targets(target)
@@ -52,7 +53,7 @@ func(f Filter) format(body,profile string)(string,bool,error){
  p:=raw.Data;if p==nil{p=map[string]any{}}
  if event=="message"||event=="message.deleted"||event=="message.reaction"||event=="message.edited"||event=="message.read"||event=="chat.typing"||event=="message.unread"{
   p["id"]=p["message_id"];p["chat_id"]=p["thread_fbid"]
-  if event=="message"{p["from"]=p["sender_id"];p["is_from_me"]=raw.Event=="message.sent";p["body"]=p["text"];p["timestamp"]=raw.Timestamp;if p["schema_version"]!=nil{p["platform"]="instagram"}
+  if event=="message"{p["from"]=p["sender_id"];p["is_from_me"]=raw.Event=="message.sent";p["body"]=p["text"];p["timestamp"]=raw.Timestamp;if p["schema_version"]!=nil{p["platform"]="instagram";addSharedContextURLs(p)}
    if n,ok:=p["timestamp_ms"].(json.Number);ok{if ms,e:=n.Int64();e==nil&&ms>0{p["timestamp"]=time.UnixMilli(ms).UTC().Format(time.RFC3339Nano)}}
   }
  }
@@ -108,4 +109,19 @@ func SessionAlert(ctx context.Context,target,secret,profile,state string)error{
  id:="alert-"+strconv.FormatInt(time.Now().UnixNano(),10)
  b,e:=json.Marshal(map[string]any{"event":"session.alert","event_id":id,"session_id":profile,"payload":map[string]string{"state":state,"timestamp":time.Now().UTC().Format(time.RFC3339Nano)}});if e!=nil{return e}
  return deliver(ctx,httpClient(),target,secret,id,string(b))
+}
+
+func shareCandidate(p map[string]any)bool{
+ if p["type"]=="ephemeral"{return false}
+ if share,ok:=p["share"].(map[string]any);ok&&share["metadata_available"]==true{return true}
+ links,_:=p["links"].([]any);for _,v:=range links{if _,e:=instagram.SocialMediaID(instagram.Str(v));e==nil{return true}}
+ return false
+}
+func addSharedContextURLs(p map[string]any){
+ id:=instagram.Str(p["message_id"]);if id==""||len(id)>512{return}
+ base:="/social/shared/"+url.PathEscape(id)
+ q:=url.Values{};if key:=instagram.Str(p["thread_key"]);instagram.ValidThreadID(key){q.Set("thread_key",key)}
+ if fbid:=instagram.Str(p["thread_fbid"]);instagram.ValidThreadID(fbid){q.Set("thread_fbid",fbid)}
+ if shareCandidate(p){if len(q)>0{p["shared_context_url"]=base+"?"+q.Encode()}else{p["shared_context_url"]=base}}
+ if reply,ok:=p["reply_to"].(map[string]any);ok&&reply["available"]==true&&shareCandidate(reply){q.Set("quoted","true");reply["shared_context_url"]=base+"?"+q.Encode()}
 }

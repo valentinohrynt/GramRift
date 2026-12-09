@@ -12,3 +12,13 @@ func TestCommerceSharedLink(t *testing.T){
  if sharedMediaID(instagram.Object{"links":[]any{"https://www.instagram.com/p/B/"}})!="1"{t.Fatal("single link not resolved")}
  if sharedMediaID(instagram.Object{"links":[]any{"https://www.instagram.com/p/B/","https://www.instagram.com/reel/C/"}})!=""{t.Fatal("ambiguous product link")}
 }
+
+func TestCommerceQuoteSelection(t *testing.T){p:=instagram.Object{"type":"text","reply_to":instagram.Object{"available":true,"type":"share","share":instagram.Object{"media_id":"123"}}};if sharedMediaID(selectedShare(p,true))!="123"{t.Fatal("quote missing")};if sharedMediaID(selectedShare(p,false))!=""{t.Fatal("quote treated as direct share")};p["type"]="ephemeral";if selectedShare(p,true)!=nil{t.Fatal("ephemeral context exposed")}}
+func TestCommerceInterruptedReply(t *testing.T){
+ db,e:=store.Open(filepath.Join(t.TempDir(),"commerce.db"));if e!=nil{t.Fatal(e)};defer db.DB.Close();ctx:=context.Background()
+ c:=defaultMeta();c.Enabled=true;c.UserID="123";c.WebAccount="456";c.Token="test-token"
+ if e=db.Save(ctx,"456",0,0,"evt","comment.received",map[string]any{"professional_id":"123","comment_id":"789","comment_field":"comments","media_id":"111","sender_id":"222"},"");e!=nil{t.Fatal(e)}
+ if ok,e:=db.ClaimPrivateReply(ctx,"456","123","789");e!=nil||!ok{t.Fatal(ok,e)}
+ s:=newSocial();s.client=&http.Client{Transport:socialRoundTrip(func(r *http.Request)(*http.Response,error){t.Fatal("interrupted send was retried");return nil,nil})}
+ v,e:=s.privateReply(ctx,db,c,"789","Thanks");if e!=nil||v.State!="unknown"{t.Fatal(v,e)}
+}
