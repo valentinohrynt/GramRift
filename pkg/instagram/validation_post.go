@@ -3,6 +3,8 @@ package instagram
 import (
  "context"
  "errors"
+ "net/url"
+ "regexp"
  "strings"
 )
 
@@ -25,4 +27,44 @@ func(c *Client) validationPost(ctx context.Context,account string)(string,error)
   id,e:=normalizeValidationPost(Str(v["id"]),account);if e==nil{return id,nil}
  }
  return "",ErrValidationPostRequired
+}
+
+// A long post path token is opaque, not a numeric media ID. Only the
+// read-only validation adapter accepts it. Never use it for mutations.
+var validationPostToken=regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
+type validationPostTarget struct{ID,Code,Path string}
+func parseValidationPost(input,account string)(validationPostTarget,error){
+ input=strings.TrimSpace(input)
+ if id,e:=normalizeValidationPost(input,account);e==nil{
+  code,e:=socialShortcode(id);if e!=nil{return validationPostTarget{},ErrValidationPostReference}
+  return validationPostTarget{ID:id,Code:code,Path:"p"},nil
+ }
+ u,e:=url.Parse(input)
+ if e!=nil||u.Scheme!="https"||u.User!=nil||u.Port()!=""||(u.Host!="www.instagram.com"&&u.Host!="instagram.com"){return validationPostTarget{},ErrValidationPostReference}
+ parts:=strings.Split(strings.Trim(u.Path,"/"),"/")
+ if len(parts)!=2||(parts[0]!="p"&&parts[0]!="reel"&&parts[0]!="tv")||len(parts[1])<=12||!validationPostToken.MatchString(parts[1]){return validationPostTarget{},ErrValidationPostReference}
+ return validationPostTarget{Code:parts[1],Path:parts[0]},nil
+}
+// Require explicit exact token and account ownership in the returned
+// media. A different canonical code is not assumed to identify the same post.
+func verifyValidationPost(raw Object,target validationPostTarget,account string)error{
+ if target.ID!=""{_,e:=decodePostWeb(raw,target.ID+"_"+account,target.Code);return e}
+ if !ValidThreadID(account)||!validationPostToken.MatchString(target.Code)||len(target.Code)<=12{return ErrValidationPostReference}
+ root:=Obj(Obj(raw["data"])["xdt_api__v1__media__shortcode__web_info"])
+ rows,ok:=root["items"].([]any);if !ok{return ErrDrift}
+ matches:=0
+ for _,v:=range rows{
+  m:=Obj(v);if m==nil||mediaRestricted(m){continue}
+  if messageString(m["code"],m["shortcode"])!=target.Code{continue}
+  for _,key:=range []string{"code","shortcode"}{if s:=Str(m[key]);s!=""&&s!=target.Code{return ErrDrift}}
+  u:=Obj(m["user"]);if u==nil{u=Obj(m["owner"])}
+  if messageString(u["pk"],u["id"])!=account||!storyOwnerMatches(u,account)||!storyOwnerMatches(Obj(m["owner"]),account){return ErrRecipient}
+  id:=messageString(m["pk"],m["id"]);if !ValidSocialID(id){return ErrDrift}
+  parts:=strings.Split(id,"_");if len(parts)==2&&parts[1]!=account{return ErrRecipient}
+  if _,e:=socialShortcode(parts[0]);e!=nil{return ErrDrift}
+  for _,key:=range []string{"pk","id"}{if s:=Str(m[key]);s!=""{p:=strings.Split(s,"_");if !ValidSocialID(s)||p[0]!=parts[0]||len(p)==2&&p[1]!=account{return ErrDrift}}}
+  matches++
+ }
+ if matches!=1{return &socialProtocolError{"POST_UNAVAILABLE_OR_ID_MISMATCH"}}
+ return nil
 }

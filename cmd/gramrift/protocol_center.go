@@ -45,7 +45,7 @@ func protocolCenterRoutes(mux *http.ServeMux,current func(*http.Request)*runtime
   if safeInput(r,&in)!=nil||!in.Confirm||!instagram.ValidThreadID(in.Account){fail(w,400,"explicit confirmation required");return}
   if len(in.Media)>2048{fail(w,400,"invalid post reference");return}
   if e:=current(r).g.ActivateCapturedDocument(r.Context(),in.Account,in.Operation,in.Path,in.Document,strings.TrimSpace(in.Media));e!=nil{
-   if errors.Is(e,instagram.ErrValidationPostReference){fail(w,400,"Invalid post reference: open the actual post and copy its permalink (https://www.instagram.com/p/SHORTCODE/), not a share redirect or document ID.");return}
+   if errors.Is(e,instagram.ErrValidationPostReference){fail(w,400,"Invalid post reference: paste a direct Instagram post/reel URL or numeric media ID. Do not paste a document ID.");return}
    if errors.Is(e,instagram.ErrValidationPostRequired){fail(w,409,"Awaiting validation: paste the link of an existing post you own, or publish a test post and try again.");return}
    if instagram.SocialErrorCategory(e)=="GRAPHQL_REQUIRED_VARIABLE_CHANGED"{fail(w,409,"Required GraphQL variable changed. Capture opening an existing owned post (not publishing it), then validate again. The active contract is unchanged.");return}
    fail(w,409,"candidate not activated: "+instagram.SocialErrorCategory(e)+"; the active contract is unchanged");return};write(w,200,map[string]string{"status":"verified"})

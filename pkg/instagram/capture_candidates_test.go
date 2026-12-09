@@ -31,3 +31,15 @@ func TestNormalizeValidationPost(t *testing.T){
   if _,e:=normalizeValidationPost(bad,"456");e==nil{t.Fatal("invalid reference accepted",bad)}
  }
 }
+
+func TestOpaqueValidationPostReference(t *testing.T){
+ token:="Dabcdefghijklmnopqrstuvwxyz0123456789"
+ target,e:=parseValidationPost("https://www.instagram.com/p/"+token+"/","456")
+ if e!=nil||target.ID!=""||target.Code!=token||target.Path!="p"{t.Fatal(target,e)}
+ if _,e=SocialMediaID("https://www.instagram.com/p/"+token+"/");e==nil{t.Fatal("opaque token accepted by numeric-only API")}
+ raw:=Object{"data":Object{"xdt_api__v1__media__shortcode__web_info":Object{"items":[]any{Object{"pk":"123","id":"123_456","code":token,"user":Object{"pk":"456"}}}}}}
+ if e=verifyValidationPost(raw,target,"456");e!=nil{t.Fatal(e)}
+ if e=verifyValidationPost(raw,target,"999");e==nil{t.Fatal("wrong owner accepted")}
+ target.Code+="a";if e=verifyValidationPost(raw,target,"456");e==nil{t.Fatal("wrong token accepted")}
+ for _,bad:=range []string{"https://example.org/p/"+token+"/","https://www.instagram.com/share/p/"+token+"/","https://www.instagram.com/p/"+token+"%2Fbad/"}{if _,e=parseValidationPost(bad,"456");e==nil{t.Fatal("unexpected reference accepted")}}
+}
