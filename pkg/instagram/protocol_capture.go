@@ -47,6 +47,9 @@ type protocolCapture struct{
  requests map[network.RequestID]int
  sockets map[network.RequestID]string
  loadResponse func(network.RequestID)([]byte,error)
+ loadPost func(network.RequestID)(string,error)
+ coverage captureCoverage
+ postReads int
  responseReads int
  mutationResponseReads int
  wsCount int
@@ -127,8 +130,9 @@ func capturePostData(req *network.Request)string{
  return b.String()
 }
 func(c *protocolCapture) add(r captureRecord)int{
- if strings.HasPrefix(r.Method,"WS_"){if c.wsCount>=60{return -1};c.wsCount++}
- if len(c.rows)>=240{return -1}
+ if strings.HasPrefix(r.Method,"WS_"){if c.wsCount>=120{c.coverage.DroppedWebSocket++;return -1};c.wsCount++}
+ if len(c.rows)>=maxCaptureRows||len(c.rows)>=maxCaptureRows-80&&!capturePriority(r){c.coverage.DroppedRecords++;return -1}
+ if r.Shape!=nil{if b,_:=json.Marshal(r.Shape);len(b)>8192{r.Shape=nil;r.BodyMissing=true}}
  r.AtMS=time.Since(c.started).Milliseconds();c.rows=append(c.rows,r);return len(c.rows)-1
 }
 func(c *protocolCapture) listen(ev any){
@@ -137,7 +141,8 @@ func(c *protocolCapture) listen(ev any){
  switch v:=ev.(type){
  case *network.EventRequestWillBeSent:
   if v.Request==nil||(v.Request.Method!="POST"&&v.Request.Method!="GET"&&v.Request.Method!="DELETE"&&v.Request.Method!="PUT"&&v.Request.Method!="PATCH"){return}
-  p:=captureEndpoint(v.Request.URL,false);if p==""{return}
+  p:=captureEndpoint(v.Request.URL,false);if p==""{if firstPartyAPI(v.Request.URL){c.coverage.UnclassifiedAPI++};return}
+  c.coverage.ObservedHTTP++
   row:=captureRecord{Method:v.Request.Method,Endpoint:p}
   if v.Request.Method=="POST"||v.Request.Method=="DELETE"{row.DeletePath,row.MediaIDFormat=captureDeleteTemplate(v.Request.URL);if strings.HasSuffix(p,"/delete"){row.DeletePathShape=captureDeletePathShape(v.Request.URL)}}
   if strings.Contains(p,"/rupload_"){
@@ -145,30 +150,48 @@ func(c *protocolCapture) listen(ev any){
   }else if v.Request.Method=="GET"{
    if u,e:=url.Parse(v.Request.URL);e==nil{captureForm(u.RawQuery,&row)}
   }else{captureForm(capturePostData(v.Request),&row)}
-  if i:=c.add(row);i>=0{c.requests[v.RequestID]=i}
+  if i:=c.add(row);i>=0{
+   c.requests[v.RequestID]=i
+   if row.BodyMissing&&v.Request.Method=="POST"&&!strings.Contains(p,"/rupload_")&&c.loadPost!=nil&&c.postReads<64{
+    c.postReads++;c.coverage.PostBodyAttempts++;load,id:=c.loadPost,v.RequestID
+    c.pendingResponses.Add(1)
+    go func(){
+     defer c.pendingResponses.Done()
+     body,e:=load(id);if e!=nil{return}
+     recovered:=captureRecord{};captureForm(body,&recovered)
+     if recovered.BodyMissing{return}
+     if b,_:=json.Marshal(recovered.Shape);len(b)>8192{return}
+     c.mu.Lock();defer c.mu.Unlock()
+     r:=&c.rows[i];r.Fields=recovered.Fields;r.Shape=recovered.Shape;r.BodyMissing=false
+     r.Operation=recovered.Operation;r.Document=recovered.Document;r.ReadFlags=recovered.ReadFlags
+     if recovered.MediaIDFormat!=""{r.MediaIDFormat=recovered.MediaIDFormat}
+     c.coverage.PostBodyRecovered++
+    }()
+   }
+  }
  case *network.EventResponseReceived:
   if i,ok:=c.requests[v.RequestID];ok&&v.Response!=nil{
    row:=&c.rows[i];row.HTTPStatus=int(v.Response.Status)
    mime:=strings.ToLower(v.Response.MimeType)
    switch{case strings.Contains(mime,"multipart/"):row.ResponseType="multipart";case strings.Contains(mime,"ndjson")||strings.Contains(mime,"json-seq"):row.ResponseType="ndjson";case strings.Contains(mime,"json"):row.ResponseType="json";case strings.Contains(mime,"html"):row.ResponseType="html";case strings.Contains(mime,"text/")||strings.Contains(mime,"graphql"):row.ResponseType="text";default:row.ResponseType="other"}
-   if c.loadResponse==nil||row.ResponseType=="html"||(row.ResponseType=="other"&&row.Operation==""&&!strings.HasSuffix(row.Endpoint,"/delete")){delete(c.requests,v.RequestID)}
+   if c.loadResponse==nil||row.ResponseType=="html"||(row.ResponseType=="other"&&!capturePriority(*row)&&row.Operation==""){row.ResponseIssue="response_not_selected";delete(c.requests,v.RequestID)}
   }
  case *network.EventLoadingFinished:
   i,ok:=c.requests[v.RequestID];if !ok{return};delete(c.requests,v.RequestID)
   if c.loadResponse==nil{return}
-  priority:=strings.HasSuffix(c.rows[i].Endpoint,"/delete")||c.rows[i].Operation==storyDeleteProfile.Name
-  if v.EncodedDataLength>256*1024||(!priority&&c.responseReads>=40)||(priority&&c.mutationResponseReads>=12){c.rows[i].ResponseIssue="capture_limit";return}
+  priority:=capturePriority(c.rows[i])
+  if v.EncodedDataLength>1<<20||(!priority&&c.responseReads>=128)||(priority&&c.mutationResponseReads>=64){c.rows[i].ResponseIssue="capture_limit";return}
   if priority{c.mutationResponseReads++}else{c.responseReads++};load,id:=c.loadResponse,v.RequestID
   c.rows[i].ResponseIssue="body_pending";c.pendingResponses.Add(1)
   go func(){
    defer c.pendingResponses.Done()
    b,e:=load(id)
    format,status,issue:="","","body_unavailable";var shape any
-   if e==nil{format,shape,status,issue=captureResponse(b);if encoded,_:=json.Marshal(shape);len(encoded)>64*1024{shape=nil;issue="shape_limit"}}
+   if e==nil{format,shape,status,issue=captureResponse(b);if encoded,_:=json.Marshal(shape);len(encoded)>8192{shape=nil;issue="shape_limit"}}
    c.mu.Lock();defer c.mu.Unlock()
    if format!=""{c.rows[i].ResponseType=format};c.rows[i].ResponseShape=shape;c.rows[i].ResponseStatus=status;c.rows[i].ResponseIssue=issue
   }()
- case *network.EventLoadingFailed:delete(c.requests,v.RequestID)
+ case *network.EventLoadingFailed:if i,ok:=c.requests[v.RequestID];ok{c.rows[i].ResponseIssue="network_failed";delete(c.requests,v.RequestID)}
  case *network.EventWebSocketCreated:
   if p:=captureEndpoint(v.URL,true);p!=""&&len(c.sockets)<16{c.sockets[v.RequestID]=p}
  case *network.EventWebSocketClosed:delete(c.sockets,v.RequestID)
@@ -208,7 +231,7 @@ func runStoryProtocolCapture(ctx context.Context,profile string,c *protocolCaptu
 // names, primitive types and fixed status values are retained. Never persist
 // the body, MIME boundary, arbitrary keys or user content.
 func captureResponse(body []byte)(format string,shape any,status,issue string){
- format,chunks,issue:=decodeResponseChunks(body,256*1024,16)
+ format,chunks,issue:=decodeResponseChunks(body,1<<20,32)
  if issue!=""{return "",nil,"",issue}
  for _,chunk:=range chunks{
   m,ok:=chunk.(map[string]any);if !ok{continue}
@@ -225,7 +248,7 @@ func(c *protocolCapture) finishResponses(){
  go func(){c.pendingResponses.Wait();close(done)}()
  select{case <-done:case <-time.After(3500*time.Millisecond):}
  c.mu.Lock();defer c.mu.Unlock()
- for i:=range c.rows{if c.rows[i].ResponseIssue=="body_pending"{c.rows[i].ResponseIssue="body_unavailable"}}
+ for i:=range c.rows{if c.rows[i].ResponseIssue=="body_pending"{c.rows[i].ResponseIssue="body_unavailable"}else if !strings.HasPrefix(c.rows[i].Method,"WS_")&&c.rows[i].HTTPStatus==0&&c.rows[i].ResponseIssue==""{c.rows[i].ResponseIssue="response_not_observed"}}
 }
 
 // The extra diagnostic field retains only a small set of fixed path

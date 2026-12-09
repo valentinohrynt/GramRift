@@ -90,6 +90,7 @@ func(s *socialService) webPublishRoutes(mux *http.ServeMux,current func(*http.Re
   if instagram.Str(receipt["status"])!="verified"||instagram.Str(out["status"])=="verified"{
    for _,key:=range []string{"status","verification_required","verification_reason","permalink","verification_source"}{if v,ok:=out[key];ok{receipt[key]=v}else{delete(receipt,key)}}
   }
+  if code:=instagram.Str(out["media_code"]);code!=""&&out["status"]=="verified"{receipt["media_code"]=code}
   if e=atomicJSON(path,receipt);e!=nil{fail(w,500,"cannot persist verification");return};write(w,200,receipt)
  })
  mux.HandleFunc("GET /social/web/publish-pending",func(w http.ResponseWriter,r *http.Request){
@@ -137,6 +138,7 @@ func executeWebPublish(ctx context.Context,p *runtimeProfile,c *instagram.Client
   verified,verifyErr:=c.VerifyPublishedWeb(check,kind,instagram.Str(out["media_id"]),instagram.Str(out["media_code"]));stop()
   if verifyErr==nil{for _,key:=range []string{"status","verification_required","verification_reason","permalink","verification_source"}{if v,ok:=verified[key];ok{out[key]=v}}}else{out["verification_reason"]=instagram.SocialErrorCategory(verifyErr)}
 
+  if code:=instagram.Str(verified["media_code"]);code!=""&&verified["status"]=="verified"{out["media_code"]=code}
   if e=atomicJSON(receipt,out);e!=nil{return 500,instagram.Object{"error":"publish acknowledged but receipt persistence failed; inspect Instagram before retry"}}
   if e=os.Remove(pending);e!=nil{return 500,instagram.Object{"error":"publish acknowledged but pending cleanup failed; inspect Instagram"}}
   return 200,out
