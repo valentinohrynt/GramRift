@@ -1,6 +1,7 @@
 package main
 
 import (
+ "context"
  "errors"
  "encoding/json"
  "io"
@@ -49,24 +50,14 @@ func(s *socialService) webPublishRoutes(mux *http.ServeMux,current func(*http.Re
    if e!=nil||len(b)>instagram.MaxMediaSize-total{fail(w,400,"video and cover exceed 24 MiB");return}
    cover=instagram.PublishPhotoAsset{Name:h.Filename,Data:b}
   }
-  dir:=filepath.Join(p.dir,"web-publish",account);if e=os.MkdirAll(dir,0700);e!=nil{fail(w,500,"publish journal unavailable");return}
-  pending:=filepath.Join(dir,"pending.json");receipt:=filepath.Join(dir,"receipt-"+id+".json")
-  if _,e=os.Stat(pending);!os.IsNotExist(e){fail(w,409,"pending publish or journal error; inspect Instagram and resolve before publishing again");return}
-  if _,e=os.Stat(receipt);!os.IsNotExist(e){fail(w,409,"request ID already used or receipt unavailable");return}
-  if e=atomicJSON(pending,webPublishPending{id,account,kind,time.Now().UTC()});e!=nil{fail(w,500,"cannot persist pending publish");return}
-  if p.g.Account()!=account{_ = os.Remove(pending);fail(w,409,"account changed");return}
-  var out instagram.Object
-  if kind=="reel"{out,e=c.PublishReelWeb(r.Context(),caption,assets[0].Data,cover.Name,cover.Data)}else if kind=="story-video"{out,e=c.PublishVideoStoryWeb(r.Context(),assets[0].Data,cover.Name,cover.Data)}else if kind=="carousel"{out,e=c.PublishPhotoCarouselWeb(r.Context(),caption,assets)}else{out,e=c.PublishPhotoWeb(r.Context(),kind,assets[0].Name,caption,assets[0].Data)}
-  if e!=nil{
-   stage,reason,unknown:=instagram.ExplainMediaError(e)
-   if !unknown{if removeErr:=os.Remove(pending);removeErr!=nil{fail(w,500,"publish not attempted but journal cleanup failed; inspect pending state");return}}
-   status:=502;if errors.Is(e,instagram.ErrRate){status=429}
-   write(w,status,map[string]any{"error":reason,"stage":stage,"outcome_unknown":unknown,"request_id":id});return
+  if at:=r.FormValue("scheduled_at");at!=""{
+   due,e:=time.Parse(time.RFC3339,at);if e!=nil||due.Before(time.Now().Add(time.Minute))||due.After(time.Now().Add(30*24*time.Hour)){fail(w,400,"schedule must be RFC3339, between 1 minute and 30 days ahead");return}
+   job:=webScheduledPublish{RequestID:id,AccountID:account,Kind:kind,Caption:caption,Due:due.UTC(),State:"queued",Assets:assets,Cover:cover}
+   if e=queueWebPublish(p,job);e!=nil{fail(w,409,e.Error());return}
+   write(w,202,job.public());return
   }
-  out["request_id"]=id;out["kind"]=kind
-  if e=atomicJSON(receipt,out);e!=nil{fail(w,500,"publish acknowledged but receipt persistence failed; inspect Instagram before retry");return}
-  if e=os.Remove(pending);e!=nil{fail(w,500,"publish acknowledged but pending cleanup failed; inspect Instagram");return}
-  write(w,200,out)
+  if _,e=os.Stat(webSchedulePath(p,account,id));!os.IsNotExist(e){fail(w,409,"request ID already scheduled or journal unavailable");return}
+  code,out:=executeWebPublish(r.Context(),p,c,account,id,kind,caption,assets,cover);write(w,code,out)
  })
  mux.HandleFunc("GET /social/web/publish-pending",func(w http.ResponseWriter,r *http.Request){
   p:=current(r);if !s.lock(p.id){fail(w,409,"social worker busy");return};defer s.unlock(p.id)
@@ -91,3 +82,25 @@ func(s *socialService) webPublishRoutes(mux *http.ServeMux,current func(*http.Re
 }
 
 func readWebPublishPending(path string,v *webPublishPending)error{b,e:=os.ReadFile(path);if e!=nil{return e};return json.Unmarshal(b,v)}
+
+func executeWebPublish(ctx context.Context,p *runtimeProfile,c *instagram.Client,account,id,kind,caption string,assets []instagram.PublishPhotoAsset,cover instagram.PublishPhotoAsset)(int,instagram.Object){
+  dir:=filepath.Join(p.dir,"web-publish",account);if e:=os.MkdirAll(dir,0700);e!=nil{return 500,instagram.Object{"error":"publish journal unavailable"}}
+  pending:=filepath.Join(dir,"pending.json");receipt:=filepath.Join(dir,"receipt-"+id+".json")
+  if _,e=os.Stat(pending);!os.IsNotExist(e){return 409,instagram.Object{"error":"pending publish or journal error; inspect Instagram and resolve before publishing again"}}
+  if _,e=os.Stat(receipt);!os.IsNotExist(e){return 409,instagram.Object{"error":"request ID already used or receipt unavailable"}}
+  if e:=atomicJSON(pending,webPublishPending{id,account,kind,time.Now().UTC()});e!=nil{return 500,instagram.Object{"error":"cannot persist pending publish"}}
+  if p.g.Account()!=account{_ = os.Remove(pending);return 409,instagram.Object{"error":"account changed"}}
+  var out instagram.Object
+  var e error
+  if kind=="reel"{out,e=c.PublishReelWeb(ctx,caption,assets[0].Data,cover.Name,cover.Data)}else if kind=="story-video"{out,e=c.PublishVideoStoryWeb(ctx,assets[0].Data,cover.Name,cover.Data)}else if kind=="carousel"{out,e=c.PublishPhotoCarouselWeb(ctx,caption,assets)}else{out,e=c.PublishPhotoWeb(ctx,kind,assets[0].Name,caption,assets[0].Data)}
+  if e!=nil{
+   stage,reason,unknown:=instagram.ExplainMediaError(e)
+   if !unknown{if removeErr:=os.Remove(pending);removeErr!=nil{return 500,instagram.Object{"error":"publish not attempted but journal cleanup failed; inspect pending state"}}}
+   status:=502;if errors.Is(e,instagram.ErrRate){status=429}
+   return status,instagram.Object{"error":reason,"stage":stage,"outcome_unknown":unknown,"request_id":id}
+  }
+  out["request_id"]=id;out["kind"]=kind
+  if e=atomicJSON(receipt,out);e!=nil{return 500,instagram.Object{"error":"publish acknowledged but receipt persistence failed; inspect Instagram before retry"}}
+  if e=os.Remove(pending);e!=nil{return 500,instagram.Object{"error":"publish acknowledged but pending cleanup failed; inspect Instagram"}}
+  return 200,out
+}
