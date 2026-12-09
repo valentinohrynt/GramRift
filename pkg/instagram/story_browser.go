@@ -9,7 +9,6 @@ import (
  "unicode"
 
  "github.com/chromedp/chromedp"
- "github.com/chromedp/cdproto/network"
 )
 
 // Resolve a single active, accessible Story using the existing web session.
@@ -29,9 +28,9 @@ func(c *Client) StoryActionURL(ctx context.Context,id,action,text string)(string
  return "",&socialProtocolError{"STORY_UNAVAILABLE"}
 }
 
-// The browser uses its own previously authorized local profile. No cookie
-// injection, arbitrary URLs, page script downloads or credential export.
-func BrowserStoryAction(ctx context.Context,profile,executable,account,storyURL,action,text string)(Object,error){
+// The browser uses the matching, already-authorized local gateway session.
+func BrowserStoryAction(ctx context.Context,profile,executable string,session Session,storyURL,action,text string)(Object,error){
+ account:=session.AccountID
  target,e:=url.Parse(storyURL);if e!=nil||target.Scheme!="https"||target.Host!="www.instagram.com"||target.RawQuery!=""||target.Fragment!=""||target.User!=nil{return nil,ErrDrift}
  p:=strings.Split(strings.Trim(target.Path,"/"),"/");if len(p)!=3||p[0]!="stories"||!usernamePattern.MatchString(p[1])||!ValidThreadID(p[2])||!ValidThreadID(account){return nil,ErrDrift}
  if action!="story-reply"&&action!="story-comment"{return nil,ErrDrift}
@@ -41,15 +40,10 @@ func BrowserStoryAction(ctx context.Context,profile,executable,account,storyURL,
  work,cancel:=context.WithTimeout(ctx,45*time.Second);defer cancel()
  alloc,stop:=chromedp.NewExecAllocator(work,opts...);defer stop()
  browser,closeBrowser:=chromedp.NewContext(alloc);defer closeBrowser()
- if e=chromedp.Run(browser,network.Enable(),chromedp.Navigate(storyURL));e!=nil{return nil,mediaFailure("browser","Story browser launch or navigation failed; nothing submitted",false,nil)}
- verifyAccount:=func()error{
-  return chromedp.Run(browser,chromedp.ActionFunc(func(c context.Context)error{
-   all,e:=network.GetCookies().Do(c);if e!=nil{return e}
-   got:="";for _,v:=range all{d:=strings.TrimPrefix(v.Domain,".");if v.Name=="ds_user_id"&&(d=="instagram.com"||d=="www.instagram.com"){if got!=""&&got!=v.Value{return ErrAuth};got=v.Value}}
-   if got!=account{return ErrAuth};return nil
-  }))
- }
- if e=verifyAccount();e!=nil{return nil,mediaFailure("browser","browser profile not signed in to matching account; reconnect through GramRift",false,ErrAuth)}
+ if e=restoreBrowserSession(browser,session);e!=nil{return nil,mediaFailure("browser",e.Error(),false,ErrAuth)}
+ if e=chromedp.Run(browser,chromedp.Navigate(storyURL));e!=nil{return nil,mediaFailure("browser","Story browser navigation failed; nothing submitted",false,nil)}
+ verifyAccount:=func()error{return verifyBrowserAccount(browser,account)}
+ if e=verifyAccount();e!=nil{return nil,mediaFailure("browser","Instagram rejected restored session; reconnect matching account",false,ErrAuth)}
  // A narrow, allowlisted UI contract. Never choose a generic textarea, enter
  // key, ordinary inbox composer, or a send button outside the selected composer.
  config:=JSON(Object{"path":target.Path,"action":action})
