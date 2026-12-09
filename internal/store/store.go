@@ -24,9 +24,9 @@ func Open(path string)(*Store,error){
  for _,q:=range []string{
  "PRAGMA journal_mode=WAL","PRAGMA busy_timeout=5000",
  "CREATE TABLE IF NOT EXISTS private_replies(account TEXT NOT NULL,professional TEXT NOT NULL,comment TEXT NOT NULL,state TEXT NOT NULL,message_id TEXT NOT NULL DEFAULT '',updated INTEGER NOT NULL,PRIMARY KEY(account,professional,comment))",
- "CREATE INDEX IF NOT EXISTS events_comment_lookup ON events(account,json_extract(body,'$.data.comment_id')) WHERE kind='comment.received'",
  "CREATE TABLE IF NOT EXISTS cursors(account TEXT PRIMARY KEY, seq INTEGER NOT NULL, snapshot INTEGER NOT NULL)",
  "CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY, account TEXT NOT NULL, kind TEXT NOT NULL, created INTEGER NOT NULL, body TEXT NOT NULL, target TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next INTEGER NOT NULL DEFAULT 0, delivered INTEGER NOT NULL DEFAULT 0, dead INTEGER NOT NULL DEFAULT 0)",
+ "CREATE INDEX IF NOT EXISTS events_comment_lookup ON events(account,json_extract(body,'$.data.comment_id')) WHERE kind='comment.received'",
  "CREATE TABLE IF NOT EXISTS media_refs(account TEXT NOT NULL,id TEXT NOT NULL,kind TEXT NOT NULL,url TEXT NOT NULL,created INTEGER NOT NULL,incoming INTEGER NOT NULL,attempted INTEGER NOT NULL DEFAULT 0,hash TEXT NOT NULL DEFAULT '',PRIMARY KEY(account,id))",
  "CREATE TABLE IF NOT EXISTS media_blobs(account TEXT NOT NULL,hash TEXT NOT NULL,mime TEXT NOT NULL,bytes BLOB NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(account,hash))",
  "CREATE INDEX IF NOT EXISTS media_pending ON media_refs(account,incoming,attempted,created)",
