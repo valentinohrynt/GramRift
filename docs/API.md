@@ -413,3 +413,22 @@ Open the existing Alerts button in the workspace toolbar. The Activity tab conta
 Story browser submission recognizes exact localized reply labels, associated accessible labels, and dynamic reply-to display names on visible textarea controls in the exact Story page. Hidden and off-screen controls remain excluded. If no unique composer is confirmed, the operation fails before sending. The error includes structural counts: route category, total/visible fields, reply-like/comment-like fields, dialogs, media and visible password input. These do not include page HTML, raw labels, usernames, cookies or message contents.
 
 For local Windows troubleshooting, stop GramRift, set `$env:GRAMRIFT_STORY_BROWSER_DEBUG = "1"` in PowerShell, then start `go run ./cmd/gramrift`. Trigger a Story reply on an accessible Story. Chrome opens visibly and stays briefly for inspection; this diagnostic mode never fills or submits the reply. Check whether the native page actually provides a reply field, displays login/consent, or has another obstruction. The returned diagnostic summarizes the observed structure. Stop the process and run `Remove-Item Env:GRAMRIFT_STORY_BROWSER_DEBUG -ErrorAction SilentlyContinue` before restarting normal operation. A visible desktop is required for this diagnostic mode; do not use it on a headless host. Do not share cookies, passwords or private page contents. This is diagnostic assistance, not proof that a native Story reply can be sent.
+
+
+### Local Protocol Capture Mode (manual Story diagnostics)
+
+This opt-in research mode uses the existing connected Instagram account and a visible Chrome window. It observes a manually performed Story action, not an automated submission. On Windows, stop GramRift and run:
+
+```powershell
+cd D:\chatbot\GramRift
+git pull --ff-only origin develop/gramrift-next
+Remove-Item Env:GRAMRIFT_STORY_BROWSER_DEBUG -ErrorAction SilentlyContinue
+$env:GRAMRIFT_PROTOCOL_CAPTURE = "1"
+go run ./cmd/gramrift
+```
+
+Select an accessible Story in GramRift (prefer a consenting test account), enter a harmless test label, and click the reply action. This opens the native Instagram Story. Perform one test reply manually in the Instagram window during the 30-second capture window. GramRift will never fill or send the message itself in this mode. Use the local terminal's `Protocol capture saved:` line to locate the `protocol-capture-*.json` report in the selected profile directory. A capture-complete message in the dashboard is diagnostic, not a submission receipt. Review the JSON before sharing it. Do not share session files, browser profiles, HAR files, credentials, raw network logs, or other private data.
+
+Reports are bounded to 240 records and relevant first-party GraphQL/DM endpoints and outgoing WebSocket metadata. Only known structural keys, primitive types, GraphQL operation names, numeric document IDs and HTTP status are retained. Query strings, raw header values, cookie values, raw payload values, response bodies, binary WebSocket contents and arbitrary map keys are excluded. A missing request body is explicitly marked. The capture can be insufficient to determine a binary protocol or verify delivery; it does not implement or replay a new endpoint. Files remain local and are not served or uploaded by GramRift.
+
+Stop GramRift and run `Remove-Item Env:GRAMRIFT_PROTOCOL_CAPTURE -ErrorAction SilentlyContinue` before restarting normal operations. Chrome is needed for this investigation only; no new dependency or mobile API is introduced.
