@@ -32,6 +32,8 @@ type captureRecord struct{
  Bytes int `json:"bytes,omitempty"`
  BodyMissing bool `json:"body_unavailable,omitempty"`
  ResponseType string `json:"response_type,omitempty"`
+ ResponseShape any `json:"response_shape,omitempty"`
+ ResponseStatus string `json:"response_status,omitempty"`
 }
 type protocolCapture struct{
  mu sync.Mutex
@@ -39,6 +41,9 @@ type protocolCapture struct{
  rows []captureRecord
  requests map[network.RequestID]int
  sockets map[network.RequestID]string
+ loadResponse func(network.RequestID)([]byte,error)
+ responseReads int
+ wsCount int
 }
 var captureField=regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,79}$`)
 var captureOperation=regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,119}(Query|Mutation|Subscription)$`)
@@ -97,7 +102,7 @@ func captureJSON(s string)any{
 }
 func captureForm(body string,r *captureRecord){
  if len(body)==0||len(body)>65536{r.BodyMissing=true;return}
- if strings.HasPrefix(strings.TrimSpace(body),"{"){r.Shape=captureJSON(body);return}
+ if strings.HasPrefix(strings.TrimSpace(body),"{"){r.Shape=captureJSON(body);r.BodyMissing=r.Shape==nil;return}
  vals,e:=url.ParseQuery(body);if e!=nil{r.BodyMissing=true;return}
  for k:=range vals{if captureField.MatchString(k)&&captureKeys[k]{r.Fields=append(r.Fields,k)}};sort.Strings(r.Fields);if len(r.Fields)>80{r.Fields=r.Fields[:80]};if len(vals)>len(r.Fields){r.Fields=append(r.Fields,"_other_fields_redacted")}
  for _,k:=range []string{"fb_api_req_friendly_name","friendly_name","operationName"}{if v:=vals.Get(k);captureOperation.MatchString(v){r.Operation=v;break}}
@@ -114,6 +119,7 @@ func capturePostData(req *network.Request)string{
  return b.String()
 }
 func(c *protocolCapture) add(r captureRecord)int{
+ if strings.HasPrefix(r.Method,"WS_"){if c.wsCount>=60{return -1};c.wsCount++}
  if len(c.rows)>=240{return -1}
  r.AtMS=time.Since(c.started).Milliseconds();c.rows=append(c.rows,r);return len(c.rows)-1
 }
@@ -131,7 +137,18 @@ func(c *protocolCapture) listen(ev any){
   }else{captureForm(capturePostData(v.Request),&row)}
   if i:=c.add(row);i>=0{c.requests[v.RequestID]=i}
  case *network.EventResponseReceived:
-  if i,ok:=c.requests[v.RequestID];ok&&v.Response!=nil{c.rows[i].HTTPStatus=int(v.Response.Status);mime:=strings.ToLower(v.Response.MimeType);switch{case strings.Contains(mime,"json"):c.rows[i].ResponseType="json";case strings.Contains(mime,"html"):c.rows[i].ResponseType="html";default:c.rows[i].ResponseType="other"};delete(c.requests,v.RequestID)}
+  if i,ok:=c.requests[v.RequestID];ok&&v.Response!=nil{c.rows[i].HTTPStatus=int(v.Response.Status);mime:=strings.ToLower(v.Response.MimeType);switch{case strings.Contains(mime,"json"):c.rows[i].ResponseType="json";case strings.Contains(mime,"html"):c.rows[i].ResponseType="html";default:c.rows[i].ResponseType="other"};if c.loadResponse==nil||c.rows[i].ResponseType!="json"{delete(c.requests,v.RequestID)}}
+ case *network.EventLoadingFinished:
+  i,ok:=c.requests[v.RequestID];if !ok{return};delete(c.requests,v.RequestID)
+  if c.loadResponse==nil||c.rows[i].ResponseType!="json"||v.EncodedDataLength>256*1024||c.responseReads>=40{return}
+  c.responseReads++;load,id:=c.loadResponse,v.RequestID
+  go func(){b,e:=load(id);if e!=nil||len(b)>256*1024{return};var m map[string]any
+   raw:=strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(string(b)),"for (;;);"))
+   if json.Unmarshal([]byte(raw),&m)!=nil||m==nil{return}
+   status,_:=m["status"].(string);switch status{case "ok","fail","error","pending","processing","completed":default:status=""}
+   c.mu.Lock();defer c.mu.Unlock();c.rows[i].ResponseShape=captureShape(m,0);c.rows[i].ResponseStatus=status
+  }()
+ case *network.EventLoadingFailed:delete(c.requests,v.RequestID)
  case *network.EventWebSocketCreated:
   if p:=captureEndpoint(v.URL,true);p!=""&&len(c.sockets)<16{c.sockets[v.RequestID]=p}
  case *network.EventWebSocketClosed:delete(c.sockets,v.RequestID)
