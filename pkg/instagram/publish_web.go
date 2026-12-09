@@ -53,12 +53,12 @@ func decodeWebPublishResponse(b []byte,account string)(Object,error){
  }
  // Some async web configure responses wrap the media in payload or a
  // completed medias entry. Do not accept any wrapper carrying an error.
- if raw["error"]!=nil&&Int(raw["error"])!=0||raw["errors"]!=nil||raw["challenge"]!=nil||raw["require_login"]==true{return nil,mediaFailure("publish","configure response contains an error; inspect Instagram",true,ErrDrift)}
+ if raw["error"]!=nil&&Str(raw["error"])!="0"||raw["errors"]!=nil||raw["challenge"]!=nil||raw["require_login"]==true||strings.EqualFold(Str(raw["status"]),"fail")||strings.EqualFold(Str(raw["status"]),"error"){return nil,mediaFailure("publish","configure response contains an error; inspect Instagram",true,ErrDrift)}
  if p:=Obj(raw["payload"]);p!=nil{
   if Int(p["statusCode"])==202{return nil,mediaFailure("publish","Instagram is still processing; inspect before retry",true,ErrDrift)}
   raw=p
  }
- if raw["error"]!=nil&&Int(raw["error"])!=0||raw["errors"]!=nil||raw["challenge"]!=nil||raw["require_login"]==true||strings.EqualFold(Str(raw["status"]),"fail")||strings.EqualFold(Str(raw["status"]),"error"){return nil,mediaFailure("publish","configure rejected or unconfirmed; inspect Instagram",true,ErrDrift)}
+ if raw["error"]!=nil&&Str(raw["error"])!="0"||raw["errors"]!=nil||raw["challenge"]!=nil||raw["require_login"]==true||strings.EqualFold(Str(raw["status"]),"fail")||strings.EqualFold(Str(raw["status"]),"error"){return nil,mediaFailure("publish","configure rejected or unconfirmed; inspect Instagram",true,ErrDrift)}
  if Obj(raw["media"])==nil{
   if rows,ok:=raw["medias"].([]any);ok&&len(rows)==1{
    entry:=Obj(rows[0]);status:=strings.ToLower(Str(entry["status"]))
@@ -66,6 +66,7 @@ func decodeWebPublishResponse(b []byte,account string)(Object,error){
    if status=="pending"{return nil,mediaFailure("publish","Instagram is still processing; inspect before retry",true,ErrDrift)}
   }
  }
+ if Str(raw["error"])=="0"{delete(raw,"error")}
  return decodePhotoPublish(raw,account)
 }
 func decodePhotoPublish(raw Object,account string)(Object,error){
