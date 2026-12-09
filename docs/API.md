@@ -395,3 +395,9 @@ The optional experimental browser-call mode launches a visible Chrome window on 
 - Dashboard: Inbox → one-to-one conversation → More actions → Voice call / Video call / Close call browser.
 
 This is a limited browser transport, not a replacement for the future in-dashboard call engine. Actual native button labels, delivery, call setup and media require authorized live testing. No automatic retry, synthetic audio or camera permission bypass is used.
+
+### Browser session continuity and publication readback
+
+The native Story and local call browser restore only the currently connected, already authorized account's Instagram session into the local browser profile, before navigation. This fixes the separate browser/session-cookie lifetime problem. Cookie values remain local and are not exposed in API responses or logs. A different account in the browser profile is rejected; an expired session is not extended. Instagram may still require reauthentication or verification. Browser login now attempts graceful Chrome shutdown. References: [chromedp cookie persistence issue #818](https://github.com/chromedp/chromedp/issues/818), [chromedp session example](https://github.com/chromedp/examples/tree/main/session).
+
+After a publication receipt, GramRift attempts exact media/account readback. `verified` means the item was found in Instagram's own read response; `acknowledged` means Instagram returned a matching media ID but the item has not been observed on readback. No automatic re-upload. `GET /social/web/publish-verify?request_id=...` rechecks an existing local receipt for the connected account. The Publisher offers Verify publication and, when verified, an original Instagram link. A readback error does not prove that publication failed. For a Story, readback is limited to the active Story lifetime. Video cards use a validated poster where provided and display an explicit load error rather than silently presenting a blank player.
