@@ -19,7 +19,7 @@ func(s *socialService) routes(mux *http.ServeMux,current func(*http.Request)*run
  case "notifications":out["items"]=instagram.SocialNotifications(raw)
  case "profile":u:=instagram.Obj(instagram.Obj(raw["data"])["user"]);if u==nil{u=instagram.Obj(raw["user"])};if u==nil{fail(w,502,"profile response missing");return};out["user"]=map[string]any{"id":instagram.Str(u["id"]),"username":instagram.Str(u["username"]),"full_name":instagram.Str(u["full_name"]),"biography":instagram.Str(u["biography"]),"avatar":instagram.Str(u["profile_pic_url"])}
  default:out["items"]=instagram.SocialContent(raw,account)}
- if rows,ok:=out["items"].([]instagram.Object);ok{for _,item:=range rows{if item["attachments"]!=nil{if e=p.s.RegisterMessageMedia(r.Context(),account,item);e!=nil{fail(w,500,"media index unavailable");return}}}};write(w,200,out)
+ if rows,ok:=out["items"].([]instagram.Object);ok{for _,item:=range rows{if kind=="stories"||kind=="user-stories"{item["context"]="story"};if item["attachments"]!=nil{if e=p.s.RegisterMessageMedia(r.Context(),account,item);e!=nil{fail(w,500,"media index unavailable");return}}}};write(w,200,out)
  })
  mux.HandleFunc("GET /social/shared/{id}",func(w http.ResponseWriter,r *http.Request){
  p:=current(r);if !s.lock(p.id){fail(w,409,"social worker busy");return};defer s.unlock(p.id)

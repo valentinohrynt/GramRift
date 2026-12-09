@@ -14,6 +14,7 @@ func SocialContent(raw Object,account string)[]Object{
   case map[string]any:
    id:=messageString(v["pk"],v["id"]);code:=messageString(v["code"],v["shortcode"])
    hasMedia:=v["image_versions2"]!=nil||v["video_versions"]!=nil||v["carousel_media"]!=nil||v["media_type"]!=nil||v["media_url"]!=nil
+   if mediaRestricted(v){return}
    if ValidSocialID(id)&&hasMedia&&!seen[id]{
     seen[id]=true;kind:="unknown";switch Int(v["media_type"]){case 1:kind="image";case 2:kind="video";case 8:kind="share"}
     if v["video_versions"]!=nil{kind="video"};if kind=="unknown"&&v["image_versions2"]!=nil{kind="image"}
@@ -22,6 +23,7 @@ func SocialContent(raw Object,account string)[]Object{
     if u:=Str(v["media_url"]);CDNURL(u){n["attachment"]=Object{"url":u,"__typename":kind}}
     data:=Object{"message_id":id,"text":messageString(Obj(v["caption"])["text"],v["caption"]),"content_type":kind}
     NormalizeMessage(data,n,account)
+    if data["type"]=="ephemeral"{return}
     user:=Obj(v["user"]);if user==nil{user=Obj(v["owner"])}
     item:=Object{"id":id,"shortcode":code,"type":data["type"],"caption":data["text"],"attachments":data["attachments"],"username":messageString(user["username"],v["username"]),"user_id":messageString(user["pk"],user["id"]),"product_type":messageString(v["product_type"],v["media_product_type"])}
     if code!=""{if _,e:=shortcodeNumber(code);e==nil{kind:="p";if strings.Contains(Str(item["product_type"]),"clip")||item["product_type"]=="REELS"{kind="reel"};item["permalink"]="https://www.instagram.com/"+kind+"/"+code+"/"}}

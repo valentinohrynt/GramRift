@@ -44,17 +44,17 @@ func(c *Client) DeclineRequest(ctx context.Context,thread string)error{
 func(c *Client) NativeShare(ctx context.Context,thread,kind,media string)(Object,error){
  if !ValidThreadID(thread)||!ValidThreadID(media){return nil,errors.New("numeric thread and media IDs required")}
  token:=ID();form:=url.Values{"thread_ids":{"["+thread+"]"},"action":{"send_item"},"client_context":{token},"mutation_token":{token},"offline_threading_id":{token}}
- var path string
+ var path string;query:=url.Values{}
  switch kind{
  case "photo","video","carousel","reel":
-  path="media_share";form.Set("media_id",media);form.Set("send_attribution","feed_contextual_self_profile");mediaType:="photo";if kind=="video"||kind=="reel"{mediaType="video"};path+="?media_type="+mediaType
+  path="media_share";form.Set("media_id",media);form.Set("send_attribution","feed_contextual_self_profile");mediaType:="photo";if kind=="video"||kind=="reel"{mediaType="video"};query.Set("media_type",mediaType)
  case "story":
   path="story_share";form.Set("story_media_id",media);form.Set("reel_id",media);form.Set("send_attribution","reel_feed_timeline");form.Set("containermodule","reel_feed_timeline")
  case "sticker":
   path="generic_share";form.Set("embedded_ent_type","101");form.Set("json_params",JSON(Object{"sticker_id":"cutout_photo_"+media,"embedded_ent_type":101}))
  default:return nil,errors.New("unsupported share kind")
  }
- raw,e:=c.webDirect(ctx,"POST","/api/v1/direct_v2/threads/broadcast/"+strings.Replace(path,"?","/?",1)+func()string{if strings.Contains(path,"?"){return ""};return "/"}(),form);if e!=nil{return nil,e}
+ target:="/api/v1/direct_v2/threads/broadcast/"+path+"/";if len(query)>0{target+="?"+query.Encode()};raw,e:=c.webDirect(ctx,"POST",target,form);if e!=nil{return nil,e}
  p:=Obj(raw["payload"]);id:=Str(p["item_id"]);if id==""{id=Str(p["message_id"])};if id==""{return nil,fmt.Errorf("%w: share response has no confirmed item ID",ErrDrift)}
  return Object{"message_id":id,"status":"acknowledged"},nil
 }

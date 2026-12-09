@@ -1262,7 +1262,8 @@
           "502": {
             "description": "Not confirmed or unsupported"
           }
-        }
+        },
+        "description": "Experimental native share to one existing DM conversation. Kinds photo, video, carousel, reel, story and sticker; an acknowledged message ID is required. No automatic retry."
       }
     },
     "/send/forward-media": {
