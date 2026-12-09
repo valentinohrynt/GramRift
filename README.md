@@ -172,6 +172,8 @@ Session export uses AES-256-GCM with a local key in the same private storage dir
 
 ## Development
 
+The `develop/gramrift-next` branch is automatically synchronized after pushes to `main` by the [Sync development workflow](.github/workflows/sync-development.yml). It fast-forwards when possible, preserves independent development commits with a normal merge, and stops without pushing on merge conflicts or concurrent non-fast-forward changes. It never force-pushes. Manual runs are available in GitHub Actions. Pushes made with the workflow's `GITHUB_TOKEN` do not automatically trigger other push-based workflows; run relevant CI checks explicitly if a divergent merge requires validation.
+
 ~~~bash
 go mod tidy
 go vet ./...
