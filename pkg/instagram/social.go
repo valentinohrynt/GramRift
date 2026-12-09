@@ -47,7 +47,7 @@ func(c *Client) SocialMutate(ctx context.Context,a SocialAction)(Object,error){
  if !ValidSocialID(a.MediaID){return nil,errors.New("media ID required")}
  switch a.Action{
  case "story-like","story-unlike":return c.storyLikeWeb(ctx,a.MediaID,a.Action=="story-like")
- case "story-reply":return nil,&socialProtocolError{"NATIVE_STORY_REPLY_WEB_UNVERIFIED"}
+ case "story-reply":return c.SendStoryReply(ctx,c.Session().AccountID,a.MediaID,strings.TrimSpace(a.Text))
  case "like","unlike","save","unsave","comment":return c.postActionWeb(ctx,a)
  default:return nil,errors.New("unsupported web mutation")
  }
