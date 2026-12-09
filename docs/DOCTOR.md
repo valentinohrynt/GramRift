@@ -1,6 +1,6 @@
 # GramRift Doctor
 
-Doctor is an optional administrator-only dashboard tool. Open Settings → GramRift Doctor or Operations → Open Doctor.
+Doctor is an optional administrator-only dashboard tool. Open Doctor directly from the top navigation (or Operations → Open Doctor).
 
 Local checks do not contact OpenRouter or Instagram, send messages, or mutate gateway configuration. They report selected profile state, saved session metadata, a SQLite connection check (not a full integrity check), last-day webhook delivery statistics, recent in-process media failure category/code and platform resource metrics. Unsupported platform metrics are marked unknown.
 

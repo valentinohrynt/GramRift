@@ -91,24 +91,18 @@ try{
     await page.screenshot({path:'test-screenshots/webhooks-'+width+'.png'});
    }
    if(p==='settings'){
-    await page.locator('#appearanceMode').selectOption('dark');
-    assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
-    await page.locator('#accentColor').fill('#e0b957');
-    assert.equal(await page.locator('html').getAttribute('data-custom-accent'),'true');
-    assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()),'#e0b957');
-    assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--accenttext').trim()),'#000000');
-    assert.equal(await page.evaluate(()=>localStorage.getItem('gramrift-accent')),'#e0b957');
+    assert.equal(await page.locator('#accentColor').count(),0);
+    assert.equal(await page.locator('#appearanceMode').count(),0);
+    assert.equal(await page.locator('#theme').count(),0);
+    assert.equal(await page.locator('.topbar').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(8, 9, 11)');
+    assert.equal(await page.locator('.workspace').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(240, 240, 240)');
     if(width===1440){
-     await page.reload();
-     assert.equal(await page.locator('html').getAttribute('data-custom-accent'),'true');
-     assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
-     await page.locator('#badge').filter({hasText:'CONNECTED'}).waitFor();
-     await page.locator('.navbtn[data-page="settings"]').click();
+      await page.evaluate(()=>{localStorage.setItem('gramrift-theme','dark');localStorage.setItem('gramrift-accent','#e0b957')});
+      await page.reload();await page.locator('#badge').filter({hasText:'CONNECTED'}).waitFor();
+      assert.equal(await page.locator('html').getAttribute('data-theme'),null);
+      assert.equal(await page.evaluate(()=>localStorage.getItem('gramrift-accent')),null);
+      await page.locator('.topnav .navbtn[data-page="settings"]').click();
     }
-    await page.locator('#resetAccent').click();
-    assert.equal(await page.locator('html').getAttribute('data-custom-accent'),'false');
-    assert.equal(await page.evaluate(()=>localStorage.getItem('gramrift-accent')),null);
-    await page.locator('#appearanceMode').selectOption('light');
     await layout();
     await page.locator('.topnav .navbtn[data-page="doctorPage"]').click();
     await page.locator('#doctorChecks').filter({hasText:'SQLite responsive'}).waitFor();
@@ -148,8 +142,8 @@ try{
   await page.locator('#chatTools summary').click();
   await page.screenshot({path:'test-screenshots/inbox-'+width+'.png'});
   await page.locator('#attachment').setInputFiles({name:'fixture.gif',mimeType:'image/gif',buffer:Buffer.from('GIF89a')});await page.locator('#attachmentBar').waitFor({state:'visible'});await layout();await page.screenshot({path:'test-screenshots/composer-'+width+'.png'});await page.locator('#clearAttachment').click();
-  await page.locator('#theme').click();await layout();
-  await page.screenshot({path:'test-screenshots/inbox-dark-'+width+'.png'});
+  await layout();
+  await page.screenshot({path:'test-screenshots/inbox-final-'+width+'.png'});
   assert.deepEqual(errors,[],'runtime JavaScript errors at '+width);
   await page.close();
  }

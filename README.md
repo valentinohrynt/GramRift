@@ -120,15 +120,19 @@ Visit [GitHub Releases](https://github.com/valentinohrynt/GramRift/releases) for
 
 ## Dashboard
 
+All nine primary pages are accessible from the top navigation. See the [complete dashboard guide](docs/DASHBOARD.md) and [documentation website](https://valentinohrynt.github.io/GramRift/) (GitHub Pages deployment must be enabled).
+
 | Page | Purpose |
 | --- | --- |
-| Overview | Connection, session metadata, metrics, transport, recovery and auto-read |
-| Inbox | Conversations, message history, composer, requests, chat actions, read/typing and media gallery |
-| Accounts | Create/select profiles, per-profile settings, archive, restore and deletion |
-| Events | Recent journal, webhook delivery outcomes and dead-letter retries |
-| API | Embedded API explorer; official Swagger UI also at `/swagger/` |
-| Settings | Server configuration, administrator access and default-profile webhooks |
-| Settings → Server operations | Monitoring, audit records, alerts, backups, API keys, dashboard roles and hosting instructions |
+| Overview | Connection and session health, journal metrics, transport, recovery and auto-read |
+| Inbox | Conversations, composer, message actions, requests, preferences and gallery |
+| Accounts | Profile lifecycle, selection and account settings |
+| Webhooks | Per-account URL destinations, signing, event subscriptions and delivery test |
+| Events | Journal, delivery outcomes and dead-letter retries |
+| API | API explorer and Swagger |
+| Settings | Gateway, authentication, connection and default account preferences |
+| Operations | Metrics, alerts, backup, audit, hosting, dashboard roles and scoped API keys |
+| Doctor | Local diagnostics and optional OpenRouter BYOK AI analysis |
 
 ## Integration example
 
@@ -139,7 +143,7 @@ curl -u admin http://127.0.0.1:18743/app/status
 curl -u admin http://127.0.0.1:18743/chats
 ~~~
 
-After creating a **Read + Send** key in Server operations, use its generated token in your backend:
+After creating a **Read + Send** key in Operations, use its generated token in your backend:
 
 ~~~bash
 curl http://127.0.0.1:18743/send/message \
