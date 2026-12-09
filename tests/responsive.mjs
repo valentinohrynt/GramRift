@@ -81,6 +81,20 @@ try{
    assert.ok(b.active.scroll<=b.active.client+2,'horizontal content overflow '+width);
   }
   await layout();
+  await page.evaluate(()=>{operationNotice('Fixture success',{status:'verified'});operationError('Fixture failure',Object.assign(new Error('Fixture rejection'),{httpStatus:400,outcomeUnknown:false}));operationNotice('Fixture pending',{status:'submitted_unverified'});});
+  await page.locator('#toastHost .gr-toast[data-level=success]').filter({hasText:'Fixture success'}).waitFor();
+  await page.locator('#toastHost .gr-toast[data-level=error]').filter({hasText:'Fixture failure'}).waitFor();
+  await page.locator('#toastHost .gr-toast[data-level=warning]').filter({hasText:'Fixture pending'}).waitFor();
+  await page.evaluate(()=>{for(const b of document.querySelectorAll('#toastHost button'))b.click()});
+  await page.locator('#noticeBell').click();await page.locator('#noticePage').waitFor();await layout();
+  await page.locator('#noticeHistory').filter({hasText:'Fixture failure'}).waitFor();
+  await page.locator('#noticeFilter').selectOption('error');assert.equal(await page.locator('#noticeHistory .gr-notice-row[data-level=success]').count(),0);
+  await page.locator('#noticeReadAll').click();assert.equal(await page.locator('#noticeUnread').isVisible(),false);
+  await page.reload();await page.locator('#badge').filter({hasText:'CONNECTED'}).waitFor();await page.locator('#noticePage').waitFor();
+  await page.locator('#noticeHistory').filter({hasText:'Fixture failure'}).waitFor();
+  await page.evaluate(()=>{for(const b of document.querySelectorAll('#toastHost button'))b.click()});
+  await navigate('dashboard');await page.locator('#recentChats .recent-row').first().waitFor();
+  await layout();
   assert.equal(await page.locator('.topnav .navbtn:visible').count(),7);assert.equal(await page.locator('[data-page]').count(),22);
   assert.equal(await page.locator('.kpi-grid .kpi').count(),3);
   assert.ok(await page.locator('#sentLine').getAttribute('points'));
