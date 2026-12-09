@@ -3344,6 +3344,43 @@
           }
         }
       }
+    },
+    "/social/web/publish-verify": {
+      "get": {
+        "summary": "Read back an existing publication receipt without re-posting",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Verified or acknowledged but not visible"
+          },
+          "404": {
+            "description": "Receipt unavailable"
+          },
+          "409": {
+            "description": "Busy or receipt lacks media identity"
+          },
+          "502": {
+            "description": "Readback unavailable"
+          }
+        }
+      }
     }
   }
 }
