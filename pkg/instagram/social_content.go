@@ -26,6 +26,10 @@ func SocialContent(raw Object,account string)[]Object{
     if data["type"]=="ephemeral"{return}
     user:=Obj(v["user"]);if user==nil{user=Obj(v["owner"])}
     item:=Object{"id":id,"shortcode":code,"type":data["type"],"caption":data["text"],"attachments":data["attachments"],"username":messageString(user["username"],v["username"]),"user_id":messageString(user["pk"],user["id"]),"product_type":messageString(v["product_type"],v["media_product_type"])}
+    if kind=="video"{
+     candidates,_:=Obj(v["image_versions2"])["candidates"].([]any)
+     for _,candidate:=range candidates{if u:=Str(Obj(candidate)["url"]);CDNURL(u){item["preview_url"]=u;break}}
+    }
     if liked,ok:=v["has_liked"].(bool);ok{item["has_liked"]=liked};if saved,ok:=postActionState(v,"save");ok{item["has_saved"]=saved}
     for _,k:=range []string{"can_comment","can_reply","comments_disabled"}{if b,ok:=v[k].(bool);ok{item[k]=b}}
     if comments,ok:=v["story_comments"].([]any);ok{item["story_comments"]=SocialComments(Object{"comments":comments})}
