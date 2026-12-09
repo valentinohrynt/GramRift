@@ -11,7 +11,7 @@ const thread={thread_id:'100000000000000000000000000000000000001',thread_fbid:'1
 const status={state:'CONNECTED',active:true,account_id:'1',protocol:'fixture',iris_actions:true};
 const settings={host:'127.0.0.1',port:18743,ui_enabled:true,chrome:'',auto_reconnect:true,webhook_url:'https://example.test/webhook',webhook_events:['message'],include_outgoing:false,usernames:['fixture'],webhook_secret_set:true,running_address:'127.0.0.1:18743'};
 const fixtures={
- '/social/web/user-stories':{source:'experimental_web',items:[{id:'456',username:'fixture-story',user_id:'123',story_action_id:'456_123',has_liked:false,type:'image',context:'story',attachments:[],caption:'Synthetic active story',story_comments:[{id:'1234',username:'example',text:'Fixture comment'}]}]}, '/social/shared/mid.shared':{source:'message_preview',notice:'Full media unavailable; displaying the observed DM preview only.',items:[{id:'mid.shared',type:'shared preview',permalink:'https://www.instagram.com/reel/B/',attachments:[]}]},
+ '/social/web/user-stories':{source:'experimental_web',items:[{id:'456',username:'fixture-story',user_id:'123',story_action_id:'456_123',has_liked:false,type:'image',context:'story',attachments:[],caption:'Synthetic active story',story_comments:[{id:'1234',username:'example',text:'Fixture comment'}]}]}, '/social/shared/mid.shared':{source:'message_preview',notice:'Full media unavailable; displaying the observed DM preview only.',items:[{id:'mid.shared',type:'shared preview',permalink:'https://www.instagram.com/reel/B/',attachments:[{type:'audio',source_url:'https://fixture.fbcdn.net/shared.wav'}]}]},
  '/social/capabilities':{web_state:'CONNECTED',account_id:'1',meta_enabled:false}, '/app/social/settings':{enabled:false,version:'v27.0',user_id:'',token_set:false}, '/social/publisher/jobs':[], '/social/web/stories':{source:'experimental_web',users:[{id:'123',username:'fixture-story'}],items:[]},
  '/app/doctor/config':{enabled:false,key_set:false,model:'openrouter/free',daily_limit:50,requests_24h:0},
  '/app/doctor/report':{checks:[{name:'Database',status:'ok',detail:'SQLite responsive'}],evidence:{connection:'CONNECTED'}},
@@ -49,13 +49,15 @@ const server=createServer((req,res)=>{
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const origin='http://127.0.0.1:'+server.address().port;
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,args:['--autoplay-policy=no-user-gesture-required']});
+// Five seconds of synthetic PCM silence are sufficient to exercise actual HTMLMediaElement playback.
+const pcm=Buffer.alloc(44+8000*2*5);pcm.write('RIFF');pcm.writeUInt32LE(pcm.length-8,4);pcm.write('WAVEfmt ',8);pcm.writeUInt32LE(16,16);pcm.writeUInt16LE(1,20);pcm.writeUInt16LE(1,22);pcm.writeUInt32LE(8000,24);pcm.writeUInt32LE(16000,28);pcm.writeUInt16LE(2,32);pcm.writeUInt16LE(16,34);pcm.write('data',36);pcm.writeUInt32LE(pcm.length-44,40);
 mkdirSync('test-screenshots',{recursive:true});
 try{
  for(const [width,height] of [[1440,900],[1024,768],[768,1024],[390,844],[320,568]]){
   const page=await browser.newPage({viewport:{width,height}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+  await page.route('**/*',route=>route.request().url()==='https://fixture.fbcdn.net/shared.wav'?route.fulfill({status:200,contentType:'audio/wav',body:pcm}):route.request().url().startsWith(origin+'/')?route.continue():route.abort());
   await page.goto(origin);
   await page.locator('#badge').filter({hasText:'CONNECTED'}).waitFor();
   await page.locator('#recentChats .recent-row').first().waitFor();
@@ -147,7 +149,20 @@ try{
   await page.locator('#messageList').getByRole('button',{name:'View shared content'}).click();
   await page.locator('#sharedSocialItems .social-external-link').waitFor();
   const sharedTitle=await page.locator('#sharedSocialItems .social-content-title').boundingBox(),sharedLink=await page.locator('#sharedSocialItems .social-external-link').boundingBox();assert.ok(sharedLink.y>=sharedTitle.y+sharedTitle.height+6,'shared link must not touch title');
-  await page.screenshot({path:'test-screenshots/shared-content-'+width+'.png'});await page.locator('#sharedSocialClose').click();
+  await page.screenshot({path:'test-screenshots/shared-content-'+width+'.png'});
+  // Keep the detached media reference: merely removing it or hiding the dialog is insufficient.
+  const playing=await page.locator('#sharedSocialItems audio').elementHandle();
+  await playing.evaluate(async m=>{await m.play();if(m.paused)throw Error('fixture did not start playback')});
+  await page.locator('#sharedSocialClose').click();
+  assert.equal(await playing.evaluate(m=>m.paused&&!m.hasAttribute('src')),true,'close must pause and release media');
+  assert.equal(await page.locator('#sharedSocialItems audio,#sharedSocialItems video').count(),0);
+  await page.locator('#messageList').getByRole('button',{name:'View shared content'}).click();
+  const escapePlaying=await page.locator('#sharedSocialItems audio').elementHandle();
+  await escapePlaying.evaluate(async m=>{await m.play();if(m.paused)throw Error('fixture did not start playback')});
+  await page.keyboard.press('Escape');
+  assert.equal(await escapePlaying.evaluate(m=>m.paused&&!m.hasAttribute('src')),true,'Escape must stop playback');
+  assert.equal(await page.locator('#sharedSocialDialog').evaluate(e=>e.open),false);
+  await playing.dispose();await escapePlaying.dispose();
   await page.locator('#syncState').filter({hasText:'Live sync · active'}).waitFor({state:'attached'});
   const marker='Incoming live '+width;
   feed.push({cursor:String(feed.length+1),event:{id:'live-'+width,account_id:'1',event:'message.received',timestamp:new Date().toISOString(),data:{thread_fbid:thread.thread_fbid,message_id:'mid.live'+width,sender_id:'2',text:marker,timestamp_ms:Date.now(),content_type:'text'}}});

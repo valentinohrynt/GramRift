@@ -591,14 +591,14 @@ function savedSocial(){const v=savedView().social;return v&&Number.isInteger(v.t
 function saveSocial(path='',params={}){saveView({social:{tab:socialTab,target:el('socialTarget').value.slice(0,512),path:socialRestorePaths.has(path)?path:'',id:typeof params.id==='string'?params.id.slice(0,512):'',account:socialAccount||account,scroll:el('socialPage').scrollTop}})}
 let restoredChatAttempted=false;
 
-function showPage(next){if(!uiPages.includes(next))next='dashboard';if(next!=='chats')stopOutgoingTyping();if(accessRole!=='admin'&&!['chats','eventsPage'].includes(next))next='chats';if(next!=='opsPage'){el('operatorPassword').hidden=true;el('operatorPassword').textContent='';el('maintSecretValue').hidden=true;el('maintSecretValue').textContent='';el('keyToken').hidden=true;el('keyToken').textContent=''}page=next;saveView({page:next});for(const p of ['chats','dashboard','eventsPage','settings','apiPage','profilesPage','opsPage','doctorPage','webhooksPage','mediaPage','socialPage'])el(p).hidden=p!==next;document.querySelectorAll('[data-page]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.page===next)));el('pageTitle').textContent={chats:'Chats',dashboard:'Overview',eventsPage:'Events',settings:'Settings',apiPage:'API Explorer',profilesPage:'Accounts',opsPage:'Operations',doctorPage:'Doctor',webhooksPage:'Webhooks',mediaPage:'Media',socialPage:'Social'}[next];if(next==='dashboard'){loadDiagnostics();loadTransport();loadRecovery();loadServerAutoRead();loadOverviewSession();renderOverviewChats();if(isConnected()&&Date.now()-lastInbox>60000)loadInbox()}if(next==='apiPage')loadExplorer();if(next==='profilesPage')loadProfilesPage();else{el('profileSecretValue').hidden=true;el('profileSecretValue').textContent=''}if(next==='opsPage')loadOps();if(next==='doctorPage')loadDoctor();if(next==='mediaPage')loadIncomingMedia();if(next==='socialPage')loadSocial();if(next==='webhooksPage')loadWebhooks();else{el('hookRevealed').hidden=true;el('hookRevealed').textContent='';el('hookSecret').value=''}if(next==='settings')loadSettings();else{el('revealedSecret').hidden=true;el('revealedSecret').textContent=''}if(next==='chats'&&isConnected()){loadInbox();if(selected)loadThread();queueInboxPage()}}
+function showPage(next){if(!uiPages.includes(next))next='dashboard';if(next!==page){closeSharedMedia();if(page==='socialPage')stopMedia(el('socialItems'));}if(next!=='chats')stopOutgoingTyping();if(accessRole!=='admin'&&!['chats','eventsPage'].includes(next))next='chats';if(next!=='opsPage'){el('operatorPassword').hidden=true;el('operatorPassword').textContent='';el('maintSecretValue').hidden=true;el('maintSecretValue').textContent='';el('keyToken').hidden=true;el('keyToken').textContent=''}page=next;saveView({page:next});for(const p of ['chats','dashboard','eventsPage','settings','apiPage','profilesPage','opsPage','doctorPage','webhooksPage','mediaPage','socialPage'])el(p).hidden=p!==next;document.querySelectorAll('[data-page]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.page===next)));el('pageTitle').textContent={chats:'Chats',dashboard:'Overview',eventsPage:'Events',settings:'Settings',apiPage:'API Explorer',profilesPage:'Accounts',opsPage:'Operations',doctorPage:'Doctor',webhooksPage:'Webhooks',mediaPage:'Media',socialPage:'Social'}[next];if(next==='dashboard'){loadDiagnostics();loadTransport();loadRecovery();loadServerAutoRead();loadOverviewSession();renderOverviewChats();if(isConnected()&&Date.now()-lastInbox>60000)loadInbox()}if(next==='apiPage')loadExplorer();if(next==='profilesPage')loadProfilesPage();else{el('profileSecretValue').hidden=true;el('profileSecretValue').textContent=''}if(next==='opsPage')loadOps();if(next==='doctorPage')loadDoctor();if(next==='mediaPage')loadIncomingMedia();if(next==='socialPage')loadSocial();if(next==='webhooksPage')loadWebhooks();else{el('hookRevealed').hidden=true;el('hookRevealed').textContent='';el('hookSecret').value=''}if(next==='settings')loadSettings();else{el('revealedSecret').hidden=true;el('revealedSecret').textContent=''}if(next==='chats'&&isConnected()){loadInbox();if(selected)loadThread();queueInboxPage()}}
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>showPage(b.dataset.page));
 
 
 
 
 let socialMetaEnabled=false,socialAccount="",socialGeneration=0,socialShareItem=null;let socialTab=0,socialCursor='',socialPath='',socialParams={},socialBusy=false;
-function socialMode(tab,autoTray=true,persist=true){
+function socialMode(tab,autoTray=true,persist=true){stopMedia(el('socialItems'),true);
  socialGeneration++;socialTab=tab;for(const b of document.querySelectorAll('[data-social-tab]'))b.setAttribute('aria-pressed',String(Number(b.dataset.socialTab)===tab));
  el('socialBrowse').hidden=tab===3||tab===7;el('socialPublisher').hidden=tab!==3;el('socialMeta').hidden=tab!==7;
  el('socialTitle').textContent=['Stories','Feed','Reels','Publisher','Comments','Notifications','Profiles','Optional Meta adapter'][tab];
@@ -664,7 +664,7 @@ function openStoryComments(item){
 }
 el('storyCommentsClose').onclick=()=>el('storyCommentsDialog').close();
 
-function renderSocial(box,v,append=false){if(!append)box.replaceChildren();const rows=(v.items||[]).filter(item=>!(box===el('socialItems')&&socialTab===2&&socialPath==='/social/web/user-feed')||/clip|reel/i.test(item.product_type||'')),users=v.users||[];
+function renderSocial(box,v,append=false){if(!append){stopMedia(box,true);box.replaceChildren()}const rows=(v.items||[]).filter(item=>!(box===el('socialItems')&&socialTab===2&&socialPath==='/social/web/user-feed')||/clip|reel/i.test(item.product_type||'')),users=v.users||[];
  if(v.user){const c=node('div','social-card');c.append(node('h3','',v.user.full_name||v.user.username),node('small','','@'+v.user.username),node('p','',v.user.biography||''));for(const [label,path] of [['View posts','user-feed'],['View stories','user-stories']]){const b=node('button','',label);b.onclick=()=>{socialMode(path==='user-feed'?1:0,false);socialFetch('/social/web/'+path,{id:v.user.username})};c.append(b)}box.append(c)}
  for(const u of users){const c=node('div','social-card');c.classList.add('story-account');const avatar=cdn(u.avatar);if(avatar){const img=node('img','story-avatar');img.src=avatar;img.alt='';img.referrerPolicy='no-referrer';c.append(img)}c.append(node('strong','','@'+(u.username||u.id)));if(u.full_name)c.append(node('small','',u.full_name));if(socialTab===0&&box===el('socialItems')&&socialPath!=='/social/web/viewers'){const b=node('button','','View stories');b.onclick=()=>{el('socialTarget').value=u.username?'@'+u.username:u.id;if(/^[A-Za-z0-9._]{1,30}$/.test(u.username||'')){el('socialBrowser').href='https://www.instagram.com/stories/'+encodeURIComponent(u.username)+'/';el('socialBrowser').textContent='Open selected story in Instagram ↗'}socialFetch('/social/web/user-stories',{id:u.id})};c.append(b)}box.append(c)}
  for(const item of rows){const c=node('div','social-card social-content-card');const heading=item.username?'@'+item.username:item.type==='shared preview'?'Shared content preview':item.type?item.type[0].toUpperCase()+item.type.slice(1):'Instagram content';c.append(node('strong','social-content-title',heading));if(item.timestamp)c.append(node('small','social-content-meta',String(item.timestamp)));
@@ -700,7 +700,40 @@ el('metaRemoveWebhook').onclick=()=>{if(confirm('Remove callback credentials?'))
 async function loadPublisher(){try{const rows=await api('/social/publisher/jobs');const box=el('pubJobs');box.replaceChildren();for(const j of rows){const c=node('div','social-card');c.append(node('strong','',j.input.kind+' · '+j.state),node('p','',j.input.caption||'No caption'),node('small','',j.input.scheduled_at+' · '+(j.detail||'')+(j.media_id?' · '+j.media_id:'')));const actions=j.state==='draft'?['approve','cancel','delete']:['queued','processing'].includes(j.state)?['cancel']:['published','failed','cancelled','unknown'].includes(j.state)?['delete']:[];for(const action of actions){const b=node('button','',action);b.onclick=async()=>{if(!confirm('Confirm '+action+'?'))return;try{await api('/social/publisher/jobs/'+encodeURIComponent(j.id)+'/action','POST',{action,confirm:true});loadPublisher()}catch(e){el('socialResult').textContent=e.message}};c.append(b)}box.append(c)}if(!rows.length)box.append(node('p','muted','No publishing jobs'))}catch(e){el('socialResult').textContent=e.message}}
 async function createPublisher(approve){try{if(approve&&!confirm('Approve publication at the selected time?'))return;const assets=el('pubAssets').value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean).map(v=>{const m=v.match(/^(image|video):(https:\/\/.+)$/);if(!m)throw Error('Use image: or video: followed by HTTPS URL');return {type:m[1],url:m[2]}});const when=el('pubSchedule').value;const body={kind:el('pubKind').value,caption:el('pubCaption').value,assets,confirm:approve};if(when)body.scheduled_at=new Date(when).toISOString();await api('/social/publisher/jobs','POST',body);el('socialResult').textContent=approve?'Queued':'Draft saved';loadPublisher()}catch(e){el('socialResult').textContent=e.message}}
 el('pubDraft').onclick=()=>createPublisher(false);el('pubQueue').onclick=()=>createPublisher(true);el('pubRefresh').onclick=loadPublisher;
-async function openSharedSocial(id,thread,cursor=""){el('sharedSocialDialog').showModal();el('sharedSocialItems').replaceChildren();el('sharedSocialResult').dataset.state='loading';el('sharedSocialResult').textContent='Resolving…';try{const q=new URLSearchParams();if(thread?.key)q.set('thread_key',thread.key);if(thread?.fbid)q.set('thread_fbid',thread.fbid);if(cursor)q.set('cursor',cursor);const v=await api('/social/shared/'+encodeURIComponent(id)+'?'+q);renderSocial(el('sharedSocialItems'),v);el('sharedSocialResult').dataset.state=v.source==='message_preview'?'preview':'success';el('sharedSocialResult').textContent=v.notice||'Content available'}catch(e){el('sharedSocialResult').dataset.state='error';el('sharedSocialResult').textContent=e.message}}el('sharedSocialClose').onclick=()=>el('sharedSocialDialog').close();
+// Closing a dialog must stop its media, not merely hide the player.
+function stopMedia(root,release=false){
+ for(const media of root.querySelectorAll('video,audio')){
+  media.pause();
+  if(release){media.removeAttribute('src');for(const source of media.querySelectorAll('source'))source.removeAttribute('src');media.load()}
+ }
+}
+let sharedMediaGeneration=0;
+function clearSharedMedia(){
+ sharedMediaGeneration++;
+ const items=el('sharedSocialItems');stopMedia(items,true);items.replaceChildren();
+}
+function closeSharedMedia(){
+ const dialog=el('sharedSocialDialog');clearSharedMedia();if(dialog.open)dialog.close();
+}
+async function openSharedSocial(id,thread,cursor=""){
+ const dialog=el('sharedSocialDialog');clearSharedMedia();const generation=sharedMediaGeneration;
+ if(!dialog.open)dialog.showModal();
+ el('sharedSocialResult').dataset.state='loading';el('sharedSocialResult').textContent='Resolving…';
+ try{
+  const q=new URLSearchParams();if(thread?.key)q.set('thread_key',thread.key);if(thread?.fbid)q.set('thread_fbid',thread.fbid);if(cursor)q.set('cursor',cursor);
+  const v=await api('/social/shared/'+encodeURIComponent(id)+'?'+q);
+  if(generation!==sharedMediaGeneration||!dialog.open)return;
+  renderSocial(el('sharedSocialItems'),v);el('sharedSocialResult').dataset.state=v.source==='message_preview'?'preview':'success';el('sharedSocialResult').textContent=v.notice||'Content available';
+ }catch(e){if(generation!==sharedMediaGeneration||!dialog.open)return;el('sharedSocialResult').dataset.state='error';el('sharedSocialResult').textContent=e.message}
+}
+el('sharedSocialClose').onclick=closeSharedMedia;
+el('sharedSocialDialog').addEventListener('cancel',e=>{e.preventDefault();closeSharedMedia()});
+el('sharedSocialDialog').addEventListener('close',()=>{if(!el('sharedSocialDialog').open)clearSharedMedia()});
+document.addEventListener('play',e=>{
+ const media=e.target;if(!(media instanceof HTMLMediaElement)||!media.closest('#sharedSocialItems,#socialItems'))return;
+ for(const other of document.querySelectorAll('#sharedSocialItems video,#sharedSocialItems audio,#socialItems video,#socialItems audio')){if(other!==media)other.pause()}
+},true);
+window.addEventListener('pagehide',()=>{closeSharedMedia();stopMedia(el('socialItems'),true)});
 
 const incomingMediaTypes=['image','audio','video','gif','sticker'];
 function renderIncomingMedia(v){const c=v.settings;el('mediaProfile').textContent='Profile: '+v.profile;el('mediaAuto').checked=c.auto_download;for(const type of incomingMediaTypes)el('mediaType'+type).checked=c.types.includes(type);el('mediaMax').value=c.max_mb;el('mediaQuota').value=c.quota_mb;el('mediaRetention').value=c.retention_days;el('mediaUsed').textContent=(v.used_bytes/1048576).toFixed(2)+' MiB';el('mediaProgress').value=Math.min(100,v.used_bytes/(c.quota_mb*1048576)*100);metricCells(el('mediaCounts'),v.counts||{});el('mediaSave').disabled=false;el('mediaClear').disabled=false}
@@ -816,12 +849,12 @@ function renderMessages(forceBottom=false){
 }
 function choose(t){if(sending&&selected?.id!==t.id)return;if(selected?.id!==t.id)stopOutgoingTyping();el('chatTools').open=false;
  if(selected&&selected.id!==t.id)drafts.set(selected.id,el('message').value);
- const changed=selected?.id!==t.id;selected=t;saveView({chat:{account,id:t.id}});detailEpoch++;if(changed){lastDetail=0;detailDue=0;detailFailures=0}
+ const changed=selected?.id!==t.id;if(changed)closeSharedMedia();selected=t;saveView({chat:{account,id:t.id}});detailEpoch++;if(changed){lastDetail=0;detailDue=0;detailFailures=0}
  el('chats').dataset.selected='true';el('emptyChat').hidden=true;el('chatHeader').hidden=false;el('messageList').hidden=false;el('composer').hidden=false;setAvatar(el('chatAvatar'),t);el('chatName').textContent=t.title;el('chatSubtitle').textContent=t.group?'Group conversation':t.names.length?'@'+t.names[0]:'Instagram Direct';
  if(changed){el('searchMessages').value='';el('messageSearchBox').hidden=true;clearAttachment();historyCursor='';el('olderMessages').hidden=true;messages=[];el('message').value=drafts.get(t.id)||'';setReply(null);mergeMessages(t.messages,true);renderMessages(true)}
  el('chatNotice').textContent=t.key?'':'History unavailable: no thread key returned.';renderTyping();renderList();updateComposer();loadThread();
 }
-function closeChat(clearSaved=true){if(clearSaved)saveView({chat:null});stopOutgoingTyping();el('liveTyping').hidden=true;if(selected)drafts.set(selected.id,el('message').value);selected=null;clearAttachment();detailEpoch++;historyCursor='';el('olderMessages').hidden=true;messages=[];setReply(null);el('chats').dataset.selected='false';el('emptyChat').hidden=false;el('chatHeader').hidden=true;el('messageList').hidden=true;el('messageList').replaceChildren();el('composer').hidden=true;el('message').value='';el('chatNotice').textContent='';renderList();updateComposer()}
+function closeChat(clearSaved=true){closeSharedMedia();if(clearSaved)saveView({chat:null});stopOutgoingTyping();el('liveTyping').hidden=true;if(selected)drafts.set(selected.id,el('message').value);selected=null;clearAttachment();detailEpoch++;historyCursor='';el('olderMessages').hidden=true;messages=[];setReply(null);el('chats').dataset.selected='false';el('emptyChat').hidden=false;el('chatHeader').hidden=true;el('messageList').hidden=true;el('messageList').replaceChildren();el('composer').hidden=true;el('message').value='';el('chatNotice').textContent='';renderList();updateComposer()}
 async function loadThread(silent=false){
  if(!selected?.key||!isConnected())return;
  if(threadBusy){if(!silent)detailPending=true;return}

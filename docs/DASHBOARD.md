@@ -218,3 +218,7 @@ Open Social from the top navigation. Tabs cover Stories, Feed, Reels, Publisher,
 ### Compact Social and alerts
 
 Stories loads the available tray automatically, with username cards. Feed/Reels accepts a username or content permalink. Profile results have direct post/story shortcuts. Native shares select a loaded DM conversation. Meta settings are optional; the personal publisher opens Instagram for manual creation. Alert filters are compact with green Active, blue Resolved and neutral All; error/warning severity remains independently colored.
+
+### Shared media playback
+
+Closing a shared-content dialog (Close, Escape, chat/page change, or page navigation) pauses audio/video, releases their sources and discards stale pending responses. Opening another shared item starts fresh. Social media players pause other Social/shared players when playback begins; switching Social tabs stops discarded players. Refresh does not persist playback. The responsive suite tests actual synthetic audio playback and verifies that detached players are paused and released after both Close and Escape.
