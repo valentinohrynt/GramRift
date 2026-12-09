@@ -21,7 +21,7 @@ func(s *Store) MediaRef(ctx context.Context,account,id string)(MediaRef,error){
  var v MediaRef;e:=s.DB.QueryRowContext(ctx,"SELECT id,kind,url,hash,created,attempted FROM media_refs WHERE account=? AND id=?",account,id).Scan(&v.ID,&v.Kind,&v.URL,&v.Hash,&v.Created,&v.Attempted);return v,e
 }
 func(s *Store) PendingMedia(ctx context.Context,account string,kinds []string,since int64)(MediaRef,error){
- var v MediaRef;b,_:=json.Marshal(kinds);e:=s.DB.QueryRowContext(ctx,"SELECT id,kind,url,hash,created FROM media_refs WHERE account=? AND incoming=1 AND attempted=0 AND hash='' AND created>=? AND kind IN (SELECT value FROM json_each(?)) ORDER BY created,id LIMIT 1",account,since,string(b)).Scan(&v.ID,&v.Kind,&v.URL,&v.Hash,&v.Created,&v.Attempted);return v,e
+ var v MediaRef;b,_:=json.Marshal(kinds);e:=s.DB.QueryRowContext(ctx,"SELECT id,kind,url,hash,created,attempted FROM media_refs WHERE account=? AND incoming=1 AND attempted=0 AND hash='' AND created>=? AND kind IN (SELECT value FROM json_each(?)) ORDER BY created,id LIMIT 1",account,since,string(b)).Scan(&v.ID,&v.Kind,&v.URL,&v.Hash,&v.Created,&v.Attempted);return v,e
 }
 func(s *Store) MarkMediaAttempt(ctx context.Context,account,id string)error{_,e:=s.DB.ExecContext(ctx,"UPDATE media_refs SET attempted=1 WHERE account=? AND id=?",account,id);return e}
 func(s *Store) MediaBytes(ctx context.Context,account,hash string)(string,[]byte,error){var mime string;var b []byte;e:=s.DB.QueryRowContext(ctx,"SELECT mime,bytes FROM media_blobs WHERE account=? AND hash=?",account,hash).Scan(&mime,&b);return mime,b,e}
