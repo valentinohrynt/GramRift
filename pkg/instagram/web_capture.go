@@ -10,6 +10,8 @@ import (
 
  "github.com/chromedp/chromedp"
  "github.com/chromedp/cdproto/network"
+ "github.com/chromedp/cdproto/cdp"
+ "strings"
 )
 
 type WebCaptureReport struct{
@@ -49,11 +51,15 @@ func(v WebCaptureReport) DoctorEvidence()[]Object{
  for _,r:=range v.Records{
   if len(out)>=60{break}
   if r.Operation!=""&&(!captureOperation.MatchString(r.Operation)||!docPattern.MatchString(r.Document)){continue}
-  if r.Endpoint==""{continue}
+  if r.Endpoint==""||r.Document!=""&&!docPattern.MatchString(r.Document){continue}
+  raw:=Origin+r.Endpoint;if strings.HasPrefix(r.Endpoint,"i.instagram.com/")||strings.HasPrefix(r.Endpoint,"www.instagram.com/"){raw="https://"+r.Endpoint};if captureEndpoint(raw,false)!=r.Endpoint{continue}
   // Only accept endpoints re-derived from the fixed capture allowlist.
   // Browser-generated reports are local; do not accept imported arbitrary files.
   if r.Method!="POST"&&r.Method!="GET"{continue}
-  row:=Object{"operation":r.Operation,"doc_id":r.Document,"http_status":r.HTTPStatus,"body_unavailable":r.BodyMissing}
+  row:=Object{"operation":r.Operation,"endpoint":r.Endpoint,"doc_id":r.Document,"http_status":r.HTTPStatus,"body_unavailable":r.BodyMissing}
+  fields:=[]string{};for _,k:=range r.Fields{if captureKeys[k]{fields=append(fields,k)}};row["form_fields"]=fields
+  if r.Shape!=nil{row["payload_shape"]=captureShape(r.Shape,0)};if r.ResponseShape!=nil{row["response_shape"]=captureShape(r.ResponseShape,0)}
+  if len(JSON(out))+len(JSON(row))>20000{break}
   out=append(out,row)
  }
  return out
@@ -71,6 +77,11 @@ func CaptureWebProtocol(ctx context.Context,dir,executable string,s Session,flow
  if e:=restoreBrowserSession(browser,s);e!=nil{return e}
  recorder:=&protocolCapture{started:time.Now(),requests:map[network.RequestID]int{},sockets:map[network.RequestID]string{}}
  if e:=recorder.writeWebCapture(dir,s.AccountID,flow,false);e!=nil{return e}
+ recorder.loadResponse=func(id network.RequestID)([]byte,error){
+  target:=chromedp.FromContext(browser).Target;if target==nil{return nil,ErrDrift}
+  bounded,done:=context.WithTimeout(browser,3*time.Second);defer done()
+  return network.GetResponseBody(id).Do(cdp.WithExecutor(bounded,target))
+ }
  chromedp.ListenTarget(browser,recorder.listen)
  if e:=chromedp.Run(browser,network.Enable().WithMaxPostDataSize(65536),chromedp.Navigate(Origin+"/"));e!=nil{return errors.New("capture browser could not open Instagram")}
  if e:=verifyBrowserAccount(browser,s.AccountID);e!=nil{return e}
