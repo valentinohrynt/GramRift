@@ -2731,7 +2731,7 @@
     },
     "/social/web/publish-photo": {
       "post": {
-        "summary": "Experimental immediate web photo publication",
+        "summary": "Experimental immediate web photo, carousel or MP4 Story publication",
         "security": [
           {
             "basicAuth": []
@@ -2759,7 +2759,9 @@
                     "type": "string",
                     "enum": [
                       "feed",
-                      "story"
+                      "story",
+                      "carousel",
+                      "story-video"
                     ]
                   },
                   "caption": {
@@ -2767,8 +2769,14 @@
                     "maxLength": 2200
                   },
                   "file": {
-                    "type": "string",
-                    "format": "binary"
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    },
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "description": "One photo or MP4, or 2–10 ordered carousel photos. Total upload including cover limited to 24 MiB."
                   },
                   "confirm": {
                     "type": "string",
@@ -2781,6 +2789,11 @@
                     "enum": [
                       "true"
                     ]
+                  },
+                  "cover": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Required cover image for story-video only."
                   }
                 },
                 "required": [
@@ -2900,6 +2913,72 @@
           },
           "502": {
             "description": "Upstream failed or outcome unconfirmed"
+          }
+        }
+      }
+    },
+    "/social/web/collection-action": {
+      "post": {
+        "summary": "Create or delete a custom saved collection",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "create",
+                      "delete"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "collection_id": {
+                    "type": "string"
+                  },
+                  "account_id": {
+                    "type": "string"
+                  },
+                  "confirm": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "action",
+                  "account_id",
+                  "confirm"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Acknowledged or verified"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "409": {
+            "description": "Unavailable or busy"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "502": {
+            "description": "Upstream failure or unconfirmed result"
           }
         }
       }
