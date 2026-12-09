@@ -12,6 +12,8 @@ import (
  "github.com/chromedp/cdproto/network"
  "github.com/chromedp/cdproto/cdp"
  "strings"
+ "sort"
+ "strconv"
 )
 
 type WebCaptureReport struct{
@@ -20,6 +22,7 @@ type WebCaptureReport struct{
  At time.Time `json:"at"`
  Complete bool `json:"complete"`
  Records []captureRecord `json:"records"`
+ ID string `json:"id,omitempty"`
 }
 var webCaptureFlows=[]string{"all","inbox","messages","message-actions","groups","requests","stories","story-reply","story-comments","feed","publisher","reels","carousel","notes","collections","stickers","presence","people","notifications","calls","realtime","commerce"}
 func WebCaptureFlows()[]string{return append([]string{},webCaptureFlows...)}
@@ -35,9 +38,16 @@ func ReadWebCapture(dir,account string)(WebCaptureReport,error){
 func(c *protocolCapture) writeWebCapture(dir,account,flow string,complete bool)error{
  c.mu.Lock();rows:=append([]captureRecord{},c.rows...);c.mu.Unlock()
  f,e:=os.CreateTemp(dir,".capture-*");if e!=nil{return e};name:=f.Name();defer os.Remove(name)
- v:=WebCaptureReport{Schema:"gramrift.web-capture.v1",Flow:flow,At:c.started.UTC(),Complete:complete,Records:rows}
+ v:=WebCaptureReport{Schema:"gramrift.web-capture.v1",Flow:flow,At:c.started.UTC(),Complete:complete,Records:rows,ID:strconv.FormatInt(c.started.UnixMilli(),10)}
  if e=json.NewEncoder(f).Encode(v);e!=nil{f.Close();return e};if e=f.Sync();e!=nil{f.Close();return e};if e=f.Close();e!=nil{return e}
- return os.Rename(name,webCaptureFile(dir,account))
+ if e=os.Rename(name,webCaptureFile(dir,account));e!=nil{return e}
+ if complete{
+  b,e:=json.Marshal(v);if e!=nil{return e}
+  archive:=filepath.Join(dir,"capture-history-"+account+"-"+v.ID+".json")
+  if e=os.WriteFile(archive,b,0600);e!=nil{return e}
+  names:=webCaptureHistoryNames(dir,account);for _,old:=range names[ min(12,len(names)): ]{_ =os.Remove(filepath.Join(dir,old))}
+ }
+ return nil
 }
 func(v WebCaptureReport) ContainsDocument(operation,path,doc string)bool{
  if !v.Complete||!captureOperation.MatchString(operation)||!docPattern.MatchString(doc){return false}
@@ -95,4 +105,35 @@ func CaptureWebProtocol(ctx context.Context,dir,executable string,s Session,flow
   case <-verify.C:if e:=verifyBrowserAccount(browser,s.AccountID);e!=nil{return errors.New("capture stopped: browser account not confirmed")}
   }
  }
+}
+
+func webCaptureHistoryNames(dir,account string)[]string{
+ out:=[]string{};if !ValidThreadID(account){return out}
+ files,e:=os.ReadDir(dir);if e!=nil{return out}
+ prefix:="capture-history-"+account+"-"
+ for _,f:=range files{n:=f.Name();if !f.IsDir()&&strings.HasPrefix(n,prefix)&&strings.HasSuffix(n,".json"){
+  id:=strings.TrimSuffix(strings.TrimPrefix(n,prefix),".json");if len(id)==13{if _,e:=strconv.ParseInt(id,10,64);e==nil{out=append(out,n)}}
+ }}
+ sort.Sort(sort.Reverse(sort.StringSlice(out)));return out
+}
+func WebCaptureHistory(dir,account string)[]Object{
+ out:=[]Object{}
+ for _,n:=range webCaptureHistoryNames(dir,account){if len(out)>=12{break};f,e:=os.Open(filepath.Join(dir,n));if e!=nil{continue}
+  info,e:=f.Stat();if e!=nil||info.Size()>4<<20{f.Close();continue};var v WebCaptureReport;e=json.NewDecoder(f).Decode(&v);f.Close()
+  if e==nil&&v.Schema=="gramrift.web-capture.v1"&&v.Complete&&ValidCaptureFlow(v.Flow){out=append(out,Object{"id":v.ID,"flow":v.Flow,"at":v.At,"records":len(v.Records)})}
+ }
+ return out
+}
+func ReadHistoricalWebCapture(dir,account,id string)(WebCaptureReport,error){
+ var v WebCaptureReport;if !ValidThreadID(account)||len(id)!=13{return v,ErrDrift};if _,e:=strconv.ParseInt(id,10,64);e!=nil||strings.HasPrefix(id,"-"){return v,ErrDrift}
+ f,e:=os.Open(filepath.Join(dir,"capture-history-"+account+"-"+id+".json"));if e!=nil{return v,e};defer f.Close()
+ info,e:=f.Stat();if e!=nil||info.Size()>4<<20{return v,ErrDrift}
+ if e=json.NewDecoder(f).Decode(&v);e!=nil||v.Schema!="gramrift.web-capture.v1"||!v.Complete||v.ID!=id||!ValidCaptureFlow(v.Flow)||len(v.Records)>240{return WebCaptureReport{},ErrDrift};return v,nil
+}
+func(v WebCaptureReport) UniqueDocument(operation,path string)string{
+ if !v.Complete||!adaptiveAllowed(operation,path){return ""}
+ found:="";for _,r:=range v.Records{
+  if r.Operation!=operation||r.Endpoint!=path||r.HTTPStatus!=200||!docPattern.MatchString(r.Document){continue}
+  if found!=""&&found!=r.Document{return ""};found=r.Document
+ };return found
 }
