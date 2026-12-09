@@ -57,6 +57,17 @@ function requestShape(req){
 }
 let started=Date.now(),records=[],requests=new Map(),active=false,shared=false,outcome='not_started',stage='login';
 const responseTasks=new Set();
+let checkpointTimer, checkpointError=false;
+function saveReport(final=false){
+ const tmp=output+'.tmp';
+ const data={schema:'gramrift.publisher-capture.v1',mode,stage,outcome,share_clicked:shared,complete:final,records};
+ fs.writeFileSync(tmp,JSON.stringify(data,null,2),{mode:0o600});
+ fs.renameSync(tmp,output);
+}
+function checkpoint(){
+ try{saveReport()}catch{if(!checkpointError){checkpointError=true;console.error('Could not update the partial capture report; final save will be attempted.')}}
+}
+function setStage(next){stage=next;console.log('Stage: '+next);checkpoint()}
 function attach(page){
  page.on('request',req=>{if(!active||records.length>=300)return;try{const row=requestShape(req);if(row){records.push(row);requests.set(req,row)}}catch{}});
  page.on('response',res=>{const row=requests.get(res.request());if(!row)return;requests.delete(res.request());row.http_status=res.status();const h=res.headers();const type=(h['content-type']||'').split(';')[0];row.response_type=/json/i.test(type)?'json':/html/i.test(type)?'html':'other';
@@ -94,12 +105,17 @@ function controls(scope,names){return [scope.getByRole('button',{name:names}),sc
 async function main(){
  let browser;
  try{
+  fs.mkdirSync(path.dirname(output),{recursive:true});
+  // Reserve this unique report path before any real publication is attempted.
+  fs.writeFileSync(output,JSON.stringify({schema:'gramrift.publisher-capture.v1',mode,stage,outcome,share_clicked:false,complete:false,records:[]},null,2),{flag:'wx',mode:0o600});
+  console.log('Partial capture available: '+output);
+  checkpointTimer=setInterval(checkpoint,2000);checkpointTimer.unref();
   browser=await chromium.launch({channel:'chrome',headless:false});
   const ctx=await browser.newContext({locale:'en-US',viewport:{width:1440,height:900}});
   const page=await ctx.newPage();attach(page);
   await page.goto('https://www.instagram.com/',{waitUntil:'domcontentloaded'});
   const create=await loginReady(page);
-  stage='create';started=Date.now();active=true;
+  started=Date.now();active=true;setStage('create');
   await create.click();
   const names=mode==='Reel'?/^(Reel|Reels)$/i:/^(Post|Postingan)$/i;
   // Some variants open the composer directly; others show a Create submenu.
@@ -110,14 +126,14 @@ async function main(){
    catch{if(mode!=='Reel')throw Error('create_menu_unavailable');choice=await unique([page.getByRole('menuitem',{name:/^Post$/i}),page.getByText(/^Post$/i,{exact:true})],3000)}
    await choice.click();dialog=await unique([page.getByRole('dialog')],12000);
   }
-  stage='select_files';
+  setStage('select_files');
   // Require the visible create dialog and exactly one native file input.
   const input=dialog.locator('input[type=file]');
   await input.waitFor({state:'attached',timeout:15000});
   if(await input.count()!==1)throw Error('ambiguous_file_input');
   if(mode==='Carousel'&&!(await input.evaluate(e=>e.multiple)))throw Error('carousel_multiple_input_unavailable');
   await input.setInputFiles(files);
-  stage='edit';
+  setStage('edit');
   for(let i=0;i<3;i++){
    const share=dialog.getByRole('button',{name:shareNames});
    const caption=dialog.locator('textarea[placeholder], [contenteditable=true][role=textbox], [contenteditable=true][aria-label]');
@@ -125,7 +141,7 @@ async function main(){
    const next=await unique(controls(dialog,nextNames),20000);await next.click();await sleep(1000);
    if(await caption.count()===1&&await caption.isVisible())break;
   }
-  stage='caption';
+  setStage('caption');
   const captionText='GramRift protocol test — '+mode;
   const caption=await unique([dialog.getByRole('textbox',{name:/caption|keterangan/i}),dialog.locator('textarea[placeholder*="caption" i], [contenteditable=true][aria-label*="caption" i]'),dialog.locator('textarea, [contenteditable=true][role=textbox]')],15000);
   await caption.fill(captionText);
@@ -134,22 +150,19 @@ async function main(){
   const share=await unique(controls(dialog,shareNames),15000);
   if(!publish){outcome='dry_run_no_share';return}
   if(new URL(page.url()).hostname!=='www.instagram.com')throw Error('unexpected_origin');
-  stage='share';shared=true;await share.click();
+  setStage('share');shared=true;checkpoint();await share.click({timeout:15000});
   // Only one click. A missing success signal does not justify re-posting.
-  stage='observe';
+  setStage('observe');console.log('Share clicked once. Capture is saved incrementally; checking confirmation.');
   const success=page.getByText(/^(Your (post|reel) has been shared[.!]?|Post shared[.!]?|Reel shared[.!]?|Postingan Anda telah dibagikan[.!]?|Reel Anda telah dibagikan[.!]?)$/i);
-  try{await unique([success],90000);outcome='ui_shared_confirmed'}catch{outcome='share_clicked_unverified'}
+  try{await unique([success],mode==='Feed'?25000:90000);outcome='ui_shared_confirmed'}catch{outcome='share_clicked_unverified'}
   await sleep(3000);
  }catch{
   outcome=shared?'share_clicked_unverified':'stopped_before_share';
   console.error('Stopped at stage: '+stage+'. No automatic retry.');
  }finally{
-  active=false;
+  active=false;clearInterval(checkpointTimer);
   await Promise.race([Promise.allSettled([...responseTasks]),sleep(3000)]);
-  fs.mkdirSync(path.dirname(output),{recursive:true});
-  fs.writeFileSync(output,JSON.stringify({schema:'gramrift.publisher-capture.v1',mode,stage,outcome,share_clicked:shared,records},null,2),{flag:'wx'});
-  console.log('Capture saved: '+output+' | '+outcome+' | '+records.length+' records');
-  if(browser)await browser.close().catch(()=>{});
+  try{if(checkpointTimer){saveReport(true);console.log('Capture saved: '+output+' | '+outcome+' | '+records.length+' records')}}catch{console.error('Final save failed. Check the partial report: '+output);process.exitCode=1}finally{if(browser)await browser.close().catch(()=>{})}
   if(!['ui_shared_confirmed','dry_run_no_share'].includes(outcome))process.exitCode=2;
  }
 }
