@@ -208,7 +208,7 @@ func(c *Client) ValidateAdaptive(ctx context.Context,operation,path,doc,ownMedia
  case profilePostsProfile.Name,profileInitialPostsProfile.Name:
   username,e:=c.profileUsername(ctx,account);if e!=nil{return e}
   vars:=profilePostsVariables(username,"");if operation==profileInitialPostsProfile.Name{vars=profileInitialPostsVariables(username)}
-  raw,e:=c.queryAtPath(probe,doc,operation,vars,Origin+"/"+username+"/",path);if e!=nil{return e}
+  raw,e:=c.queryAtPath(probe,doc,operation,mergePostFlags(operation,vars,flags),Origin+"/"+username+"/",path);if e!=nil{return e}
   decoded,e:=decodeProfilePosts(raw,username,account,"");if e!=nil{return e}
   if len(decoded["items"].([]any))==0{return errors.New("owned media required to validate profile posts contract")}
  default:return ErrDrift

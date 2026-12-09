@@ -47,7 +47,7 @@ func protocolCenterRoutes(mux *http.ServeMux,current func(*http.Request)*runtime
   if e:=current(r).g.ActivateCapturedDocument(r.Context(),in.Account,in.Operation,in.Path,in.Document,strings.TrimSpace(in.Media));e!=nil{
    if errors.Is(e,instagram.ErrValidationPostReference){fail(w,400,"Invalid post reference: paste a direct Instagram post/reel URL or numeric media ID. Do not paste a document ID.");return}
    if errors.Is(e,instagram.ErrValidationPostRequired){fail(w,409,"Awaiting validation: paste the link of an existing post you own, or publish a test post and try again.");return}
-   if instagram.SocialErrorCategory(e)=="GRAPHQL_REQUIRED_VARIABLE_CHANGED"{fail(w,409,"Required GraphQL variable changed. Capture opening an existing owned post (not publishing it), then validate again. The active contract is unchanged.");return}
+   if instagram.SocialErrorCategory(e)=="GRAPHQL_REQUIRED_VARIABLE_CHANGED"{detail:=instagram.GraphQLDiagnosticSummary(e);fail(w,409,"Required GraphQL variable changed. "+detail+"; the active contract is unchanged.");return}
    if instagram.SocialErrorCategory(e)=="POST_UNAVAILABLE_OR_ID_MISMATCH"{fail(w,409,"Post identity not confirmed. Select the receipt of a post still visible on Instagram. The active contract is unchanged.");return}
    detail:=instagram.GraphQLDiagnosticSummary(e);if detail!=""{detail=" · "+detail}
    fail(w,409,"candidate not activated: "+instagram.SocialErrorCategory(e)+detail+"; the active contract is unchanged");return};write(w,200,map[string]string{"status":"verified"})

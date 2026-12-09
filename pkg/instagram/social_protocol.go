@@ -18,7 +18,7 @@ var postReadProfile=socialReadProfile{"27128499623469141","PolarisPostRootQuery"
 // usable only after an account-owned read passes the existing semantic decoder.
 var postActionReadProfile=socialReadProfile{"","PolarisPostActionLoadPostQueryShortcodeQuery","/api/graphql"}
 
-func isSocialQuery(name string)bool{return name==storyDeleteProfile.Name||name==storyReplyProfile.Name||name==noteTrayProfile.Name||name==noteCreateProfile.Name||name==noteDeleteProfile.Name||name==noteActorProfile.Name||name==stickerTrayProfile.Name||name==storeStickerProfile.Name||name==savedCollectionsProfile.Name||name==storyReadProfile.Name||name==postReadProfile.Name||name==postActionReadProfile.Name||name==storyLikeProfile.Name||name==storyUnlikeProfile.Name||name==postUnlikeProfile.Name||name==postSaveProfile.Name||name==postUnsaveProfile.Name||name==postCommentProfile.Name}
+func isSocialQuery(name string)bool{return name=="PolarisProfilePageContentQuery"||name==storyDeleteProfile.Name||name==storyReplyProfile.Name||name==noteTrayProfile.Name||name==noteCreateProfile.Name||name==noteDeleteProfile.Name||name==noteActorProfile.Name||name==stickerTrayProfile.Name||name==storeStickerProfile.Name||name==savedCollectionsProfile.Name||name==storyReadProfile.Name||name==postReadProfile.Name||name==postActionReadProfile.Name||name==storyLikeProfile.Name||name==storyUnlikeProfile.Name||name==postUnlikeProfile.Name||name==postSaveProfile.Name||name==postUnsaveProfile.Name||name==postCommentProfile.Name}
 func(c *Client) socialQuery(ctx context.Context,p socialReadProfile,vars Object,referer string)(Object,error){
  return c.queryAtPath(ctx,p.Document,p.Name,vars,referer,p.Path)
 }

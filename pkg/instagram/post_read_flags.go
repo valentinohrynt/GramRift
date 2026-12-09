@@ -8,7 +8,7 @@ import (
 // Only boolean Relay provider flags with a bounded protocol-specific key
 // grammar are retained. No arbitrary input, IDs, strings or tokens.
 var postProviderFlag=regexp.MustCompile(`^__relay_internal__pv__Polaris[A-Za-z0-9_]{1,96}relayprovider$`)
-func postFlagOperation(op string)bool{return op==postReadProfile.Name||op==postActionReadProfile.Name}
+func postFlagOperation(op string)bool{return op==postReadProfile.Name||op==postActionReadProfile.Name||op==profileInitialPostsProfile.Name||op==profilePostsProfile.Name}
 func postFlags(vars Object)map[string]bool{
  out:=map[string]bool{}
  for k,v:=range vars{if postProviderFlag.MatchString(k){if b,ok:=v.(bool);ok{out[k]=b}}}

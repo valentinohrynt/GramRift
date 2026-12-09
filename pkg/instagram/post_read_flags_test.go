@@ -25,3 +25,12 @@ func TestPostReadFeatureFlags(t *testing.T){
  if report.ObservedReadFlags(op,postActionReadProfile.Path,doc)!=nil{t.Fatal("conflicting flags")}
  blob,_:=json.Marshal(flags);if strings.Contains(string(blob),"PRIVATE")||strings.Contains(string(blob),"SECRET"){t.Fatal("leaked values")}
 }
+
+func TestProfileReadFeatureFlags(t *testing.T){
+ key:="__relay_internal__pv__PolarisFixtureEnabledrelayprovider"
+ for _,p:=range []socialReadProfile{profileInitialPostsProfile,profilePostsProfile}{
+  if !postFlagOperation(p.Name)||!validPostFlags(p.Name,map[string]bool{key:true}){t.Fatal(p.Name)}
+  vars:=mergePostFlags(p.Name,Object{"username":"fixture"},map[string]bool{key:true})
+  if vars[key]!=true||vars["username"]!="fixture"{t.Fatal(vars)}
+ }
+}
