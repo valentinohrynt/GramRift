@@ -59,20 +59,20 @@ try{
    const b=await page.evaluate(()=>{
     const box=s=>{const e=document.querySelector(s),r=e.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height,scroll:e.scrollWidth,client:e.clientWidth}};
     const active=[...document.querySelectorAll('.page,.chats')].find(e=>!e.hidden);
-    return {window:box('.window'),dock:box('.sidebar'),workspace:box('.workspace'),active:active?box('#'+active.id):null,doc:document.documentElement.scrollWidth,vw:innerWidth,vh:innerHeight};
+    return {window:box('.window'),dock:box('.topbar'),workspace:box('.workspace'),active:active?box('#'+active.id):null,doc:document.documentElement.scrollWidth,vw:innerWidth,vh:innerHeight};
    });
    assert.ok(b.doc<=b.vw+1,'document overflow '+width);
    assert.ok(Math.abs(b.window.x)<=1&&Math.abs(b.window.y)<=1,'shell must start at viewport origin '+width);
    assert.ok(Math.abs(b.window.width-b.vw)<=1&&Math.abs(b.window.height-b.vh)<=1,'shell must fill viewport '+width);
-   if(width>1000)assert.ok(b.dock.right<=b.workspace.x+1,'sidebar overlaps workspace '+width);else assert.ok(b.workspace.bottom<=b.dock.y+1,'dock overlaps workspace '+width);
+   assert.ok(b.dock.bottom<=b.workspace.y+1,'top navigation overlaps workspace '+width);
+   assert.ok(b.dock.x>=0&&b.dock.right<=b.vw+1,'top navigation outside viewport '+width);
    assert.ok(b.active.right<=b.window.right+1,'page exceeds shell '+width);
    assert.ok(b.active.scroll<=b.active.client+2,'horizontal content overflow '+width);
   }
   await layout();
-  const material=await page.locator('.toolbar').evaluate(e=>{const s=getComputedStyle(e);return {filter:s.backdropFilter,background:s.backgroundImage,radius:parseFloat(s.borderTopLeftRadius),shadow:s.boxShadow}});
-  assert.ok(material.filter.includes('blur('),'toolbar must use real backdrop blur');
-  assert.ok(material.background.includes('gradient'),'glass must have layered optical fill');
-  assert.ok(material.radius>=20&&material.shadow!=='none','glass rim and depth must remain visible');
+  assert.equal(await page.locator('.topnav .navbtn:visible').count(),8);
+  assert.equal(await page.locator('.kpi-grid .kpi').count(),3);
+  assert.ok(await page.locator('#sentLine').getAttribute('points'));
   await page.screenshot({path:'test-screenshots/overview-'+width+'.png'});
   await page.locator('#overviewCompose').click();
   await page.locator('#newDialog').waitFor({state:'visible'});
@@ -101,7 +101,7 @@ try{
     assert.equal(await page.evaluate(()=>localStorage.getItem('gramrift-accent')),null);
     await page.locator('#appearanceMode').selectOption('light');
     await layout();
-    await page.locator('#doctorFromSettings').click();
+    await page.locator('.topnav .navbtn[data-page="doctorPage"]').click();
     await page.locator('#doctorChecks').filter({hasText:'SQLite responsive'}).waitFor();
     assert.equal(await page.locator('#doctorAnalyze').isEnabled(),false);
     await page.locator('#doctorConsent').check();
@@ -109,7 +109,7 @@ try{
     await layout();
     await page.screenshot({path:'test-screenshots/doctor-'+width+'.png'});
     await page.locator('.navbtn[data-page="settings"]').click();
-    await page.locator('#openOps').click();
+    await page.locator('.topnav .navbtn[data-page="opsPage"]').click();
     await page.locator('#opsPage').waitFor({state:'visible'});
     await page.locator('#opsMetrics .diag-cell').first().waitFor();
     await page.locator('#keyRows .eventrow').first().waitFor();
@@ -122,11 +122,11 @@ try{
   }
   await page.locator('#threadList .chatrow').first().click();
   await page.locator('#messageList .bubble').first().waitFor();
-  await page.locator('#syncState').filter({hasText:'Live sync · active'}).waitFor();
+  await page.locator('#syncState').filter({hasText:'Live sync · active'}).waitFor({state:'attached'});
   const marker='Incoming live '+width;
   feed.push({cursor:String(feed.length+1),event:{id:'live-'+width,account_id:'1',event:'message.received',timestamp:new Date().toISOString(),data:{thread_fbid:thread.thread_fbid,message_id:'mid.live'+width,sender_id:'2',text:marker,timestamp_ms:Date.now(),content_type:'text'}}});
   await page.locator('#messageList .bubble').filter({hasText:marker}).waitFor({timeout:8000});
-  await page.locator('#threadList .preview').filter({hasText:marker}).waitFor({timeout:8000});
+  await page.locator('#threadList .preview').filter({hasText:marker}).waitFor({state:'attached',timeout:8000});
   if(width===1440){
    await page.locator('#attachment').setInputFiles({name:'fixture.gif',mimeType:'image/gif',buffer:Buffer.from('GIF89a')});await page.locator('#message').fill('Accompanying text');await page.locator('#send').click();
    await page.locator('#chatNotice').filter({hasText:'Attachment and text sent'}).waitFor({timeout:8000});assert.deepEqual(sends.map(x=>x.path),['/send/media','/send/message']);assert.ok(sends[1].body.includes('Accompanying text'));assert.equal(await page.locator('#attachmentBar').isVisible(),false);assert.equal(await page.locator('#message').inputValue(),'');
