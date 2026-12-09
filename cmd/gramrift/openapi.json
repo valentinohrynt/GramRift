@@ -2056,7 +2056,7 @@
     "/social/web/{kind}": {
       "get": {
         "summary": "Experimental web social reads",
-        "description": "For user-stories-batch, supply 1–25 distinct numeric owner IDs separated by commas in id, without a cursor. Returns owners in request order with normalized items. Empty items indicate no visible active items in this response. Additional kinds: saved-collections (no ID), saved-posts (all or an observed numeric collection ID, optional cursor), story-comments (media_owner ID, embedded preview only), stickers (optional search in id).",
+        "description": "For user-stories-batch, supply 1–25 distinct numeric owner IDs separated by commas in id, without a cursor. Returns owners in request order with normalized items. Empty items indicate no visible active items in this response. Additional kinds: saved-collections (no ID), saved-posts (all or an observed numeric collection ID, optional cursor), story-comments (media_owner ID, embedded preview only), stickers (optional search in id). Additional kinds: notes (no ID or cursor), presence (existing one-to-one thread lookup key, no cursor; unknown is null).",
         "security": [
           {
             "basicAuth": []
@@ -2731,7 +2731,7 @@
     },
     "/social/web/publish-photo": {
       "post": {
-        "summary": "Experimental immediate web photo, carousel or MP4 Story publication",
+        "summary": "Experimental immediate web photo, carousel, MP4 Story or Reel publication",
         "security": [
           {
             "basicAuth": []
@@ -2761,7 +2761,8 @@
                       "feed",
                       "story",
                       "carousel",
-                      "story-video"
+                      "story-video",
+                      "reel"
                     ]
                   },
                   "caption": {
@@ -2793,7 +2794,7 @@
                   "cover": {
                     "type": "string",
                     "format": "binary",
-                    "description": "Required cover image for story-video only."
+                    "description": "Required cover image for story-video and reel."
                   }
                 },
                 "required": [
@@ -2967,6 +2968,80 @@
         "responses": {
           "200": {
             "description": "Acknowledged or verified"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "409": {
+            "description": "Unavailable or busy"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "502": {
+            "description": "Upstream failure or unconfirmed result"
+          }
+        }
+      }
+    },
+    "/social/web/note-action": {
+      "post": {
+        "summary": "Create or delete own text Note",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "create",
+                      "delete"
+                    ]
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "note_id": {
+                    "type": "string"
+                  },
+                  "audience": {
+                    "type": "integer",
+                    "enum": [
+                      0,
+                      1
+                    ]
+                  },
+                  "account_id": {
+                    "type": "string"
+                  },
+                  "confirm": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "action",
+                  "account_id",
+                  "confirm"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Verified in connected account tray"
           },
           "400": {
             "description": "Invalid request"
