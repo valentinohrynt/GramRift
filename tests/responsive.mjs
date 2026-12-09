@@ -86,14 +86,14 @@ try{
   await page.locator('#toastHost .gr-toast[data-level=error]').filter({hasText:'Fixture failure'}).waitFor();
   await page.locator('#toastHost .gr-toast[data-level=warning]').filter({hasText:'Fixture pending'}).waitFor();
   await page.evaluate(()=>{for(const b of document.querySelectorAll('#toastHost button'))b.click()});
-  await page.locator('#noticeBell').click();await page.locator('#noticePage').waitFor();await layout();
+  assert.equal(await page.locator('#noticeBell').count(),0);await page.locator('#openAlerts').click();await page.locator('#alertsDialog').waitFor({state:'visible'});await page.locator('#noticePanel').waitFor({state:'visible'});assert.equal(await page.locator('#incidentPanel').isVisible(),false);await layout();
   await page.locator('#noticeHistory').filter({hasText:'Fixture failure'}).waitFor();
   await page.locator('#noticeFilter').selectOption('error');assert.equal(await page.locator('#noticeHistory .gr-notice-row[data-level=success]').count(),0);
   await page.locator('#noticeReadAll').click();assert.equal(await page.locator('#noticeUnread').isVisible(),false);
-  await page.reload();await page.locator('#badge').filter({hasText:'CONNECTED'}).waitFor();await page.locator('#noticePage').waitFor();
+  await page.locator('#closeAlerts').click();await page.reload();await page.locator('#badge').filter({hasText:'CONNECTED'}).waitFor();await page.evaluate(()=>{for(const b of document.querySelectorAll('#toastHost button'))b.click()});await page.locator('#openAlerts').click();await page.locator('#noticePanel').waitFor({state:'visible'});
   await page.locator('#noticeHistory').filter({hasText:'Fixture failure'}).waitFor();
   await page.evaluate(()=>{for(const b of document.querySelectorAll('#toastHost button'))b.click()});
-  await navigate('dashboard');await page.locator('#recentChats .recent-row').first().waitFor();
+  await page.locator('#closeAlerts').click();await navigate('dashboard');await page.locator('#recentChats .recent-row').first().waitFor();
   await layout();
   assert.equal(await page.locator('.topnav .navbtn:visible').count(),7);assert.equal(await page.locator('[data-page]').count(),22);
   assert.equal(await page.locator('.kpi-grid .kpi').count(),3);
@@ -147,7 +147,7 @@ try{
     await page.screenshot({path:'test-screenshots/operations-'+width+'.png'});
     await page.locator('#opsOpenAlerts').click();
     await page.locator('#alertsDialog').waitFor({state:'visible'});
-    await page.locator('#alertResult').filter({hasText:'1 observed incident'}).waitFor();
+    await page.locator('#alertResult').filter({hasText:'1 observed incident'}).waitFor();assert.equal(await page.locator('#noticePanel').isVisible(),false);await page.locator('#alertActivityTab').click();await page.locator('#noticePanel').waitFor({state:'visible'});await page.locator('#alertIncidentTab').click();await page.locator('#alertResult').filter({hasText:'1 observed incident'}).waitFor();
     await page.locator('#alertResolved').click();assert.equal(await page.locator('#alertResolved').getAttribute('aria-pressed'),'true');assert.equal(await page.locator('#alertsDialog .alert-filter').evaluate(e=>getComputedStyle(e).justifyContent),'flex-start');
     await page.locator('#alertHistory').filter({hasText:'Protocol incompatibility'}).waitFor();
     await page.locator('#alertHistory summary').click();
