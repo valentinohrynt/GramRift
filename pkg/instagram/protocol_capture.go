@@ -35,6 +35,8 @@ type captureRecord struct{
  ResponseShape any `json:"response_shape,omitempty"`
  ResponseStatus string `json:"response_status,omitempty"`
  ResponseIssue string `json:"response_issue,omitempty"`
+ DeletePath string `json:"delete_path_template,omitempty"`
+ MediaIDFormat string `json:"media_id_format,omitempty"`
 }
 type protocolCapture struct{
  mu sync.Mutex
@@ -44,6 +46,7 @@ type protocolCapture struct{
  sockets map[network.RequestID]string
  loadResponse func(network.RequestID)([]byte,error)
  responseReads int
+ mutationResponseReads int
  wsCount int
  closed bool
  pendingResponses sync.WaitGroup
@@ -110,7 +113,7 @@ func captureForm(body string,r *captureRecord){
  for k:=range vals{if captureField.MatchString(k)&&captureKeys[k]{r.Fields=append(r.Fields,k)}};sort.Strings(r.Fields);if len(r.Fields)>80{r.Fields=r.Fields[:80]};if len(vals)>len(r.Fields){r.Fields=append(r.Fields,"_other_fields_redacted")}
  for _,k:=range []string{"fb_api_req_friendly_name","friendly_name","operationName"}{if v:=vals.Get(k);captureOperation.MatchString(v){r.Operation=v;break}}
  if v:=vals.Get("doc_id");captureDocument.MatchString(v){r.Document=v}
- if v:=vals.Get("variables");v!=""{r.Shape=captureJSON(v)}
+ if v:=vals.Get("variables");v!=""{r.Shape=captureJSON(v);if r.Operation==storyDeleteProfile.Name{var obj Object;if json.Unmarshal([]byte(v),&obj)==nil{r.MediaIDFormat=deletionIDFormat(Str(obj["mediaId"]))}}}
 }
 func capturePostData(req *network.Request)string{
  var b strings.Builder
@@ -134,6 +137,7 @@ func(c *protocolCapture) listen(ev any){
   if v.Request==nil||(v.Request.Method!="POST"&&v.Request.Method!="GET"&&v.Request.Method!="DELETE"&&v.Request.Method!="PUT"&&v.Request.Method!="PATCH"){return}
   p:=captureEndpoint(v.Request.URL,false);if p==""{return}
   row:=captureRecord{Method:v.Request.Method,Endpoint:p}
+  if v.Request.Method=="POST"||v.Request.Method=="DELETE"{row.DeletePath,row.MediaIDFormat=captureDeleteTemplate(v.Request.URL)}
   if strings.Contains(p,"/rupload_"){
    for k,val:=range v.Request.Headers{if strings.EqualFold(k,"X-Instagram-Rupload-Params"){if raw,ok:=val.(string);ok{row.Shape=captureJSON(raw)}}}
   }else if v.Request.Method=="GET"{
@@ -145,13 +149,14 @@ func(c *protocolCapture) listen(ev any){
    row:=&c.rows[i];row.HTTPStatus=int(v.Response.Status)
    mime:=strings.ToLower(v.Response.MimeType)
    switch{case strings.Contains(mime,"multipart/"):row.ResponseType="multipart";case strings.Contains(mime,"ndjson")||strings.Contains(mime,"json-seq"):row.ResponseType="ndjson";case strings.Contains(mime,"json"):row.ResponseType="json";case strings.Contains(mime,"html"):row.ResponseType="html";case strings.Contains(mime,"text/")||strings.Contains(mime,"graphql"):row.ResponseType="text";default:row.ResponseType="other"}
-   if c.loadResponse==nil||row.ResponseType=="html"||(row.ResponseType=="other"&&row.Operation==""){delete(c.requests,v.RequestID)}
+   if c.loadResponse==nil||row.ResponseType=="html"||(row.ResponseType=="other"&&row.Operation==""&&!strings.HasSuffix(row.Endpoint,"/delete")){delete(c.requests,v.RequestID)}
   }
  case *network.EventLoadingFinished:
   i,ok:=c.requests[v.RequestID];if !ok{return};delete(c.requests,v.RequestID)
   if c.loadResponse==nil{return}
-  if v.EncodedDataLength>256*1024||c.responseReads>=40{c.rows[i].ResponseIssue="capture_limit";return}
-  c.responseReads++;load,id:=c.loadResponse,v.RequestID
+  priority:=strings.HasSuffix(c.rows[i].Endpoint,"/delete")||c.rows[i].Operation==storyDeleteProfile.Name
+  if v.EncodedDataLength>256*1024||(!priority&&c.responseReads>=40)||(priority&&c.mutationResponseReads>=12){c.rows[i].ResponseIssue="capture_limit";return}
+  if priority{c.mutationResponseReads++}else{c.responseReads++};load,id:=c.loadResponse,v.RequestID
   c.rows[i].ResponseIssue="body_pending";c.pendingResponses.Add(1)
   go func(){
    defer c.pendingResponses.Done()
@@ -219,4 +224,21 @@ func(c *protocolCapture) finishResponses(){
  select{case <-done:case <-time.After(3500*time.Millisecond):}
  c.mu.Lock();defer c.mu.Unlock()
  for i:=range c.rows{if c.rows[i].ResponseIssue=="body_pending"{c.rows[i].ResponseIssue="body_unavailable"}}
+}
+
+// The extra diagnostic field retains only a small set of fixed path
+// templates. Resource identifiers and arbitrary segments are never retained.
+func deletionIDFormat(id string)string{
+ if !ValidSocialID(id){return ""}
+ if strings.Contains(id,"_"){return "numeric_with_owner"}
+ return "numeric"
+}
+func captureDeleteTemplate(raw string)(string,string){
+ u,e:=url.Parse(raw);if e!=nil||u.Scheme!="https"||u.Host!="www.instagram.com"||u.User!=nil{return "",""}
+ parts:=strings.Split(strings.Trim(u.Path,"/"),"/")
+ if len(parts)<5||parts[0]!="api"||parts[1]!="v1"||parts[len(parts)-1]!="delete"{return "",""}
+ prefix:=strings.Join(parts[:len(parts)-2],"/")
+ switch prefix{case "api/v1/web/media","api/v1/web","api/v1/media":default:return "",""}
+ idFormat:=deletionIDFormat(parts[len(parts)-2]);if idFormat==""{return "",""}
+ return "/"+prefix+"/{media_id}/delete",idFormat
 }

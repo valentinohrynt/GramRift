@@ -57,3 +57,13 @@ func TestTargetedDeletionCaptureNavigation(t *testing.T){
  if _,e:=captureNavigation("messages",[]string{Origin+"/p/B1LbfVPlwIA/"});e==nil{t.Fatal("unexpected target")}
  if !supportedWebCaptureSchema("gramrift.web-capture.v1")||!supportedWebCaptureSchema(webCaptureSchema)||supportedWebCaptureSchema("unknown"){t.Fatal("capture migration")}
 }
+
+func TestCaptureDeleteTemplateDoesNotExposeIDs(t *testing.T){
+ path,kind:=captureDeleteTemplate(Origin+"/api/v1/web/media/123456_789012/delete/?secret=PRIVATE")
+ if path!="/api/v1/web/media/{media_id}/delete"||kind!="numeric_with_owner"{t.Fatal(path,kind)}
+ for _,bad:=range []string{Origin+"/api/v1/web/private/123/delete/",Origin+"/api/v1/web/media/private/delete/","https://other.test/api/v1/web/media/123/delete/"}{if p,k:=captureDeleteTemplate(bad);p!=""||k!=""{t.Fatal("unexpected capture",p,k)}}
+ var r captureRecord
+ captureForm("fb_api_req_friendly_name=usePolarisStoriesV3DeleteMediaMutation&doc_id=27648950741394648&variables=%7B%22mediaId%22%3A%22123456_789012%22%7D",&r)
+ if r.MediaIDFormat!="numeric_with_owner"{t.Fatal(r.MediaIDFormat)}
+ b,_:=json.Marshal(r);if strings.Contains(string(b),"123456_789012"){t.Fatal("raw media ID leaked")}
+}
