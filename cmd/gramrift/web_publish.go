@@ -30,16 +30,24 @@ func(s *socialService) webPublishRoutes(mux *http.ServeMux,current func(*http.Re
   r.Body=http.MaxBytesReader(w,r.Body,instagram.MaxMediaSize+(1<<20))
   if e=r.ParseMultipartForm(1<<20);e!=nil{fail(w,400,"invalid or oversized photo");return};defer r.MultipartForm.RemoveAll()
   id,kind,caption:=r.FormValue("request_id"),r.FormValue("kind"),r.FormValue("caption")
-  if !webPublishRequestID.MatchString(id)||(kind!="story"&&kind!="feed"&&kind!="carousel")||r.FormValue("account_id")!=account||r.FormValue("confirm")!="true"||r.FormValue("experimental")!="true"||len([]rune(caption))>2200||kind=="story"&&caption!=""{fail(w,400,"request ID, matching account, kind, confirm=true and experimental=true required; invalid caption rejected");return}
+  if !webPublishRequestID.MatchString(id)||(kind!="story"&&kind!="feed"&&kind!="carousel"&&kind!="story-video")||r.FormValue("account_id")!=account||r.FormValue("confirm")!="true"||r.FormValue("experimental")!="true"||len([]rune(caption))>2200||(kind=="story"||kind=="story-video")&&caption!=""{fail(w,400,"request ID, matching account, kind, confirm=true and experimental=true required; invalid caption rejected");return}
   files:=r.MultipartForm.File["file"]
+  if kind=="story-video"&&len(r.MultipartForm.File["cover"])!=1{fail(w,400,"video Story requires one cover photo");return}
   if kind=="carousel"&&(len(files)<2||len(files)>10)||kind!="carousel"&&len(files)!=1{fail(w,400,"one photo or 2–10 carousel photos required");return}
   assets:=make([]instagram.PublishPhotoAsset,0,len(files));total:=0
   for _,h:=range files{
    file,e:=h.Open();if e!=nil{fail(w,400,"photo unavailable");return}
    b,e:=io.ReadAll(io.LimitReader(file,int64(instagram.MaxMediaSize-total)+1));file.Close()
    if e!=nil||len(b)>instagram.MaxMediaSize-total{fail(w,400,"combined photos exceed 24 MiB");return}
-   typ,e:=instagram.MediaType(h.Filename,b,false);if e!=nil||(typ!="image/jpeg"&&typ!="image/png"&&typ!="image/webp"){fail(w,400,"JPEG, PNG or WebP photo required");return}
+   typ,e:=instagram.MediaType(h.Filename,b,false);if e!=nil||kind=="story-video"&&typ!="video/mp4"||kind!="story-video"&&(typ!="image/jpeg"&&typ!="image/png"&&typ!="image/webp"){fail(w,400,"supported photo or MP4 video required");return}
    assets=append(assets,instagram.PublishPhotoAsset{Name:h.Filename,Data:b});total+=len(b)
+  }
+  var cover instagram.PublishPhotoAsset
+  if kind=="story-video"{
+   h:=r.MultipartForm.File["cover"][0];f,e:=h.Open();if e!=nil{fail(w,400,"cover unavailable");return}
+   b,e:=io.ReadAll(io.LimitReader(f,int64(instagram.MaxMediaSize-total)+1));f.Close()
+   if e!=nil||len(b)>instagram.MaxMediaSize-total{fail(w,400,"video and cover exceed 24 MiB");return}
+   cover=instagram.PublishPhotoAsset{Name:h.Filename,Data:b}
   }
   dir:=filepath.Join(p.dir,"web-publish",account);if e=os.MkdirAll(dir,0700);e!=nil{fail(w,500,"publish journal unavailable");return}
   pending:=filepath.Join(dir,"pending.json");receipt:=filepath.Join(dir,"receipt-"+id+".json")
@@ -48,7 +56,7 @@ func(s *socialService) webPublishRoutes(mux *http.ServeMux,current func(*http.Re
   if e=atomicJSON(pending,webPublishPending{id,account,kind,time.Now().UTC()});e!=nil{fail(w,500,"cannot persist pending publish");return}
   if p.g.Account()!=account{_ = os.Remove(pending);fail(w,409,"account changed");return}
   var out instagram.Object
-  if kind=="carousel"{out,e=c.PublishPhotoCarouselWeb(r.Context(),caption,assets)}else{out,e=c.PublishPhotoWeb(r.Context(),kind,assets[0].Name,caption,assets[0].Data)}
+  if kind=="story-video"{out,e=c.PublishVideoStoryWeb(r.Context(),assets[0].Data,cover.Name,cover.Data)}else if kind=="carousel"{out,e=c.PublishPhotoCarouselWeb(r.Context(),caption,assets)}else{out,e=c.PublishPhotoWeb(r.Context(),kind,assets[0].Name,caption,assets[0].Data)}
   if e!=nil{
    stage,reason,unknown:=instagram.ExplainMediaError(e)
    if !unknown{if removeErr:=os.Remove(pending);removeErr!=nil{fail(w,500,"publish not attempted but journal cleanup failed; inspect pending state");return}}
