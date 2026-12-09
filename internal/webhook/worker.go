@@ -97,3 +97,13 @@ func TestAll(ctx context.Context,targets,secret string)[]TestResult{
  for i,target:=range urls{go func(i int,target string){r:=TestResult{Target:target,Status:"delivered"};if e:=Test(ctx,target,secret);e!=nil{r.Status="failed";r.Error=e.Error()};results[i]=r;done<-i}(i,target)}
  for range urls{<-done};return results
 }
+
+// SessionAlert sends metadata only to the explicitly configured operations receiver.
+// It uses the same signing headers as normal messaging webhooks.
+func SessionAlert(ctx context.Context,target,secret,profile,state string)error{
+ if e:=Validate(target,secret);e!=nil{return e}
+ if len(store.Targets(target))!=1{return errors.New("one alert destination required")}
+ id:="alert-"+strconv.FormatInt(time.Now().UnixNano(),10)
+ b,e:=json.Marshal(map[string]any{"event":"session.alert","event_id":id,"session_id":profile,"payload":map[string]string{"state":state,"timestamp":time.Now().UTC().Format(time.RFC3339Nano)}});if e!=nil{return e}
+ return deliver(ctx,httpClient(),target,secret,id,string(b))
+}

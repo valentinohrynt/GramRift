@@ -5,6 +5,11 @@ services:
     build: .
     network_mode: host
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     environment:
       APP_HOST: 127.0.0.1
       APP_PORT: 18743

@@ -63,7 +63,9 @@ func main(){
  profiles,e:=openProfiles(ctx,dir,settings,g,s);if e!=nil{log.Fatal("profile storage: ",e)}
  ops,e:=openOperations(dir);if e!=nil{log.Fatal(e)}
  keys,e:=openKeys(dir);if e!=nil{log.Fatal(e)}
+ maint,e:=openMaintenance(dir);if e!=nil{log.Fatal(e)}
  go ops.monitor(ctx,profiles)
+ go maint.run(ctx,profiles,ops)
  current:=func(r *http.Request)*runtimeProfile{return r.Context().Value(profileContextKey{}).(*runtimeProfile)}
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /{$}",func(w http.ResponseWriter,r *http.Request){if !uiEnabled{http.NotFound(w,r);return};b,_:=web.ReadFile("index.html");w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b)})
@@ -268,6 +270,17 @@ func main(){
  })
  mux.HandleFunc("POST /app/profile/webhook-secret",func(w http.ResponseWriter,r *http.Request){
   p:=current(r);if p.id=="default"{fail(w,409,"use gateway Settings");return};write(w,200,map[string]string{"secret":p.get().Secret})
+ })
+ mux.HandleFunc("GET /app/maintenance",func(w http.ResponseWriter,r *http.Request){write(w,200,maint.public())})
+ mux.HandleFunc("PUT /app/maintenance",func(w http.ResponseWriter,r *http.Request){var in maintenanceConfig;if safeInput(r,&in)!=nil{fail(w,400,"invalid maintenance settings");return};if e:=maint.update(in);e!=nil{fail(w,400,e.Error());return};write(w,200,maint.public())})
+ mux.HandleFunc("POST /app/maintenance/alert-secret",func(w http.ResponseWriter,r *http.Request){write(w,200,map[string]string{"secret":maint.get().AlertSecret})})
+ mux.HandleFunc("POST /app/maintenance/test-alert",func(w http.ResponseWriter,r *http.Request){c:=maint.get();if c.AlertURL==""{fail(w,400,"configure alert URL first");return};if e:=webhook.SessionAlert(r.Context(),c.AlertURL,c.AlertSecret,current(r).id,"TEST");e!=nil{fail(w,502,e.Error());return};write(w,200,map[string]string{"status":"delivered"})})
+ mux.HandleFunc("GET /app/maintenance/backups",func(w http.ResponseWriter,r *http.Request){v,e:=maint.list(current(r).id);if e!=nil{fail(w,500,"backup listing failed");return};write(w,200,v)})
+ mux.HandleFunc("POST /app/maintenance/backups",func(w http.ResponseWriter,r *http.Request){c,cancel:=context.WithTimeout(r.Context(),45*time.Second);defer cancel();name,e:=maint.snapshot(c,current(r));if e!=nil{fail(w,500,"snapshot failed; check storage capacity");return};write(w,201,map[string]string{"name":name})})
+ mux.HandleFunc("GET /app/maintenance/backups/{name}",func(w http.ResponseWriter,r *http.Request){
+  name:=r.PathValue("name");if !snapshotName.MatchString(name){fail(w,400,"invalid backup name");return}
+  path:=filepath.Join(maint.backupDir(current(r).id),name);info,e:=os.Lstat(path);if e!=nil||!info.Mode().IsRegular(){fail(w,404,"snapshot not found");return}
+  w.Header().Set("Content-Disposition","attachment; filename="+name);w.Header().Set("Content-Type","application/octet-stream");http.ServeFile(w,r,path)
  })
  mux.HandleFunc("GET /app/operations",func(w http.ResponseWriter,r *http.Request){write(w,200,map[string]any{"system":ops.system(),"settings":ops.get(),"health":ops.checks(),"profiles":profiles.list()})})
  mux.HandleFunc("PUT /app/operations",func(w http.ResponseWriter,r *http.Request){var in opsConfig;if safeInput(r,&in)!=nil{fail(w,400,"invalid settings");return};if e:=ops.update(in);e!=nil{fail(w,400,e.Error());return};write(w,200,ops.get())})

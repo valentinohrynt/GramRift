@@ -1543,6 +1543,97 @@
           }
         }
       }
+    },
+    "/app/maintenance": {
+      "get": {
+        "summary": "Maintenance settings",
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      },
+      "put": {
+        "summary": "Configure alerts and backup schedule",
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "alert_url": "",
+                "backup_hours": 24,
+                "keep": 3
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app/maintenance/alert-secret": {
+      "post": {
+        "summary": "Reveal alert signing secret",
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/app/maintenance/test-alert": {
+      "post": {
+        "summary": "Test operations webhook",
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/app/maintenance/backups": {
+      "get": {
+        "summary": "List local snapshots",
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create local snapshot",
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/app/maintenance/backups/{name}": {
+      "get": {
+        "summary": "Download snapshot",
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
     }
   }
 }
