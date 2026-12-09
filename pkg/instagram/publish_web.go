@@ -53,12 +53,25 @@ func decodePhotoPublish(raw Object,account string)(Object,error){
 
 // Caller holds c.mu. No configure request is made until each upload is acknowledged.
 func(c *Client) uploadPublishPhotoLocked(ctx context.Context,uploadID string,photo []byte,params Object,headers map[string]string)error{
+ return c.uploadPublishMediaLocked(ctx,uploadID,photo,params,headers,"photo")
+}
+func(c *Client) uploadPublishMediaLocked(ctx context.Context,uploadID string,data []byte,params Object,headers map[string]string,kind string)error{
+ if kind!="photo"&&kind!="video"{return mediaFailure("upload","unsupported media kind",false,nil)}
  entity:="fb_uploader_"+uploadID
- req,e:=http.NewRequestWithContext(ctx,http.MethodPost,Origin+"/rupload_igphoto/"+entity,bytes.NewReader(photo))
+ mime:="image/jpeg";if kind=="video"{mime="video/mp4"}
+ host:=Origin;separate:=kind=="video"||Int(params["media_type"])==2
+ if separate{host="https://i.instagram.com"}
+ req,e:=http.NewRequestWithContext(ctx,http.MethodPost,host+"/rupload_ig"+kind+"/"+entity,bytes.NewReader(data))
  if e!=nil{return mediaFailure("upload","cannot construct photo upload",false,nil)}
  for k,v:=range headers{if v!=""{req.Header.Set(k,v)}}
- for k,v:=range map[string]string{"X-Instagram-Rupload-Params":JSON(params),"X-Entity-Name":entity,"X-Entity-Length":strconv.Itoa(len(photo)),"Offset":"0","X-Entity-Type":"image/jpeg","Content-Type":"image/jpeg"}{req.Header.Set(k,v)}
- res,e:=c.http.Do(req);if e!=nil{return mediaFailure("upload","photo upload transport failed; no publish attempted",false,nil)}
+ for k,v:=range map[string]string{"X-Instagram-Rupload-Params":JSON(params),"X-Entity-Name":entity,"X-Entity-Length":strconv.Itoa(len(data)),"Offset":"0","X-Entity-Type":mime,"Content-Type":mime}{req.Header.Set(k,v)}
+ client:=*c.http
+ if separate{
+  sess:=c.sessionLocked();client.Jar=nil
+  for _,k:=range []string{"sessionid","ds_user_id","csrftoken","mid","ig_did","rur","dpr","datr","wd"}{if v:=sess.Cookies[k];v!=""{req.AddCookie(&http.Cookie{Name:k,Value:v})}}
+ }
+ client.CheckRedirect=func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}
+ res,e:=client.Do(req);if e!=nil{return mediaFailure("upload","media upload transport failed; no publish attempted",false,nil)}
  b,e:=io.ReadAll(io.LimitReader(res.Body,(2<<20)+1));res.Body.Close()
  if res.StatusCode==429{wait:=5*time.Minute;if n,e:=strconv.Atoi(res.Header.Get("Retry-After"));e==nil&&n>0{wait=time.Duration(n)*time.Second}else if until,e:=http.ParseTime(res.Header.Get("Retry-After"));e==nil&&until.After(time.Now()){wait=time.Until(until)};c.rateUntil=time.Now().Add(wait);return mediaFailure("upload","Instagram rate limited",false,ErrRate)}
  if res.StatusCode==401||res.StatusCode==403||res.StatusCode>=300&&res.StatusCode<400{return mediaFailure("upload","Instagram authentication or permission rejected",false,ErrAuth)}
