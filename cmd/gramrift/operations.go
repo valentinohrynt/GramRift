@@ -80,7 +80,7 @@ func(o *operations) monitor(ctx context.Context,p *profileManager){
    state,_:=v.g.Status()["state"].(string)
    if previous[id]!=state{
     o.record(id,"session_state",state)
-    switch state{case "SESSION_EXPIRED","FAILED","RATE_LIMITED","PROTOCOL_DRIFT":o.setAlert(id,state);case "DISCONNECTED":if previous[id]=="CONNECTED"||previous[id]=="RECONNECTING"{o.setAlert(id,state)};case "CONNECTED":o.clearAlert(id)}
+    switch state{case "SESSION_EXPIRED","FAILED","RATE_LIMITED","PROTOCOL_INCOMPATIBLE","RELOGIN_REQUIRED":o.setAlert(id,state);case "DISCONNECTED":if previous[id]=="CONNECTED"||previous[id]=="RECONNECTING"{o.setAlert(id,state)};case "CONNECTED":o.clearAlert(id)}
     previous[id]=state
    }
    if cfg.HealthMinutes==0||state!="CONNECTED"||time.Since(last[id])<time.Duration(cfg.HealthMinutes)*time.Minute{continue}
