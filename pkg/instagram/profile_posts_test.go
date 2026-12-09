@@ -14,3 +14,9 @@ func TestProfilePostsIdentityAndPagination(t *testing.T){
  if _,e=decodeProfilePosts(Object{"data":Object{}},"fixture","456","");e==nil{t.Fatal("missing schema accepted")}
  if !adaptiveAllowed(profilePostsProfile.Name,profilePostsProfile.Path)||!captureOperation.MatchString(profilePostsProfile.Name){t.Fatal("profile posts contract not registered")}
 }
+
+func TestInitialProfilePostsContract(t *testing.T){
+ v:=profileInitialPostsVariables("fixture")
+ if len(v)!=2||v["username"]!="fixture"||Obj(v["data"])["count"]!=12{t.Fatal(v)}
+ if !adaptiveAllowed(profileInitialPostsProfile.Name,profileInitialPostsProfile.Path){t.Fatal("missing read contract")}
+}

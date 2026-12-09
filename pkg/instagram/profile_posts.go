@@ -9,6 +9,10 @@ import (
 // Observed authenticated web profile-grid pagination contract, reported in
 // OpenCLI issue #2456 (2026-10-04). No alternate session or device identity.
 var profilePostsProfile=socialReadProfile{"29240983615539641","PolarisProfilePostsTabContentQuery_connection","/graphql/query"}
+// Observed in completed feed capture 1796832445106. Initial grid and
+// cursor pagination use distinct operation contracts, not interchangeable IDs.
+var profileInitialPostsProfile=socialReadProfile{"29255230140785580","PolarisProfilePostsQuery","/api/graphql"}
+func profileInitialPostsVariables(username string)Object{return Object{"username":username,"data":Object{"count":12,"include_reel_media_seen_timestamp":true,"include_relationship_info":true,"latest_besties_reel_media":true,"latest_reel_media":true}}}
 
 func profilePostsVariables(username,cursor string)Object{
  var after any;if cursor!=""{after=cursor}
@@ -28,9 +32,11 @@ func(c *Client) profilePosts(ctx context.Context,target,cursor string)(Object,er
  var username,owner string;var e error
  if ValidThreadID(target){owner=target;username,e=c.profileUsername(ctx,owner)}else{username,e=SocialUsername(target)}
  if e!=nil{return nil,e}
- raw,e:=c.socialQuery(ctx,profilePostsProfile,profilePostsVariables(username,cursor),Origin+"/"+username+"/");if e!=nil{return nil,e}
+ p,vars:=profilePostsProfile,profilePostsVariables(username,cursor)
+ if cursor==""{p=profileInitialPostsProfile;vars=profileInitialPostsVariables(username)}
+ raw,e:=c.socialQuery(ctx,p,vars,Origin+"/"+username+"/");if e!=nil{return nil,e}
  if c.Session().AccountID!=account{return nil,ErrAuth}
- out,e:=decodeProfilePosts(raw,username,owner,cursor);c.observeReadDecode(profilePostsProfile.Name,profilePostsProfile.Path,e);return out,e
+ out,e:=decodeProfilePosts(raw,username,owner,cursor);c.observeReadDecode(p.Name,p.Path,e);return out,e
 }
 
 func decodeProfilePosts(raw Object,username,owner,cursor string)(Object,error){

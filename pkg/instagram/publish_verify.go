@@ -7,14 +7,15 @@ import (
 
 // Verify only a known published media ID on the connected account. A missing
 // item can reflect processing delay or read failure, not a failed publication.
-func(c *Client) VerifyPublishedWeb(ctx context.Context,kind,id string)(Object,error){
+func(c *Client) VerifyPublishedWeb(ctx context.Context,kind,id string,observedCodes ...string)(Object,error){
  account:=c.Session().AccountID
  if !ValidThreadID(account)||!ValidSocialID(id){return nil,ErrDrift}
  parts:=strings.Split(id,"_");pk:=parts[0];if len(parts)==2&&parts[1]!=account{return nil,ErrAuth}
  var raw Object;var e error
  switch kind{
  case "story","story-video":raw,e=c.storyWeb(ctx,account)
- case "feed","carousel","reel":raw,e=c.postWeb(ctx,pk+"_"+account)
+ case "feed","carousel","reel":
+  if len(observedCodes)>0&&validationPostToken.MatchString(observedCodes[0]){raw,e=c.postWebWithCode(ctx,pk+"_"+account,observedCodes[0])}else{raw,e=c.postWeb(ctx,pk+"_"+account)}
  default:return nil,ErrDrift
  }
  if c.Session().AccountID!=account{return nil,ErrAuth}
@@ -39,8 +40,9 @@ func publishedReadback(raw Object,kind,pk,account string)Object{
   result["status"]="verified";result["verification_required"]=false;delete(result,"verification_reason")
   if kind=="story"||kind=="story-video"{
    if name:=Str(v["username"]);usernamePattern.MatchString(name){result["permalink"]=Origin+"/stories/"+name+"/"+pk+"/"}
-  }else if code,e:=socialShortcode(pk);e==nil{
-   path:="p";if kind=="reel"{path="reel"};result["permalink"]=Origin+"/"+path+"/"+code+"/"
+  }else{
+   code:=Str(v["shortcode"]);if !validationPostToken.MatchString(code){code,_=socialShortcode(pk)}
+   if validationPostToken.MatchString(code){path:="p";if kind=="reel"{path="reel"};result["permalink"]=Origin+"/"+path+"/"+code+"/"}
   }
   break
  }

@@ -51,7 +51,10 @@ func postReadVariables(operation,code string)Object{
  return v
 }
 func(c *Client) postWeb(ctx context.Context,id string)(Object,error){
- code,e:=socialShortcode(id);if e!=nil{return nil,e}
+ code,e:=socialShortcode(id);if e!=nil{return nil,e};return c.postWebWithCode(ctx,id,code)
+}
+func(c *Client) postWebWithCode(ctx context.Context,id,code string)(Object,error){
+ if !ValidSocialID(id)||!validationPostToken.MatchString(code){return nil,ErrDrift}
  if c.adaptive!=nil{
   if doc:=c.adaptive.activeDocument(postActionReadProfile.Name,postActionReadProfile.Path);doc!=""{
    p:=postActionReadProfile;p.Document=doc

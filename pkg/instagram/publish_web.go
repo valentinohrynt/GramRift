@@ -96,7 +96,9 @@ func decodePhotoPublish(raw Object,account string)(Object,error){
   return nil,mediaFailure("publish","Instagram did not explicitly confirm a matching media ID; inspect before retry",true,ErrDrift)
  }
  if parts:=strings.Split(id,"_");len(parts)==2&&parts[1]!=account{return nil,mediaFailure("publish","published media owner mismatch",true,ErrDrift)}
- return Object{"status":"acknowledged","media_id":id,"account_id":account,"verification_required":true},nil
+ out:=Object{"status":"acknowledged","media_id":id,"account_id":account,"verification_required":true}
+ if code:=messageString(media["code"],media["shortcode"]);validationPostToken.MatchString(code){out["media_code"]=code}
+ return out,nil
 }
 
 // Caller holds c.mu. No configure request is made until each upload is acknowledged.

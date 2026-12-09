@@ -67,7 +67,7 @@ func(s *socialService) webPublishRoutes(mux *http.ServeMux,current func(*http.Re
   path:=filepath.Join(p.dir,"web-publish",account,"receipt-"+id+".json");b,e:=os.ReadFile(path);if e!=nil||len(b)>65536{fail(w,404,"publication receipt unavailable");return}
   var receipt instagram.Object;if json.Unmarshal(b,&receipt)!=nil||instagram.Str(receipt["account_id"])!=account||instagram.Str(receipt["request_id"])!=id||!instagram.ValidSocialID(instagram.Str(receipt["media_id"])){fail(w,409,"publication receipt lacks confirmed media identity");return}
   c,e:=p.g.Client();if e!=nil{fail(w,409,"web session unavailable");return}
-  out,e:=c.VerifyPublishedWeb(r.Context(),instagram.Str(receipt["kind"]),instagram.Str(receipt["media_id"]));if e!=nil{fail(w,502,"publication readback: "+instagram.SocialErrorCategory(e));return}
+  out,e:=c.VerifyPublishedWeb(r.Context(),instagram.Str(receipt["kind"]),instagram.Str(receipt["media_id"]),instagram.Str(receipt["media_code"]));if e!=nil{fail(w,502,"publication readback: "+instagram.SocialErrorCategory(e));return}
   // A transient read failure must not downgrade a previously verified receipt.
   if instagram.Str(receipt["status"])!="verified"||instagram.Str(out["status"])=="verified"{
    for _,key:=range []string{"status","verification_required","verification_reason","permalink"}{if v,ok:=out[key];ok{receipt[key]=v}else{delete(receipt,key)}}
@@ -116,7 +116,7 @@ func executeWebPublish(ctx context.Context,p *runtimeProfile,c *instagram.Client
   }
   out["request_id"]=id;out["kind"]=kind
   check,stop:=context.WithTimeout(ctx,12*time.Second)
-  verified,verifyErr:=c.VerifyPublishedWeb(check,kind,instagram.Str(out["media_id"]));stop()
+  verified,verifyErr:=c.VerifyPublishedWeb(check,kind,instagram.Str(out["media_id"]),instagram.Str(out["media_code"]));stop()
   if verifyErr==nil{for _,key:=range []string{"status","verification_required","verification_reason","permalink"}{if v,ok:=verified[key];ok{out[key]=v}}}else{out["verification_reason"]=instagram.SocialErrorCategory(verifyErr)}
 
   if e=atomicJSON(receipt,out);e!=nil{return 500,instagram.Object{"error":"publish acknowledged but receipt persistence failed; inspect Instagram before retry"}}

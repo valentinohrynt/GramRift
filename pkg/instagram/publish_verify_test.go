@@ -16,3 +16,12 @@ func TestPendingPublicationPreservesAcknowledgement(t *testing.T){
  v:=pendingPublication("feed","123","456","POST_UNAVAILABLE_OR_ID_MISMATCH")
  if v["status"]!="acknowledged"||v["verification_required"]!=true||v["media_id"]!="123"||v["verification_reason"]!="POST_UNAVAILABLE_OR_ID_MISMATCH"{t.Fatal(v)}
 }
+
+func TestPublicationPreservesObservedCode(t *testing.T){
+ code:="Dabcdefghijklmnopqrstuvwxyz0123456789"
+ out,e:=decodePhotoPublish(Object{"status":"ok","media":Object{"pk":"123","code":code,"user":Object{"pk":"456"}}},"456")
+ if e!=nil||out["media_code"]!=code{t.Fatal(out,e)}
+ raw:=Object{"items":[]any{Object{"pk":"123","code":code,"media_type":1,"user":Object{"pk":"456"}}}}
+ got:=publishedReadback(raw,"feed","123","456")
+ if got["status"]!="verified"||got["permalink"]!=Origin+"/p/"+code+"/"{t.Fatal(got)}
+}
