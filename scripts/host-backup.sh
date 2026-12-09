@@ -9,7 +9,7 @@ if [[ "$mode" == backup ]]; then
   [[ $# == 2 ]] || { echo "Usage: $0 backup /private/path/backup.tar.gpg"; exit 2; }
   dest="$(realpath -m "$2")"; root="$(realpath .)"
   [[ "$dest" != "$root/data" && "$dest" != "$root/data/"* && ! -e "$dest" ]] || { echo "Choose a new output outside data/"; exit 2; }
-  [[ -d data && -f "$compose" ]] || { echo "Run from GramRift repository"; exit 2; }
+  [[ -d data && ! -L data && -f "$compose" ]] || { echo "Run from GramRift repository"; exit 2; }
   tmp="$(mktemp --tmpdir="$(dirname "$dest")" .gramrift-backup.XXXXXXXX)"
   running="$(docker compose -f "$compose" ps -q --status running gramrift)"
   cleanup(){ rm -f -- "$tmp"; if [[ -n "$running" ]]; then docker compose -f "$compose" start gramrift || echo "Restart gateway manually" >&2; fi; }
@@ -30,7 +30,7 @@ elif [[ "$mode" == prepare-restore ]]; then
   # Verify GPG decryption/integrity before extracting; only use YOUR OWN trusted backups.
   gpg --output "$work/archive.tar" --decrypt "$source"
   tar -tf "$work/archive.tar" > "$work/list"
-  if grep -Ev '^data(/|$)' "$work/list" >/dev/null || grep -E '(^|/)\\.\\.(/|$)' "$work/list" >/dev/null; then echo "Unexpected archive member"; exit 1; fi
+  if grep -Ev '^data(/|$)' "$work/list" >/dev/null || grep -E '(^|/)\.\.(/|$)' "$work/list" >/dev/null; then echo "Unexpected archive member"; exit 1; fi
   tar -xf "$work/archive.tar" -C "$dest" --no-same-owner --no-same-permissions
   echo "Prepared: $dest/data. No active data replaced. Stop the service before manually switching directories."
 else

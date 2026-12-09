@@ -23,3 +23,7 @@ At spaced intervals, manually exchange uniquely labeled messages and log the exp
 
 ## Acceptance gate
 All required operations must be demonstrated, or explicitly scoped out by the project owner. CI and preview publication are not evidence of live integration. Do not merge as a completed production release until the acceptance issue is satisfied.
+
+### Linux VPS observation
+
+Install jq and curl, then run `bash scripts/live-check.sh 24` on the VPS with an authorized test account connected. The script prompts for local Basic Auth (not Instagram credentials), records only bounded status/diagnostic metadata, and supports 48 or 72 hours. `GRAMRIFT_PROFILE` selects the profile UUID, `GRAMRIFT_PORT` the local port, and `GRAMRIFT_CHECK_INTERVAL` the polling interval (15–300 seconds). No test has been executed on a real Instagram session by this script yet.

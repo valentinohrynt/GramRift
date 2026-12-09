@@ -5,3 +5,10 @@
 .env
 *.session.json
 *.db*
+
+# Local deployment and sensitive backup files
+compose.image.local.yaml
+.gramrift-update.lock
+.gramrift-image.*
+*.tar.gpg
+gramrift-live-check*.jsonl

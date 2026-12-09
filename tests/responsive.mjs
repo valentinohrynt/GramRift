@@ -77,6 +77,7 @@ try{
     await page.screenshot({path:'test-screenshots/operations-'+width+'.png'});
     await page.locator('#opsDays').selectOption('30');
     await page.locator('#opsStats .diag-cell').first().waitFor();
+    await page.locator('#hostingDomain').fill('gateway.example.test');await page.locator('#hostingPlan').click();await page.locator('#hostingInstructions').filter({hasText:'APP_PUBLIC_URL=https://gateway.example.test'}).waitFor();await layout();
    }
   }
   await page.locator('#threadList .chatrow').first().click();

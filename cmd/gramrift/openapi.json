@@ -1697,6 +1697,16 @@
           }
         }
       }
+    },
+    "/app/hosting": {
+      "get": {
+        "summary": "Read configured hosting mode",
+        "responses": {
+          "200": {
+            "description": "Hosting configuration"
+          }
+        }
+      }
     }
   }
 }
