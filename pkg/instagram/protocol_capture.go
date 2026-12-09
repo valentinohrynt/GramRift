@@ -36,6 +36,7 @@ type captureRecord struct{
  ResponseStatus string `json:"response_status,omitempty"`
  ResponseIssue string `json:"response_issue,omitempty"`
  DeletePath string `json:"delete_path_template,omitempty"`
+ DeletePathShape string `json:"delete_path_shape,omitempty"`
  MediaIDFormat string `json:"media_id_format,omitempty"`
  ReadFlags map[string]bool `json:"read_feature_flags,omitempty"`
 }
@@ -138,7 +139,7 @@ func(c *protocolCapture) listen(ev any){
   if v.Request==nil||(v.Request.Method!="POST"&&v.Request.Method!="GET"&&v.Request.Method!="DELETE"&&v.Request.Method!="PUT"&&v.Request.Method!="PATCH"){return}
   p:=captureEndpoint(v.Request.URL,false);if p==""{return}
   row:=captureRecord{Method:v.Request.Method,Endpoint:p}
-  if v.Request.Method=="POST"||v.Request.Method=="DELETE"{row.DeletePath,row.MediaIDFormat=captureDeleteTemplate(v.Request.URL)}
+  if v.Request.Method=="POST"||v.Request.Method=="DELETE"{row.DeletePath,row.MediaIDFormat=captureDeleteTemplate(v.Request.URL);if strings.HasSuffix(p,"/delete"){row.DeletePathShape=captureDeletePathShape(v.Request.URL)}}
   if strings.Contains(p,"/rupload_"){
    for k,val:=range v.Request.Headers{if strings.EqualFold(k,"X-Instagram-Rupload-Params"){if raw,ok:=val.(string);ok{row.Shape=captureJSON(raw)}}}
   }else if v.Request.Method=="GET"{
@@ -246,4 +247,22 @@ func captureDeleteTemplate(raw string)(string,string){
  if idFormat==""&&len(token)>12&&validationPostToken.MatchString(token){idFormat="opaque"}
  if idFormat==""{return "",""}
  return "/"+prefix+"/{media_id}/delete",idFormat
+}
+
+// Structural diagnostics for layouts outside the fixed delete templates.
+// Only constant segment labels or categorical placeholders are emitted.
+// This shape is not an executable URL and must never be replayed.
+func captureDeletePathShape(raw string)string{
+ u,e:=url.Parse(raw);if e!=nil||u.Scheme!="https"||u.User!=nil||(u.Host!="www.instagram.com"&&u.Host!="instagram.com"&&u.Host!="i.instagram.com"){return ""}
+ p:=strings.Split(strings.Trim(u.Path,"/"),"/")
+ if len(p)<4||len(p)>16||p[0]!="api"||p[1]!="v1"||(p[2]!="web"&&p[2]!="media")||p[len(p)-1]!="delete"{return ""}
+ out:=append([]string{},p[:3]...)
+ for _,s:=range p[3:len(p)-1]{
+  switch s{case "media","posts","post","reels","clips","story","stories":out=append(out,s);continue}
+  if kind:=deletionIDFormat(s);kind!=""{out=append(out,"{"+kind+"}");continue}
+  if len(s)>12&&validationPostToken.MatchString(s){out=append(out,"{opaque}");continue}
+  if s==""{out=append(out,"{empty}");continue}
+  out=append(out,"{redacted}")
+ }
+ return "/"+strings.Join(append(out,"delete"),"/")
 }

@@ -75,3 +75,12 @@ func TestOpaqueDeletePathCapture(t *testing.T){
   if p!="/api/v1/web/{media_id}/delete"||k!="opaque"||strings.Contains(p,token){t.Fatal(p,k)}
  }
 }
+
+func TestDeletePathShapeUnknownLayoutPrivacy(t *testing.T){
+ raw:=Origin+"/api/v1/web/posts/priv_marker/1234567890123456789/delete/?secret=PRIVATE"
+ got:=captureDeletePathShape(raw)
+ if got!="/api/v1/web/posts/{redacted}/{numeric}/delete"{t.Fatal(got)}
+ for _,s:=range []string{"priv_marker","1234567890123456789","PRIVATE"}{if strings.Contains(got,s){t.Fatal("identifier leaked")}}
+ if captureDeletePathShape("https://evil.test/api/v1/web/123/delete/")!=""{t.Fatal("unexpected host")}
+ if captureDeletePathShape(Origin+"/api/v1/web/delete/")!="/api/v1/web/delete"{t.Fatal("missing diagnostic for no ID")}
+}
