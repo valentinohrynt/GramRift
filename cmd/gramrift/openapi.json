@@ -3385,6 +3385,296 @@
           }
         }
       }
+    },
+    "/app/protocol-center": {
+      "get": {
+        "summary": "Administrator: current capture, bounded history and observed protocol health",
+        "security": [
+          {
+            "basicAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Metadata and sanitized capture"
+          }
+        }
+      }
+    },
+    "/app/protocol-center/history": {
+      "get": {
+        "summary": "Read a previous sanitized capture report",
+        "security": [
+          {
+            "basicAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Capture report"
+          },
+          "404": {
+            "description": "Unavailable"
+          }
+        }
+      }
+    },
+    "/app/protocol-center/capture": {
+      "post": {
+        "summary": "Start visible, manual protocol capture",
+        "security": [
+          {
+            "basicAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "account_id": {
+                    "type": "string"
+                  },
+                  "flow": {
+                    "type": "string"
+                  },
+                  "consent": {
+                    "type": "boolean"
+                  },
+                  "auto_read_updates": {
+                    "type": "boolean"
+                  },
+                  "own_media_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "account_id",
+                  "flow",
+                  "consent"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted or completed"
+          },
+          "400": {
+            "description": "Invalid input or consent missing"
+          },
+          "409": {
+            "description": "Unavailable or validation rejected"
+          }
+        }
+      }
+    },
+    "/app/protocol-center/stop": {
+      "post": {
+        "summary": "Stop capture and save report",
+        "security": [
+          {
+            "basicAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "account_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "account_id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted or completed"
+          },
+          "400": {
+            "description": "Invalid input or consent missing"
+          },
+          "409": {
+            "description": "Unavailable or validation rejected"
+          }
+        }
+      }
+    },
+    "/app/protocol-center/activate": {
+      "post": {
+        "summary": "Validate and activate an observed eligible read document",
+        "security": [
+          {
+            "basicAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "account_id": {
+                    "type": "string"
+                  },
+                  "operation": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "doc_id": {
+                    "type": "string"
+                  },
+                  "own_media_id": {
+                    "type": "string"
+                  },
+                  "confirm": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "account_id",
+                  "operation",
+                  "path",
+                  "doc_id",
+                  "confirm"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Accepted or completed"
+          },
+          "400": {
+            "description": "Invalid input or consent missing"
+          },
+          "409": {
+            "description": "Unavailable or validation rejected"
+          }
+        }
+      }
+    },
+    "/app/protocol-center/rollback": {
+      "post": {
+        "summary": "Restore previous validated or built-in read document",
+        "security": [
+          {
+            "basicAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "account_id": {
+                    "type": "string"
+                  },
+                  "operation": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "confirm": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "account_id",
+                  "operation",
+                  "path",
+                  "confirm"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Accepted or completed"
+          },
+          "400": {
+            "description": "Invalid input or consent missing"
+          },
+          "409": {
+            "description": "Unavailable or validation rejected"
+          }
+        }
+      }
+    },
+    "/app/protocol-center/analyze": {
+      "post": {
+        "summary": "Analyze sanitized capture with existing Doctor BYOK",
+        "security": [
+          {
+            "basicAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "account_id": {
+                    "type": "string"
+                  },
+                  "consent": {
+                    "type": "boolean"
+                  },
+                  "question": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "account_id",
+                  "consent"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Accepted or completed"
+          },
+          "400": {
+            "description": "Invalid input or consent missing"
+          },
+          "409": {
+            "description": "Unavailable or validation rejected"
+          }
+        }
+      }
     }
   }
 }
