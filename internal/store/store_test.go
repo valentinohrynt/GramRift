@@ -23,3 +23,10 @@ func TestCrossTransportAliasBridge(t *testing.T){
  seq,_,e:=s.Cursor(ctx,"a");if e!=nil||seq!=3{t.Fatal(seq,e)}
  var deliveries int;if e=s.DB.QueryRow("SELECT COUNT(*) FROM webhook_deliveries").Scan(&deliveries);e!=nil||deliveries!=2{t.Fatal(deliveries,e)}
 }
+
+func TestScopedTransportContext(t *testing.T){
+ s,e:=Open(filepath.Join(t.TempDir(),"contexts.db"));if e!=nil{t.Fatal(e)};defer s.DB.Close();ctx:=context.Background()
+ save:=func(id,mid,thread,sender string,seq int64){t.Helper();if e=s.Save(ctx,"a",seq,100,id,"message.received",map[string]any{"message_id":mid,"thread_fbid":thread,"sender_id":sender,"client_context":"same-context"},"https://example.com");e!=nil{t.Fatal(e)}}
+ save("ev1","mid.a","123","456",1);save("ev2","mid.b","123","456",2);save("ev3","mid.c","124","456",3);save("ev4","mid.d","123","457",4)
+ rows,e:=s.Recent(ctx,"a");if e!=nil||len(rows)!=3{t.Fatal(rows,e)}
+}
