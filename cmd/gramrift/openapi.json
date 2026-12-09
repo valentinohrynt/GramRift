@@ -1361,6 +1361,145 @@
           }
         }
       }
+    },
+    "/app/operations": {
+      "get": {
+        "summary": "Server metrics and health settings",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          }
+        }
+      },
+      "put": {
+        "summary": "Update monitoring settings",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "health_minutes": 15,
+                "log_hours": 24
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app/audit": {
+      "get": {
+        "summary": "Recent metadata-only audit log",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          }
+        }
+      }
+    },
+    "/app/statistics": {
+      "get": {
+        "summary": "Historical delivery counts",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          }
+        }
+      }
+    },
+    "/app/backup/database": {
+      "get": {
+        "summary": "Download SQLite snapshot",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          }
+        }
+      }
+    },
+    "/app/keys": {
+      "get": {
+        "summary": "List scoped API keys",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create scoped API key",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "label": "Chatbot",
+                "profile": "default",
+                "scope": "send"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app/keys/{id}": {
+      "delete": {
+        "summary": "Revoke key",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
     }
   }
 }

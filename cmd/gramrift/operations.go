@@ -1,0 +1,94 @@
+package main
+
+import(
+ "context"
+ "encoding/json"
+ "errors"
+ "net/http"
+ "os"
+ "path/filepath"
+ "runtime"
+ "strings"
+ "sync"
+ "time"
+)
+
+type opsConfig struct {
+ HealthMinutes int `json:"health_minutes"`
+ LogHours int `json:"log_hours"`
+}
+type auditEntry struct {
+ At time.Time `json:"at"`
+ Profile string `json:"profile"`
+ Event string `json:"event"`
+ Status string `json:"status"`
+}
+type checkResult struct {
+ At time.Time `json:"at"`
+ State string `json:"state"`
+ Validation string `json:"validation"`
+}
+type operations struct{
+ mu sync.Mutex
+ dir string
+ started time.Time
+ config opsConfig
+ logs []auditEntry
+ health map[string]checkResult
+}
+func atomicJSON(path string,value any)error{
+ b,e:=json.MarshalIndent(value,"","  ");if e!=nil{return e}
+ t,e:=os.CreateTemp(filepath.Dir(path),".ops-*");if e!=nil{return e}
+ name:=t.Name();defer os.Remove(name)
+ if _,e=t.Write(b);e!=nil{t.Close();return e};if e=t.Sync();e!=nil{t.Close();return e};if e=t.Close();e!=nil{return e};return os.Rename(name,path)
+}
+func validOps(c opsConfig)bool{return (c.HealthMinutes==0||c.HealthMinutes>=15&&c.HealthMinutes<=1440)&&c.LogHours>=1&&c.LogHours<=168}
+func openOperations(dir string)(*operations,error){
+ o:=&operations{dir:dir,started:time.Now(),config:opsConfig{HealthMinutes:0,LogHours:24},health:map[string]checkResult{}}
+ b,e:=os.ReadFile(filepath.Join(dir,"operations.json"));if e==nil{if e=json.Unmarshal(b,&o.config);e!=nil||!validOps(o.config){return nil,errors.New("invalid operations settings")}}else if !os.IsNotExist(e){return nil,e}
+ return o,nil
+}
+func(o *operations) get()opsConfig{o.mu.Lock();defer o.mu.Unlock();return o.config}
+func(o *operations) update(c opsConfig)error{
+ if !validOps(c){return errors.New("health interval must be 0 or 15–1440 minutes; log retention 1–168 hours")}
+ o.mu.Lock();defer o.mu.Unlock();if e:=atomicJSON(filepath.Join(o.dir,"operations.json"),c);e!=nil{return e};o.config=c;o.trim();return nil
+}
+func(o *operations) trim(){
+ cutoff:=time.Now().Add(-time.Duration(o.config.LogHours)*time.Hour)
+ i:=0;for i<len(o.logs)&&o.logs[i].At.Before(cutoff){i++}
+ if len(o.logs)-i>2000{i=len(o.logs)-2000}
+ if i>0{o.logs=append([]auditEntry(nil),o.logs[i:]...)}
+}
+func(o *operations) record(profile,event,status string){o.mu.Lock();defer o.mu.Unlock();o.logs=append(o.logs,auditEntry{time.Now().UTC(),profile,event,status});o.trim()}
+func(o *operations) recent()[]auditEntry{o.mu.Lock();defer o.mu.Unlock();o.trim();out:=make([]auditEntry,len(o.logs));for i:=range o.logs{out[len(out)-i-1]=o.logs[i]};return out}
+func(o *operations) checks()map[string]checkResult{o.mu.Lock();defer o.mu.Unlock();out:=map[string]checkResult{};for k,v:=range o.health{out[k]=v};return out}
+func(o *operations) monitor(ctx context.Context,p *profileManager){
+ tick:=time.NewTicker(time.Minute);defer tick.Stop()
+ previous:=map[string]string{}
+ last:=map[string]time.Time{}
+ for{select{case <-ctx.Done():return;case <-tick.C:
+  cfg:=o.get()
+  for _,row:=range p.list(){
+   if row["archived"]==true{continue};id,_:=row["id"].(string);v:=p.lookup(id);if v==nil{continue}
+   state,_:=v.g.Status()["state"].(string)
+   if previous[id]!=state{o.record(id,"session_state",state);previous[id]=state}
+   if cfg.HealthMinutes==0||state!="CONNECTED"||time.Since(last[id])<time.Duration(cfg.HealthMinutes)*time.Minute{continue}
+   last[id]=time.Now();c,cancel:=context.WithTimeout(ctx,20*time.Second);e:=v.g.Validate(c);cancel()
+   result:="passed";if e!=nil{result="failed"}
+   o.mu.Lock();o.health[id]=checkResult{time.Now().UTC(),state,result};o.mu.Unlock();o.record(id,"session_validation",result)
+  }
+ }}
+}
+func(o *operations) system()map[string]any{
+ var m runtime.MemStats;runtime.ReadMemStats(&m)
+ out:=map[string]any{"os":runtime.GOOS,"architecture":runtime.GOARCH,"logical_cpus":runtime.NumCPU(),"uptime_seconds":int64(time.Since(o.started).Seconds()),"go_heap_bytes":m.HeapAlloc,"go_runtime_bytes":m.Sys,"goroutines":runtime.NumGoroutine()}
+ for k,v:=range platformMetrics(o.dir){out[k]=v};return out
+}
+func(o *operations) audit(next http.Handler)http.Handler{return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+ // Store only bounded, predefined operation categories, never paths, query strings or bodies.
+ if r.Method!="GET"&&r.Method!="HEAD"&&r.Method!="OPTIONS"{
+  cat:="configuration";switch{case strings.HasPrefix(r.URL.Path,"/send/")||strings.HasPrefix(r.URL.Path,"/api/v1/messages/"):cat="message_action";case strings.HasPrefix(r.URL.Path,"/chat/"):cat="chat_action";case strings.Contains(r.URL.Path,"session")||r.URL.Path=="/app/login"||r.URL.Path=="/app/reconnect"||r.URL.Path=="/app/disconnect":cat="session_action"}
+  id:=r.Header.Get("X-GramRift-Profile");if id==""{id="default"};if id=="default"||profileID.MatchString(id){o.record(id,cat,"requested")}
+ }
+ next.ServeHTTP(w,r)
+})}

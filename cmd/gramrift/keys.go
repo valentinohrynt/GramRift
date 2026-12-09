@@ -1,0 +1,47 @@
+package main
+
+import("crypto/sha256";"crypto/subtle";"encoding/hex";"encoding/json";"errors";"net/http";"os";"path/filepath";"strings";"sync";"time")
+type appKey struct{
+ ID string `json:"id"`
+ Label string `json:"label"`
+ Profile string `json:"profile"`
+ Scope string `json:"scope"`
+ Created time.Time `json:"created"`
+ Hash string `json:"hash"`
+}
+type keyStore struct{mu sync.RWMutex;path string;keys []appKey}
+func openKeys(dir string)(*keyStore,error){
+ k:=&keyStore{path:filepath.Join(dir,"api-keys.json"),keys:[]appKey{}}
+ b,e:=os.ReadFile(k.path);if e==nil{if e=json.Unmarshal(b,&k.keys);e!=nil{return nil,e}}else if !os.IsNotExist(e){return nil,e};return k,nil
+}
+func(k *keyStore) list()[]appKey{k.mu.RLock();defer k.mu.RUnlock();out:=append([]appKey{},k.keys...);for i:=range out{out[i].Hash=""};return out}
+func(k *keyStore) create(label,profile,scope string)(appKey,string,error){
+ label=strings.TrimSpace(label);if len(label)==0||len(label)>100||(scope!="read"&&scope!="send"){return appKey{},"",errors.New("invalid key label or scope")}
+ k.mu.Lock();defer k.mu.Unlock();if len(k.keys)>=100{return appKey{},"",errors.New("key limit reached")}
+ secret,e:=randomSecret();if e!=nil{return appKey{},"",e};id:=secret[:16];token:="gr_"+secret;hash:=sha256.Sum256([]byte(token))
+ a:=appKey{ID:id,Label:label,Profile:profile,Scope:scope,Created:time.Now().UTC(),Hash:hex.EncodeToString(hash[:])}
+ next:=append(append([]appKey{},k.keys...),a);if e=atomicJSON(k.path,next);e!=nil{return appKey{},"",e};k.keys=next;a.Hash="";return a,token,nil
+}
+func(k *keyStore) revoke(id string)error{
+ k.mu.Lock();defer k.mu.Unlock();next:=[]appKey{};found:=false
+ for _,a:=range k.keys{if a.ID==id{found=true}else{next=append(next,a)}};if !found{return errors.New("key not found")};if e:=atomicJSON(k.path,next);e!=nil{return e};k.keys=next;return nil
+}
+func(k *keyStore) match(token string)(appKey,bool){
+ if len(token)!=67||!strings.HasPrefix(token,"gr_"){return appKey{},false};h:=sha256.Sum256([]byte(token));k.mu.RLock();defer k.mu.RUnlock()
+ for _,a:=range k.keys{b,e:=hex.DecodeString(a.Hash);if e==nil&&subtle.ConstantTimeCompare(h[:],b)==1{return a,true}};return appKey{},false
+}
+func keyAllowed(a appKey,r *http.Request)bool{
+ path:=r.URL.Path
+ if r.Method=="GET"{switch path{case "/app/status","/app/info","/app/events","/chats","/chats/page","/api/v1/status","/api/v1/inbox","/api/v1/events":return true};return strings.HasPrefix(path,"/chat/")&&(strings.HasSuffix(path,"/messages")||strings.HasSuffix(path,"/history"))||strings.HasPrefix(path,"/api/v1/threads/")}
+ if r.Method=="POST"&&a.Scope=="send"{switch path{case "/send/message","/send/media","/api/v1/messages/text":return true}}
+ return false
+}
+func(k *keyStore) middleware(next http.Handler,accounts []credentials)http.Handler{return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+ auth:=r.Header.Get("Authorization")
+ if !strings.HasPrefix(auth,"Bearer "){basicMiddleware(next,accounts).ServeHTTP(w,r);return}
+ a,ok:=k.match(strings.TrimPrefix(auth,"Bearer "));if !ok{fail(w,401,"invalid API key");return}
+ // Scope and profile are server-enforced, and mutation origin checks remain in effect.
+ if !sameOrigin(r)||!keyAllowed(a,r){fail(w,403,"API key scope denied");return}
+ if id:=r.Header.Get("X-GramRift-Profile");id!=""&&id!=a.Profile{fail(w,403,"API key profile denied");return}
+ r=r.Clone(r.Context());r.Header.Set("X-GramRift-Profile",a.Profile);next.ServeHTTP(w,r)
+})}

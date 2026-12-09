@@ -61,6 +61,9 @@ func main(){
  })
  if g.HasSession()&&initial.AutoReconnect{_ =g.Start(false)}
  profiles,e:=openProfiles(ctx,dir,settings,g,s);if e!=nil{log.Fatal("profile storage: ",e)}
+ ops,e:=openOperations(dir);if e!=nil{log.Fatal(e)}
+ keys,e:=openKeys(dir);if e!=nil{log.Fatal(e)}
+ go ops.monitor(ctx,profiles)
  current:=func(r *http.Request)*runtimeProfile{return r.Context().Value(profileContextKey{}).(*runtimeProfile)}
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /{$}",func(w http.ResponseWriter,r *http.Request){if !uiEnabled{http.NotFound(w,r);return};b,_:=web.ReadFile("index.html");w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b)})
@@ -266,6 +269,28 @@ func main(){
  mux.HandleFunc("POST /app/profile/webhook-secret",func(w http.ResponseWriter,r *http.Request){
   p:=current(r);if p.id=="default"{fail(w,409,"use gateway Settings");return};write(w,200,map[string]string{"secret":p.get().Secret})
  })
+ mux.HandleFunc("GET /app/operations",func(w http.ResponseWriter,r *http.Request){write(w,200,map[string]any{"system":ops.system(),"settings":ops.get(),"health":ops.checks(),"profiles":profiles.list()})})
+ mux.HandleFunc("PUT /app/operations",func(w http.ResponseWriter,r *http.Request){var in opsConfig;if safeInput(r,&in)!=nil{fail(w,400,"invalid settings");return};if e:=ops.update(in);e!=nil{fail(w,400,e.Error());return};write(w,200,ops.get())})
+ mux.HandleFunc("GET /app/audit",func(w http.ResponseWriter,r *http.Request){write(w,200,ops.recent())})
+ mux.HandleFunc("GET /app/statistics",func(w http.ResponseWriter,r *http.Request){
+  days:=7;if raw:=r.URL.Query().Get("days");raw!=""{n,e:=strconv.Atoi(raw);if e!=nil||n<1||n>90{fail(w,400,"invalid days");return};days=n}
+  p:=current(r);v,e:=p.s.Summary(r.Context(),p.g.Account(),days);if e!=nil{fail(w,500,"statistics unavailable");return};write(w,200,v)
+ })
+ mux.HandleFunc("GET /app/backup/database",func(w http.ResponseWriter,r *http.Request){
+  temp,e:=os.MkdirTemp("","gramrift-backup-*");if e!=nil{fail(w,500,"backup unavailable");return};defer os.RemoveAll(temp)
+  path,e:=current(r).s.Snapshot(r.Context(),temp);if e!=nil{fail(w,500,"database snapshot failed");return}
+  file,e:=os.Open(path);if e!=nil{fail(w,500,"snapshot unavailable");return};defer file.Close()
+  w.Header().Set("Content-Type","application/octet-stream");w.Header().Set("Content-Disposition","attachment; filename=gramrift-"+current(r).id+"-"+time.Now().UTC().Format("20060102-150405")+".db")
+  if info,e:=file.Stat();e==nil{w.Header().Set("Content-Length",strconv.FormatInt(info.Size(),10))}
+  _,_=io.Copy(w,file)
+ })
+ mux.HandleFunc("GET /app/keys",func(w http.ResponseWriter,r *http.Request){write(w,200,keys.list())})
+ mux.HandleFunc("POST /app/keys",func(w http.ResponseWriter,r *http.Request){
+  var in struct{Label string "json:\"label\"";Profile string "json:\"profile\"";Scope string "json:\"scope\""}
+  if safeInput(r,&in)!=nil||in.Profile==""||profiles.lookup(in.Profile)==nil{fail(w,400,"valid profile required");return}
+  a,token,e:=keys.create(in.Label,in.Profile,in.Scope);if e!=nil{fail(w,400,e.Error());return};write(w,201,map[string]any{"key":a,"token":token})
+ })
+ mux.HandleFunc("DELETE /app/keys/{id}",func(w http.ResponseWriter,r *http.Request){if e:=keys.revoke(r.PathValue("id"));e!=nil{fail(w,404,e.Error());return};write(w,200,map[string]string{"status":"revoked"})})
  mux.HandleFunc("GET /app/settings",func(w http.ResponseWriter,r *http.Request){write(w,200,settings.Get().Public(addr,uiEnabled))})
  mux.HandleFunc("PUT /app/settings",func(w http.ResponseWriter,r *http.Request){
   var in SettingsInput
@@ -284,13 +309,13 @@ func main(){
   if host!="localhost"&&host!="127.0.0.1"&&host!="[::1]"&&host!="::1"{fail(w,403,"local host required");return}
   w.Header().Set("Cache-Control","no-store");w.Header().Set("X-Content-Type-Options","nosniff");w.Header().Set("X-Frame-Options","DENY");w.Header().Set("Referrer-Policy","no-referrer");w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' https://*.cdninstagram.com https://*.fbcdn.net; media-src 'self' blob: https://*.cdninstagram.com https://*.fbcdn.net; frame-ancestors 'none'")
   accounts,_:=parseAuth(settings.Get().Auth)
-  basicMiddleware(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  keys.middleware(ops.audit(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
    id:=r.Header.Get("X-GramRift-Profile")
    if r.URL.Path=="/ws/events"&&id==""{id=r.URL.Query().Get("profile")}
    if strings.HasPrefix(r.URL.Path,"/app/profiles/")||r.URL.Path=="/app/profiles"||r.URL.Path=="/app/settings"||r.URL.Path=="/app/settings/webhook-secret"{id="default"}
    p:=profiles.lookup(id);if p==nil{fail(w,404,"unknown profile");return}
    mux.ServeHTTP(w,r.WithContext(context.WithValue(r.Context(),profileContextKey{},p)))
-  }),accounts).ServeHTTP(w,r)
+  })),accounts).ServeHTTP(w,r)
  })
  server:=&http.Server{Addr:addr,Handler:handler,ReadHeaderTimeout:5*time.Second,ReadTimeout:20*time.Second,WriteTimeout:60*time.Second,IdleTimeout:60*time.Second}
  go func(){<-ctx.Done();profiles.stop();c,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel();_ =server.Shutdown(c)}()
