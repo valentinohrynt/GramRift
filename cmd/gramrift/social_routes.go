@@ -11,7 +11,22 @@ func(s *socialService) routes(mux *http.ServeMux,current func(*http.Request)*run
  if c.Enabled&&c.AppSecret!=""{watch,e:=loadWebWatch(p);if e!=nil||watch.Enabled{fail(w,409,"disable web comment watch before enabling Meta comment callback");return}};if e=saveMeta(p.dir,c);e!=nil{fail(w,500,"cannot save configuration");return};write(w,200,publicMeta(c))})
  mux.HandleFunc("GET /social/web/{kind}",func(w http.ResponseWriter,r *http.Request){
  p:=current(r);account:=p.g.Account();c,e:=p.g.Client();if e!=nil{fail(w,409,"web session not connected");return};if !s.lock(p.id){fail(w,409,"social worker busy");return};defer s.unlock(p.id)
- kind,id,cursor:=r.PathValue("kind"),strings.TrimSpace(r.URL.Query().Get("id")),r.URL.Query().Get("cursor");if (kind=="profile"||kind=="user-feed"||kind=="user-stories"||kind=="viewers")&&id==""{fail(w,400,"select a username or story first");return};if kind=="media"||kind=="comments"{id,e=instagram.SocialMediaID(id);if e!=nil{fail(w,400,e.Error());return}}
+ kind,id,cursor:=r.PathValue("kind"),strings.TrimSpace(r.URL.Query().Get("id")),r.URL.Query().Get("cursor");
+ if kind=="user-stories-batch"{
+  ids:=strings.Split(id,",");seen:=map[string]bool{}
+  if len(ids)>instagram.MaxStoryBatch||cursor!=""{fail(w,400,"provide up to 25 numeric owner IDs without a cursor");return}
+  for _,owner:=range ids{if !instagram.ValidThreadID(owner)||seen[owner]{fail(w,400,"provide distinct numeric owner IDs");return};seen[owner]=true}
+  groups,e:=c.StoryBatch(r.Context(),ids);if e!=nil{if errors.Is(e,instagram.ErrRate){fail(w,429,"Instagram rate limited; stop requests")}else{fail(w,502,"Instagram Story batch: "+instagram.SocialErrorCategory(e))};return}
+  if account!=p.g.Account(){fail(w,409,"account changed");return}
+  owners:=make([]map[string]any,0,len(ids))
+  for _,owner:=range ids{
+   items:=instagram.SocialContent(groups[owner],account)
+   for _,item:=range items{item["context"]="story";if item["attachments"]!=nil{if e=p.s.RegisterMessageMedia(r.Context(),account,item);e!=nil{fail(w,500,"media index unavailable");return}}}
+   owners=append(owners,map[string]any{"owner_id":owner,"items":items})
+  }
+  write(w,200,map[string]any{"source":"experimental_web","owners":owners});return
+ }
+ if (kind=="profile"||kind=="user-feed"||kind=="user-stories"||kind=="viewers")&&id==""{fail(w,400,"select a username or story first");return};if kind=="media"||kind=="comments"{id,e=instagram.SocialMediaID(id);if e!=nil{fail(w,400,e.Error());return}}
  if kind=="viewers"{if !instagram.ValidSocialID(id){fail(w,400,"select an active story you own");return};own,e:=c.SocialRead(r.Context(),"user-stories",account,"");if e!=nil{fail(w,502,"own story ownership unavailable: "+instagram.SocialErrorCategory(e));return};found:=false;for _,item:=range instagram.SocialContent(own,account){if item["id"]==id{found=true}};if !found{fail(w,403,"only confirmed own story viewers");return}}
  raw,e:=c.SocialRead(r.Context(),kind,id,cursor);if e!=nil{if errors.Is(e,instagram.ErrRate){fail(w,429,"Instagram rate limited; stop requests")}else{fail(w,502,"Instagram "+kind+": "+instagram.SocialErrorCategory(e)+"; no retry or alternate identity attempted")};return};if account!=p.g.Account(){fail(w,409,"account changed");return}
  out:=map[string]any{"source":"experimental_web","cursor":instagram.Str(raw["next_max_id"]),"items":[]instagram.Object{}}
