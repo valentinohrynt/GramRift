@@ -43,3 +43,7 @@ Protocol Center uses the existing Doctor model/key, quota, provider and explicit
 ### Current boundaries
 
 This implementation is an initial adaptive maintenance layer, not a universal self-healing client. General browser capture requires user operation; automatic capture of native request metadata is observational. Only the two read operations above support validated hot reload. Additional contracts need operation-specific semantic tests before adding them. Native browser success and fixture tests do not prove live gateway compatibility.
+
+### Owned content deletion capture
+
+The `feed-delete`, `reel-delete` and `story-delete` flow labels are available for manual capture of the connected account's own disposable test content. They label the experiment; they do not automate deletion or change the endpoint filter. For each format, record opening the exact item, confirming deletion in Instagram, and checking its subsequent visibility. Use a separate capture per format. A successful HTTP response alone does not establish deletion or ownership. Delete mutations are not implemented by this capture feature and must not be automatically replayed or activated from captured metadata. Native deletion requires an observed contract, explicit per-item confirmation, account and media ownership checks, outcome handling and live acceptance.

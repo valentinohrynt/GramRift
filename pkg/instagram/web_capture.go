@@ -24,7 +24,7 @@ type WebCaptureReport struct{
  Records []captureRecord `json:"records"`
  ID string `json:"id,omitempty"`
 }
-var webCaptureFlows=[]string{"all","inbox","messages","message-actions","groups","requests","stories","story-reply","story-comments","feed","publisher","reels","carousel","notes","collections","stickers","presence","people","notifications","calls","realtime","commerce"}
+var webCaptureFlows=[]string{"all","inbox","messages","message-actions","groups","requests","stories","story-reply","story-comments","story-delete","feed","feed-delete","publisher","reels","reel-delete","carousel","notes","collections","stickers","presence","people","notifications","calls","realtime","commerce"}
 func WebCaptureFlows()[]string{return append([]string{},webCaptureFlows...)}
 func ValidCaptureFlow(flow string)bool{for _,v:=range webCaptureFlows{if v==flow{return true}};return false}
 func webCaptureFile(dir,account string)string{return filepath.Join(dir,"capture-latest-"+account+".json")}

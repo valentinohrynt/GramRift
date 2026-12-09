@@ -17,3 +17,12 @@ func TestProtocolCapturePrivacy(t *testing.T){
  for _,u:=range []string{"https://www.instagram.com/accounts/login/","https://evil.example/api/graphql","https://www.instagram.com/stories/private/123/"}{if captureEndpoint(u,false)!=""{t.Fatal("unexpected endpoint")}}
  if got:=captureEndpoint("wss://gateway.instagram.com/ws/streamcontroller?secret=token",true);got!="gateway.instagram.com/ws/streamcontroller"{t.Fatal(got)}
 }
+
+func TestOwnedContentDeletionCaptureFlows(t *testing.T) {
+ for _, flow := range []string{"feed-delete", "reel-delete", "story-delete"} {
+  if !ValidCaptureFlow(flow) { t.Fatalf("missing deletion capture flow %s", flow) }
+ }
+ if ValidCaptureFlow("delete-all") { t.Fatal("unexpected bulk deletion flow") }
+ got := captureEndpoint("https://www.instagram.com/api/v1/media/123456789/delete/?private=secret", false)
+ if got != "/api/v1/media/{resource}/delete" { t.Fatal(got) }
+}
