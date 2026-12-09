@@ -297,3 +297,7 @@ A web `comment.received` event contains `source=experimental_web`, `comment_id`,
 ### Web post actions
 
 Web post like/unlike/save/unsave and comment now use the observed Polaris GraphQL mutations referenced by igrapiweb FeedMixin instead of the old web REST mutation paths. The post must first resolve through the authenticated post reader. Like/save is only verified when matching readback contains the requested state; a missing or conflicting field returns unverified. Comment creation requires an acknowledged comment ID. No automatic mutation retries. Live compatibility remains experimental. Configure only one comment-event source per profile; web watcher and Meta callback settings are mutually exclusive to avoid duplicate automation.
+
+### Story identity regression fix
+
+A Story item can contain a partial user object with numeric ID but no username. The parser now inherits missing owner fields only from the confirmed matching reel; conflicting explicit owner IDs are rejected. The username is not required for the experimental like mutation when numeric story and owner IDs have already been confirmed by the Story reader. The referer falls back to the Instagram root, not a different account or endpoint. Native Story reply remains unsupported until its web mutation is verified. No ordinary DM is silently substituted.

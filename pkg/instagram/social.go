@@ -82,12 +82,13 @@ func SocialErrorCategory(e error)string{
 
 
 // Select only the requested owner's reel. Never return another user's stories.
+func storyOwnerMatches(u Object,id string)bool{for _,k:=range []string{"pk","id"}{if v:=Str(u[k]);v!=""&&v!=id{return false}};return true}
 func selectStoryReel(raw Object,id string)(Object,error){
  if !ValidThreadID(id){return nil,ErrRecipient}
  var chosen Object
  accept:=func(v Object,key string){
   if v==nil||chosen!=nil{return}
-  u:=Obj(v["user"]);owner:=messageString(u["pk"],u["id"])
+  u:=Obj(v["user"]);if !storyOwnerMatches(u,id){return};owner:=messageString(u["pk"],u["id"])
   reel:=messageString(v["id"],v["pk"])
   if owner!=""&&owner!=id{return}
   if reel!=""&&reel!=id{return}
@@ -99,7 +100,16 @@ func selectStoryReel(raw Object,id string)(Object,error){
  if chosen==nil{if m:=Obj(raw["reels"]);len(m)>0{return nil,fmt.Errorf("%w: requested story owner not confirmed",ErrDrift)};for _,k:=range []string{"reels_media","reels"}{if rows,ok:=raw[k].([]any);ok&&len(rows)>0{return nil,fmt.Errorf("%w: requested story owner not confirmed",ErrDrift)}};if Obj(raw["reel"])!=nil{return nil,fmt.Errorf("%w: requested story owner not confirmed",ErrDrift)};return Object{"items":[]any{}},nil}
  items,ok:=chosen["items"].([]any);if !ok{return nil,fmt.Errorf("%w: story items unavailable",ErrDrift)}
  owner:=Obj(chosen["user"]);out:=[]any{}
- for _,v:=range items{m:=Obj(v);if m==nil{continue};u:=Obj(m["user"]);if uid:=messageString(u["pk"],u["id"]);uid!=""&&uid!=id{continue};if u==nil{m["user"]=Object{"pk":id,"username":Str(owner["username"])}};out=append(out,m)}
+ for _,v:=range items{
+  m:=Obj(v);if m==nil{continue};u:=Obj(m["user"])
+  // A partial user object is common in Story GraphQL. Validate every
+  // explicit ID before inheriting missing fields from the confirmed reel.
+  if !storyOwnerMatches(u,id)||!storyOwnerMatches(Obj(m["owner"]),id){continue}
+  mid:=messageString(m["pk"],m["id"]);if parts:=strings.Split(mid,"_");len(parts)==2&&parts[1]!=id{continue}
+  merged:=Object{};for k,v:=range u{merged[k]=v};merged["pk"]=id
+  if name:=Str(merged["username"]);!usernamePattern.MatchString(name){name=Str(owner["username"]);if usernamePattern.MatchString(name){merged["username"]=name}else{delete(merged,"username")}}
+  m["user"]=merged;out=append(out,m)
+ }
  return Object{"items":out},nil
 }
 
