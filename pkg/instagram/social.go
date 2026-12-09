@@ -30,7 +30,7 @@ func(c *Client) SocialRead(ctx context.Context,kind,id,cursor string)(Object,err
  case "feed":path="/api/v1/feed/timeline/"
  case "profile":name,e:=SocialUsername(id);if e!=nil{return nil,e};u,e:=c.LookupUser(ctx,name);if e!=nil{return nil,e};return Object{"user":u},nil
  case "user-feed":if !ValidThreadID(id){name,e:=SocialUsername(id);if e!=nil{return nil,e};u,e:=c.LookupUser(ctx,name);if e!=nil{return nil,e};id=Str(u["id"])};if !ValidThreadID(id){return nil,ErrRecipient};q.Set("count","20");path="/api/v1/feed/user/"+id+"/"
- case "media":if !ValidSocialID(id){return nil,errors.New("media ID required")};path="/api/v1/media/"+id+"/info/"
+ case "media":return c.postWeb(ctx,id)
  case "comments":if !ValidSocialID(id){return nil,errors.New("media ID required")};path="/api/v1/media/"+id+"/comments/"
  case "viewers":if !ValidSocialID(id){return nil,errors.New("story ID required")};path="/api/v1/media/"+id+"/list_reel_media_viewer/"
  case "notifications":path="/api/v1/news/inbox/"
@@ -75,10 +75,11 @@ func(c *Client) socialReadJSON(ctx context.Context,path,kind string)(Object,erro
  if v["error"]!=nil||v["errors"]!=nil||v["challenge"]!=nil{return nil,ErrDrift}
  var fields []string
  switch kind{case "stories":fields=[]string{"tray","reels","reels_media"};case "user-stories":fields=[]string{"reel","reels","reels_media","items"};case "feed","user-feed","media":fields=[]string{"items","feed_items","media"};case "comments":fields=[]string{"comments"};case "viewers":fields=[]string{"users"};case "notifications":fields=[]string{"new_stories","old_stories"}}
- for _,k:=range fields{if _,ok:=v[k];ok{return v,nil}}
+ for _,k:=range fields{switch v[k].(type){case []any,map[string]any:return v,nil}}
  return nil,fmt.Errorf("%w: unexpected social response shape",ErrDrift)
 }
 func SocialErrorCategory(e error)string{
+ var protocol *socialProtocolError;if errors.As(e,&protocol){return protocol.category}
  switch{case errors.Is(e,ErrRate):return "RATE_LIMITED";case errors.Is(e,ErrAuth):return "ACCESS_REJECTED";case errors.Is(e,ErrUsername)||errors.Is(e,ErrRecipient):return "INVALID_OR_UNCONFIRMED_USERNAME";case errors.Is(e,ErrDrift):return "PROTOCOL_INCOMPATIBLE"}
  var upstream *upstreamHTTPError;if errors.As(e,&upstream){return fmt.Sprintf("UPSTREAM_HTTP_%d",upstream.status)}
  return "REQUEST_FAILED"
@@ -100,7 +101,7 @@ func selectStoryReel(raw Object,id string)(Object,error){
  if m:=Obj(raw["reels"]);m!=nil{accept(Obj(m[id]),id)}
  for _,k:=range []string{"reels_media","reels"}{if rows,ok:=raw[k].([]any);ok{for _,v:=range rows{accept(Obj(v),"")}}}
  accept(Obj(raw["reel"]),"")
- if chosen==nil{return Object{"items":[]any{}},nil}
+ if chosen==nil{if m:=Obj(raw["reels"]);len(m)>0{return nil,fmt.Errorf("%w: requested story owner not confirmed",ErrDrift)};for _,k:=range []string{"reels_media","reels"}{if rows,ok:=raw[k].([]any);ok&&len(rows)>0{return nil,fmt.Errorf("%w: requested story owner not confirmed",ErrDrift)}};if Obj(raw["reel"])!=nil{return nil,fmt.Errorf("%w: requested story owner not confirmed",ErrDrift)};return Object{"items":[]any{}},nil}
  items,ok:=chosen["items"].([]any);if !ok{return nil,fmt.Errorf("%w: story items unavailable",ErrDrift)}
  owner:=Obj(chosen["user"]);out:=[]any{}
  for _,v:=range items{m:=Obj(v);if m==nil{continue};u:=Obj(m["user"]);if uid:=messageString(u["pk"],u["id"]);uid!=""&&uid!=id{continue};if u==nil{m["user"]=Object{"pk":id,"username":Str(owner["username"])}};out=append(out,m)}
@@ -109,11 +110,9 @@ func selectStoryReel(raw Object,id string)(Object,error){
 
 // Read-only Instagram web Story query, separate from DM query transport.
 // Observed web query profile (October 2026); document IDs can expire.
-const storyWebDocID="28449850404637481"
-const storyWebQueryName="PolarisStoriesV3ReelPageStandaloneQuery"
 func(c *Client) storyWeb(ctx context.Context,id string)(Object,error){
  if !ValidThreadID(id){return nil,ErrRecipient}
- raw,e:=c.queryAtPath(ctx,storyWebDocID,storyWebQueryName,Object{"media_id":nil,"reel_ids_arr":[]string{id},"__relay_internal__pv__PolarisCommunityNoteStoriesLabelEnabledrelayprovider":true},Origin+"/","/graphql/query")
+ raw,e:=c.socialQuery(ctx,storyReadProfile,Object{"media_id":nil,"reel_ids_arr":[]string{id},"__relay_internal__pv__PolarisCommunityNoteStoriesLabelEnabledrelayprovider":true},Origin+"/")
  if e!=nil{return nil,e}
  return decodeStoryWeb(raw,id)
 }

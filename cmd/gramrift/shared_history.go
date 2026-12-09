@@ -81,7 +81,7 @@ func(s *socialService) resolveShared(ctx context.Context,p *runtimeProfile,key,f
  if mediaID==""{if len(preview)>0{return instagram.Object{"items":preview,"source":"message_preview","notice":"Only share preview is available; Instagram did not expose a resolvable post or Reel ID."},nil};return nil,errors.New("shared media metadata unavailable in the selected message")}
  raw,e:=c.SocialRead(ctx,"media",mediaID,"")
  if p.g.Account()!=account{return nil,errors.New("account changed")}
- if e!=nil{if len(preview)>0{return instagram.Object{"items":preview,"source":"message_preview","notice":"Full media unavailable; displaying the observed DM preview only."},nil};return nil,e}
+ if e!=nil{if len(preview)>0{return instagram.Object{"items":preview,"source":"message_preview","notice":"Full media unavailable ("+instagram.SocialErrorCategory(e)+"); displaying the observed DM preview only."},nil};return nil,e}
  rows:=instagram.SocialContent(raw,account)
  if len(rows)==0{if len(preview)>0{return instagram.Object{"items":preview,"source":"message_preview","notice":"Full media schema unavailable; displaying the observed DM preview only."},nil};return nil,errors.New("Instagram did not return supported shared media")}
  for _,item:=range rows{if e=p.s.RegisterMessageMedia(ctx,account,item);e!=nil{return nil,e}}

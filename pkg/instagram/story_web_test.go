@@ -7,7 +7,7 @@ func TestStoryWebRoute(t *testing.T){
  }{
   v,e:=selectStoryReel(raw,"123");if e!=nil{t.Fatal(e)};rows:=SocialContent(v,"a");if len(rows)!=1||rows[0]["id"]!="456"||rows[0]["username"]!="friend"{t.Fatalf("%#v",rows)}
  }
- v,e:=selectStoryReel(Object{"reels":Object{"123":Object{"id":"999","items":[]any{Object{"pk":"456"}}}}},"123");if e!=nil||len(v["items"].([]any))!=0{t.Fatal("wrong reel accepted",v,e)}
+ v,e:=selectStoryReel(Object{"reels":Object{"123":Object{"id":"999","items":[]any{Object{"pk":"456"}}}}},"123");if e==nil{t.Fatal("wrong reel accepted",v,e)}
 }
 
 func TestStoryGraphQLResponse(t *testing.T){

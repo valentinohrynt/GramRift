@@ -618,7 +618,7 @@ function renderSocial(box,v,append=false){if(!append)box.replaceChildren();const
 async function socialFetch(path,params={},append=false){
  const gen=++socialGeneration;socialBusy=true;el('socialLoad').disabled=true;el('socialNext').disabled=true;el('socialResult').textContent='Loading…';el('socialResult').dataset.state='loading';
  try{const v=await api(path+'?'+new URLSearchParams(params));if(gen!==socialGeneration)return;socialPath=path;socialParams=params;socialCursor=v.cursor||'';renderSocial(el('socialItems'),v,append);el('socialResult').textContent=v.notice||'Loaded · '+v.source;el('socialResult').dataset.state='success'}
- catch(e){if(gen===socialGeneration){el('socialResult').textContent=e.message;el('socialResult').dataset.state='error';if(!append&&path!=='/social/web/user-stories')el('socialItems').replaceChildren()}}
+ catch(e){if(gen===socialGeneration){el('socialResult').textContent=e.message;el('socialResult').dataset.state='error';if(path==='/social/web/user-stories')el('socialResult').textContent+=' · Story tray retained';}}
  finally{if(gen===socialGeneration){socialBusy=false;el('socialLoad').disabled=false;el('socialNext').disabled=!socialCursor}}
 }
 function socialSearch(){const id=el('socialTarget').value.trim();const media=/^https:\/\/(?:www\.)?instagram\.com\/(?:p|reel|tv)\//i.test(id)||/^\d+(?:_\d+)?$/.test(id);
