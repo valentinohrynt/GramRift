@@ -3,7 +3,6 @@ package instagram
 import (
  "bytes"
  "context"
- "fmt"
  "image"
  "io"
  "net/http"
