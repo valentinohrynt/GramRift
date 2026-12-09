@@ -13,7 +13,7 @@ import (
 func protocolCenterRoutes(mux *http.ServeMux,current func(*http.Request)*runtimeProfile,d *doctor){
  admin:=func(w http.ResponseWriter,r *http.Request)bool{if _,ok:=requestOperator(r);ok{fail(w,403,"administrator required");return false};return true}
  mux.HandleFunc("GET /app/protocol-center",func(w http.ResponseWriter,r *http.Request){
-  if !admin(w,r){return};p:=current(r);v:=p.g.ProtocolCaptureStatus()
+  if !admin(w,r){return};p:=current(r);v:=p.g.ProtocolCaptureStatus();v["validation_posts"]=validationPublicationReceipts(p.dir,p.g.Account())
   if c,e:=p.g.Client();e==nil{v["registry"]=c.AdaptiveSnapshot()}else{v["registry"]=instagram.Object{"available":false}}
   write(w,200,v)
  })
@@ -48,6 +48,7 @@ func protocolCenterRoutes(mux *http.ServeMux,current func(*http.Request)*runtime
    if errors.Is(e,instagram.ErrValidationPostReference){fail(w,400,"Invalid post reference: paste a direct Instagram post/reel URL or numeric media ID. Do not paste a document ID.");return}
    if errors.Is(e,instagram.ErrValidationPostRequired){fail(w,409,"Awaiting validation: paste the link of an existing post you own, or publish a test post and try again.");return}
    if instagram.SocialErrorCategory(e)=="GRAPHQL_REQUIRED_VARIABLE_CHANGED"{fail(w,409,"Required GraphQL variable changed. Capture opening an existing owned post (not publishing it), then validate again. The active contract is unchanged.");return}
+   if instagram.SocialErrorCategory(e)=="POST_UNAVAILABLE_OR_ID_MISMATCH"{fail(w,409,"Post identity not confirmed. Select the receipt of a post still visible on Instagram. The active contract is unchanged.");return}
    fail(w,409,"candidate not activated: "+instagram.SocialErrorCategory(e)+"; the active contract is unchanged");return};write(w,200,map[string]string{"status":"verified"})
  })
  mux.HandleFunc("POST /app/protocol-center/rollback",func(w http.ResponseWriter,r *http.Request){
