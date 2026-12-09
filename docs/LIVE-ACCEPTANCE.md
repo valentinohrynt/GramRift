@@ -22,7 +22,7 @@ Use -Hours 48 or 72 if required. The tool only samples local status/diagnostics.
 At spaced intervals, manually exchange uniquely labeled messages and log the expected IDs at the controlled webhook receiver. Include a restart and a short network interruption. Compare each expected event to journal and receiver; distinguish expected at-least-once webhook retries from duplicate logical events. Record gaps, failures and unsupported upstream operations. The JSONL observation report alone cannot establish no missed messages or continuous uptime between samples.
 
 ## Acceptance gate
-All required operations must be demonstrated, or explicitly scoped out by the project owner. CI and preview publication are not evidence of live integration. Do not merge as a completed production release until the acceptance issue is satisfied.
+All required operations must be demonstrated, or explicitly scoped out by the project owner. CI and preview publication are not evidence of live integration. The development changes have been merged into main at the project owner's request; this is not a completed production release. Keep the acceptance issue open until required operations are demonstrated or explicitly scoped out.
 
 ### Linux VPS observation
 
