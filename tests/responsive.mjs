@@ -70,17 +70,26 @@ try{
    assert.ok(b.active.scroll<=b.active.client+2,'horizontal content overflow '+width);
   }
   await layout();
-  assert.equal(await page.locator('.topnav .navbtn:visible').count(),8);
+  assert.equal(await page.locator('.topnav .navbtn:visible').count(),9);
   assert.equal(await page.locator('.kpi-grid .kpi').count(),3);
   assert.ok(await page.locator('#sentLine').getAttribute('points'));
   await page.screenshot({path:'test-screenshots/overview-'+width+'.png'});
   await page.locator('#overviewCompose').click();
   await page.locator('#newDialog').waitFor({state:'visible'});
   await page.locator('#recipientUsername').fill('sample.test');await page.locator('#lookupRecipient').click();await page.locator('#recipientResult .recipient-info').filter({hasText:'@sample.test'}).waitFor();assert.equal(await page.locator('#sendNew').isEnabled(),true);await page.locator('#recipientUsername').fill('changed.test');assert.equal(await page.locator('#sendNew').isEnabled(),false);await page.locator('#recipientUsername').fill('sample.test');await page.locator('#lookupRecipient').click();await page.locator('#recipientResult .recipient-info').filter({hasText:'@sample.test'}).waitFor();await page.screenshot({path:'test-screenshots/new-message-'+width+'.png'});await page.locator('#closeNew').click();
-  for(const p of ['profilesPage','eventsPage','apiPage','settings','chats']){
+  for(const p of ['profilesPage','webhooksPage','eventsPage','apiPage','settings','chats']){
    await page.locator('.navbtn[data-page="'+p+'"]').click();
    await page.locator('#'+p).waitFor({state:'visible'});
    await layout();
+   if(p==='webhooksPage'){
+    await page.locator('#hookURL').waitFor();
+    await page.locator('#hookStatus').filter({hasText:'Configured'}).waitFor();
+    assert.equal(await page.locator('#hookURL').inputValue(),settings.webhook_url);
+    assert.equal(await page.locator('#hookMessage').isChecked(),true);
+    await page.locator('#hookAll').click();
+    assert.equal(await page.locator('#hookReaction').isChecked(),true);
+    await page.screenshot({path:'test-screenshots/webhooks-'+width+'.png'});
+   }
    if(p==='settings'){
     await page.locator('#appearanceMode').selectOption('dark');
     assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
