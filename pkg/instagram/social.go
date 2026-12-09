@@ -118,8 +118,57 @@ func selectStoryReel(raw Object,id string)(Object,error){
 func(c *Client) storyWeb(ctx context.Context,id string)(Object,error){
  if !ValidThreadID(id){return nil,ErrRecipient}
  raw,e:=c.socialQuery(ctx,storyReadProfile,Object{"media_id":nil,"reel_ids_arr":[]string{id},"__relay_internal__pv__PolarisCommunityNoteStoriesLabelEnabledrelayprovider":true},Origin+"/")
- if e!=nil{return nil,e}
+ if e!=nil{
+  // The established single-owner query remains primary. Try the modern
+  // read-only contract once only for an explicit variable/field mismatch.
+  if !storySchemaFallback(e){return nil,e}
+  raw,e=c.socialQuery(ctx,modernStoryReadProfile,modernStoryVariables([]string{id}),Origin+"/")
+  if e!=nil{return nil,e}
+ }
  return decodeStoryWeb(raw,id)
+}
+
+// Observed in instagrapi's modern web Story reader (December 2026).
+// This is a read-only profile; no mutation, identity change or mobile API.
+var modernStoryReadProfile=socialReadProfile{"29184890191114309","PolarisStoriesV3ReelPageStandaloneQuery","/api/graphql"}
+func modernStoryVariables(ids []string)Object{
+ return Object{"reel_ids_arr":ids,"__relay_internal__pv__PolarisCommunityNoteStoriesLabelEnabledrelayprovider":true}
+}
+func storySchemaFallback(e error)bool{
+ var p *socialProtocolError
+ if !errors.As(e,&p){return false}
+ return p.category=="GRAPHQL_REQUIRED_VARIABLE_CHANGED"||p.category=="GRAPHQL_REQUIRED_FIELD_CHANGED"
+}
+
+const MaxStoryBatch=25
+// StoryBatch accepts explicit numeric owners and makes exactly one read request.
+// Empty groups mean no visible active items in that response, not proof of access.
+func(c *Client) StoryBatch(ctx context.Context,ids []string)(map[string]Object,error){
+ if e:=validateStoryBatchIDs(ids);e!=nil{return nil,e}
+ raw,e:=c.socialQuery(ctx,modernStoryReadProfile,modernStoryVariables(ids),Origin+"/")
+ if e!=nil{return nil,e}
+ return decodeStoryBatch(raw,ids)
+}
+func validateStoryBatchIDs(ids []string)error{
+ if len(ids)==0||len(ids)>MaxStoryBatch{return errors.New("provide 1 to 25 distinct numeric story owner IDs")}
+ seen:=map[string]bool{}
+ for _,id:=range ids{if !ValidThreadID(id)||seen[id]{return errors.New("provide distinct numeric story owner IDs")};seen[id]=true}
+ return nil
+}
+func decodeStoryBatch(raw Object,ids []string)(map[string]Object,error){
+ if e:=validateStoryBatchIDs(ids);e!=nil{return nil,e}
+ root:=Obj(Obj(raw["data"])["xdt_api__v1__feed__reels_media"])
+ reels,ok:=root["reels_media"].([]any);if !ok{return nil,fmt.Errorf("%w: Story batch reel list missing",ErrDrift)}
+ result:=map[string]Object{};seen:=map[string]bool{}
+ for _,id:=range ids{result[id]=Object{"items":[]any{}}}
+ for _,v:=range reels{
+  reel:=Obj(v);if reel==nil{return nil,fmt.Errorf("%w: malformed Story reel",ErrDrift)}
+  u:=Obj(reel["user"]);id:=messageString(u["pk"],u["id"],reel["id"],reel["pk"])
+  if !ValidThreadID(id)||result[id]==nil||seen[id]||!storyOwnerMatches(u,id)||!storyOwnerMatches(reel,id){return nil,fmt.Errorf("%w: Story batch owner not confirmed",ErrDrift)}
+  group,e:=selectStoryReel(Object{"reels_media":[]any{reel}},id);if e!=nil{return nil,e}
+  result[id]=group;seen[id]=true
+ }
+ return result,nil
 }
 func decodeStoryWeb(raw Object,id string)(Object,error){
  feed:=Obj(Obj(raw["data"])["xdt_api__v1__feed__reels_media"])
