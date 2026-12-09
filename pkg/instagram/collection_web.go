@@ -51,3 +51,42 @@ func(c *Client) DeleteSavedCollection(ctx context.Context,id string)(Object,erro
  if e!=nil{return nil,mediaFailure("collection","delete not confirmed; inspect saved collections before retry",true,e)}
  return Object{"status":"acknowledged","id":id,"verification_required":true},nil
 }
+
+// Search a bounded number of authorized collection pages. Absence is only
+// confirmed when the server supplies no further cursor.
+func(c *Client) collectionContains(ctx context.Context,collection,pk string)(bool,bool,error){
+ cursor:="";seen:=map[string]bool{}
+ for i:=0;i<5;i++{
+  raw,e:=c.SavedPosts(ctx,collection,cursor);if e!=nil{return false,false,e}
+  for _,v:=range raw["items"].([]any){m:=Obj(v);if strings.Split(messageString(m["pk"],m["id"]),"_")[0]==pk{return true,true,nil}}
+  next:=Str(raw["next_max_id"]);if next==""{return false,true,nil};if seen[next]{return false,false,ErrDrift};seen[next]=true;cursor=next
+ }
+ return false,false,nil
+}
+// Candidate membership fields are documented by the historical collection API.
+// Use only the authenticated first-party web transport; do not add mobile
+// credentials, retry blindly, or unsave media from the entire library.
+func(c *Client) ChangeSavedMembership(ctx context.Context,collection,media string,add bool)(Object,error){
+ if !ValidThreadID(collection)||!ValidSocialID(media){return nil,fmt.Errorf("collection and media IDs required")}
+ account:=c.Session().AccountID
+ list,e:=c.SavedCollections(ctx);if e!=nil{return nil,e}
+ custom:=false;for _,v:=range list["items"].([]Object){if v["id"]==collection&&v["automatic"]==false{custom=true;break}}
+ if !custom{return nil,&socialProtocolError{"CUSTOM_COLLECTION_NOT_OBSERVED"}}
+ raw,e:=c.postWeb(ctx,media);if e!=nil{return nil,e};m:=postActionItem(raw,media);if m==nil{return nil,ErrDrift}
+ pk:=strings.Split(messageString(m["pk"],m["id"]),"_")[0];u:=Obj(m["user"]);if u==nil{u=Obj(m["owner"])};owner:=messageString(u["pk"],u["id"])
+ if !ValidThreadID(pk)||!ValidThreadID(owner){return nil,ErrDrift}
+ saved,known:=postActionState(m,"save");if !known||!saved{return nil,&socialProtocolError{"MEDIA_NOT_CONFIRMED_SAVED"}}
+ present,complete,e:=c.collectionContains(ctx,collection,pk);if e!=nil{return nil,e}
+ if !complete{return nil,&socialProtocolError{"COLLECTION_MEMBERSHIP_NOT_CONFIRMED"}}
+ if present==add{return Object{"status":"verified","collection_id":collection,"media_id":pk,"member":present},nil}
+ if c.Session().AccountID!=account{return nil,ErrAuth}
+ full:=pk+"_"+owner
+ var path string;var fields map[string]string
+ if add{path="/api/v1/collections/"+collection+"/edit/";fields=map[string]string{"added_media_ids":JSON([]string{full}),"module_name":"feed_saved_add_to_collection"}}else{path="/api/v1/media/"+full+"/save/";fields=map[string]string{"removed_collection_ids":JSON([]string{collection}),"module_name":"feed_contextual_saved_collections"}}
+ _,e=c.collectionWrite(ctx,path,fields);if e!=nil{return nil,mediaFailure("collection","membership change not confirmed; inspect Instagram before retry",true,e)}
+ present,complete,e=c.collectionContains(ctx,collection,pk)
+ if e!=nil||!complete||present!=add{return nil,mediaFailure("collection","membership readback did not confirm requested state",true,ErrDrift)}
+ fresh,e:=c.postWeb(ctx,media);if e!=nil{return nil,mediaFailure("collection","library save state unavailable after membership change",true,e)}
+ saved,known=postActionState(postActionItem(fresh,media),"save");if !known||!saved{return nil,mediaFailure("collection","library save state not preserved",true,ErrDrift)}
+ return Object{"status":"verified","collection_id":collection,"media_id":pk,"member":present},nil
+}
