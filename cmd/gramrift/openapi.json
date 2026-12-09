@@ -2105,6 +2105,30 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "thread_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "thread_fbid",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2117,7 +2141,8 @@
           "502": {
             "description": "Upstream failed or unconfirmed"
           }
-        }
+        },
+        "description": "Journal lookup with bounded fallback to the selected conversation's history. message_preview results are not full media."
       }
     },
     "/social/web/action": {

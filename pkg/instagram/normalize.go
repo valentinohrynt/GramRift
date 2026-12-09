@@ -87,19 +87,34 @@ func normalizedAttachments(n Object,kind string,account string) []map[string]any
  walk(n,kind,0);return out
 }
 func shareMetadata(n Object,kind string) map[string]any {
- c:=Obj(n["content"])
- for _,root:=range []Object{n,c}{
-  for _,k:=range []string{"media_share","clip","clip_share","reel_share","story_share","xma","link","link_preview","share"}{
-   v:=Obj(root[k]);if v==nil{continue}
-   m:=map[string]any{"kind":k}
-   for _,nested:=range []string{"media","clip","reel","story"}{if x:=Obj(v[nested]);x!=nil{for _,field:=range []string{"id","pk","media_id","code","shortcode"}{if value:=Str(x[field]);value!=""{if field=="id"||field=="pk"||field=="media_id"{m["media_id"]=value}else{m["shortcode"]=value}}}}}
-   for _,field:=range []string{"id","media_id","shortcode","title","description","text","caption"}{if x:=Str(v[field]);x!=""&&len(x)<=4096{m[field]=x}}
-   for _,field:=range []string{"url","link_url","target_url","canonical_url"}{if x:=Str(v[field]);validWebLink(x){m[field]=x}}
-   return m
+ if kind!="share"&&kind!="story"&&kind!="reel"&&kind!="link"{return nil}
+ out:=map[string]any{"kind":kind,"metadata_available":false}
+ // XMA containers can contain arrays, nested cards, and target metadata.
+ // Do not use a generic XMA attachment ID as a media ID or follow a redirect.
+ visited:=0
+ var walk func(any,int,bool)
+ walk=func(x any,depth int,media bool){
+  if depth>7||visited>=128{return};visited++
+  switch v:=x.(type){
+  case []any:for _,item:=range v{if visited>=128{break};walk(item,depth+1,media)}
+  case map[string]any:
+   if mediaRestricted(v){return}
+   for _,field:=range []string{"media_id","target_media_id","media_pk","ig_media_id","story_media_id"}{if id:=Str(v[field]);ValidSocialID(id)&&out["media_id"]==nil{out["media_id"]=id}}
+   if media&&out["media_id"]==nil{for _,field:=range []string{"pk","id"}{if id:=Str(v[field]);ValidSocialID(id){out["media_id"]=id;break}}}
+   for _,field:=range []string{"shortcode","code"}{if code:=Str(v[field]);code!=""&&len(code)<=12&&out["shortcode"]==nil{if _,e:=shortcodeNumber(code);e==nil{out["shortcode"]=code}}}
+   for _,field:=range []string{"url","link_url","target_url","canonical_url","permalink","xma_url","xma_target_url","media_url","action_url","web_url"}{
+    if u:=Str(v[field]);u!=""&&len(u)<=4096{if _,e:=SocialMediaID(u);e==nil&&out["url"]==nil{out["url"]=u}else if kind=="link"&&validWebLink(u)&&out["url"]==nil{out["url"]=u}}
+   }
+   for _,pair:=range [][2]string{{"title","title"},{"xma_title","title"},{"description","description"},{"xma_description","description"},{"subtitle","description"},{"caption","description"}}{if s:=Str(v[pair[0]]);s!=""&&len(s)<=4096&&out[pair[1]]==nil{out[pair[1]]=s}}
+   for _,field:=range []string{"preview_url","preview_image_url","thumbnail_url","image_url","xma_preview_url"}{if u:=Str(v[field]);CDNURL(u)&&out["preview_url"]==nil{out["preview_url"]=u}}
+   for _,key:=range []string{"content","media_share","clip","clip_share","reel_share","story_share","xma","xma_content","xma_attachment","xma_attachments","xma_media","xma_items","share","link","link_preview","attachment","attachments","target","target_object","action","actions","cta","cta_button","media","reel","story","item","items","preview","preview_image","thumbnail"}{
+    if child:=v[key];child!=nil{walk(child,depth+1,key=="media"||key=="reel"||key=="story"||key=="clip"||key=="media_share")}
+   }
   }
  }
- if kind=="share"||kind=="story"||kind=="reel"||kind=="link"{return map[string]any{"kind":kind,"metadata_available":false}}
- return nil
+ walk(n,0,false)
+ if len(out)>2{out["metadata_available"]=true}
+ return out
 }
 // NormalizeMessage adds a versioned, bounded envelope to the existing transport fields.
 func NormalizeMessage(data map[string]any,n Object,account string) {

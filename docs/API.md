@@ -249,3 +249,7 @@ Existing read/send integration keys allow social reads. A separate social scope 
 ### Signed Meta comment callback
 
 Configure optional app_secret and verify_token together through Social → Meta settings. The app must have the required permissions, public HTTPS callback and subscribed account. Register /meta/webhook/PROFILE_ID at Meta, then enable comment.received in Webhooks. GET verifies the challenge; POST verifies the HMAC-SHA256 signature over the exact bounded body, validates entry.id against the configured professional ID and requires the linked web account. Matching comment changes are journaled and forwarded using the existing signed event delivery queue; normalized payload hashes deduplicate replay. No polling or automatic comment reply. Secrets are write-only and encrypted. Remove callback credentials using the dashboard or remove_webhook=true.
+
+### Resolving older shared messages
+
+GET /social/shared/{id} accepts optional thread_key, thread_fbid and cursor (the cursor used to load the selected message's history page). If the local event lacks resolvable media metadata, GramRift checks the selected thread and up to three bounded history pages. No inbox-wide scan, no historical webhook replay, and no bypass of Instagram access restrictions. XMA metadata can supply an explicit Instagram permalink or media ID. A response with source=message_preview contains only observed preview metadata, not a verified playable Reel. The Inbox automatically supplies the selected thread and page cursor.
