@@ -59,6 +59,17 @@ func(s *socialService) webPublishRoutes(mux *http.ServeMux,current func(*http.Re
   if _,e=os.Stat(webSchedulePath(p,account,id));!os.IsNotExist(e){fail(w,409,"request ID already scheduled or journal unavailable");return}
   code,out:=executeWebPublish(r.Context(),p,c,account,id,kind,caption,assets,cover);write(w,code,out)
  })
+ mux.HandleFunc("GET /social/web/publish-verify",func(w http.ResponseWriter,r *http.Request){
+  p:=current(r);if !s.lock(p.id){fail(w,409,"social worker busy");return};defer s.unlock(p.id)
+  account:=p.g.Account();id:=r.URL.Query().Get("request_id")
+  if !instagram.ValidThreadID(account)||!webPublishRequestID.MatchString(id){fail(w,400,"connected account and receipt request ID required");return}
+  path:=filepath.Join(p.dir,"web-publish",account,"receipt-"+id+".json");b,e:=os.ReadFile(path);if e!=nil||len(b)>65536{fail(w,404,"publication receipt unavailable");return}
+  var receipt instagram.Object;if json.Unmarshal(b,&receipt)!=nil||instagram.Str(receipt["account_id"])!=account||instagram.Str(receipt["request_id"])!=id||!instagram.ValidSocialID(instagram.Str(receipt["media_id"])){fail(w,409,"publication receipt lacks confirmed media identity");return}
+  c,e:=p.g.Client();if e!=nil{fail(w,409,"web session unavailable");return}
+  out,e:=c.VerifyPublishedWeb(r.Context(),instagram.Str(receipt["kind"]),instagram.Str(receipt["media_id"]));if e!=nil{fail(w,502,"publication readback: "+instagram.SocialErrorCategory(e));return}
+  for _,key:=range []string{"status","verification_required","verification_reason","permalink"}{if v,ok:=out[key];ok{receipt[key]=v}else{delete(receipt,key)}}
+  if e=atomicJSON(path,receipt);e!=nil{fail(w,500,"cannot persist verification");return};write(w,200,receipt)
+ })
  mux.HandleFunc("GET /social/web/publish-pending",func(w http.ResponseWriter,r *http.Request){
   p:=current(r);if !s.lock(p.id){fail(w,409,"social worker busy");return};defer s.unlock(p.id)
   account:=p.g.Account();if !instagram.ValidThreadID(account){fail(w,409,"connected account required");return}
@@ -100,6 +111,10 @@ func executeWebPublish(ctx context.Context,p *runtimeProfile,c *instagram.Client
    return status,instagram.Object{"error":reason,"stage":stage,"outcome_unknown":unknown,"request_id":id}
   }
   out["request_id"]=id;out["kind"]=kind
+  check,stop:=context.WithTimeout(ctx,12*time.Second)
+  verified,verifyErr:=c.VerifyPublishedWeb(check,kind,instagram.Str(out["media_id"]));stop()
+  if verifyErr==nil{for _,key:=range []string{"status","verification_required","verification_reason","permalink"}{if v,ok:=verified[key];ok{out[key]=v}}}else{out["verification_reason"]=instagram.SocialErrorCategory(verifyErr)}
+
   if e=atomicJSON(receipt,out);e!=nil{return 500,instagram.Object{"error":"publish acknowledged but receipt persistence failed; inspect Instagram before retry"}}
   if e=os.Remove(pending);e!=nil{return 500,instagram.Object{"error":"publish acknowledged but pending cleanup failed; inspect Instagram"}}
   return 200,out
