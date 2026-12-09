@@ -15,6 +15,8 @@ type Gateway struct{
  browserMu sync.Mutex
  browserCall *instagram.LocalBrowserCall
  browserCallID,browserCallAccount string
+ captureCancel context.CancelFunc
+ captureAccount,captureFlow,captureState string
  root context.Context
  dir,browser,target string
  state,account,reason string
@@ -96,7 +98,7 @@ func (g *Gateway) Start(login bool)error{
  }()
  return nil
 }
-func (g *Gateway) Stop(){g.mu.RLock();cancel:=g.cancel;call:=g.browserCall;g.mu.RUnlock();if call!=nil{call.Close()};if cancel!=nil{cancel()}}
+func (g *Gateway) Stop(){g.mu.RLock();cancel:=g.cancel;call:=g.browserCall;capture:=g.captureCancel;g.mu.RUnlock();if capture!=nil{capture()};if call!=nil{call.Close()};if cancel!=nil{cancel()}}
 func (g *Gateway) failure(e error){
  switch{case errors.Is(e,instagram.ErrAuth):g.status("SESSION_EXPIRED","Login again in the browser");case errors.Is(e,instagram.ErrRate):g.status("RATE_LIMITED","Instagram restricted requests; do not retry repeatedly");case errors.Is(e,instagram.ErrDrift):g.status("PROTOCOL_INCOMPATIBLE","The upstream protocol response does not match this profile");case errors.Is(e,instagram.ErrRejected):g.status("RELOGIN_REQUIRED","Stream rejected after one resnapshot; manual login required");default:g.status("FAILED","Connection or local storage failed")}
 }
@@ -188,4 +190,39 @@ func(g *Gateway) BrowserCallStatus(account string)instagram.Object{
 func(g *Gateway) StopBrowserCall(account,id string)error{
  g.mu.RLock();call:=g.browserCall;ok:=call!=nil&&g.browserCallID==id&&g.browserCallAccount==account;g.mu.RUnlock()
  if !ok{return errors.New("matching browser call unavailable")};call.Close();return nil
+}
+
+func(g *Gateway) StartProtocolCapture(account,flow string)error{
+ if !instagram.ValidCaptureFlow(flow)||!instagram.ValidThreadID(account){return instagram.ErrDrift}
+ if !g.browserMu.TryLock(){return errors.New("browser already in use")}
+ c,e:=g.Client();if e!=nil{g.browserMu.Unlock();return e}
+ sess:=c.Session()
+ g.mu.Lock()
+ if g.client!=c||g.state!="CONNECTED"||g.account!=account||sess.AccountID!=account||g.retired{g.mu.Unlock();g.browserMu.Unlock();return instagram.ErrAuth}
+ ctx,cancel:=context.WithCancel(g.root);g.captureCancel=cancel;g.captureAccount=account;g.captureFlow=flow;g.captureState="running";dir,browser:=g.dir,g.browser;g.mu.Unlock()
+ go func(){
+  defer g.browserMu.Unlock();defer cancel()
+  e:=instagram.CaptureWebProtocol(ctx,dir,browser,sess,flow)
+  g.mu.Lock();g.captureCancel=nil;g.captureState="complete";if e!=nil{g.captureState="failed"};g.mu.Unlock()
+ }()
+ return nil
+}
+func(g *Gateway) StopProtocolCapture(account string)error{
+ g.mu.RLock();cancel:=g.captureCancel;ok:=g.captureAccount==account&&g.account==account;g.mu.RUnlock()
+ if !ok||cancel==nil{return errors.New("matching capture is not running")};cancel();return nil
+}
+func(g *Gateway) ProtocolCaptureStatus()instagram.Object{
+ g.mu.RLock();account,dir,flow,state,owner:=g.account,g.dir,g.captureFlow,g.captureState,g.captureAccount;g.mu.RUnlock()
+ if owner!=account{flow="";state=""}
+ out:=instagram.Object{"state":state,"flow":flow,"flows":instagram.WebCaptureFlows()}
+ if instagram.ValidThreadID(account){if v,e:=instagram.ReadWebCapture(dir,account);e==nil{out["report"]=v}}
+ return out
+}
+func(g *Gateway) ProtocolCaptureReport()(instagram.WebCaptureReport,error){
+ return instagram.ReadWebCapture(g.dir,g.Account())
+}
+func(g *Gateway) ActivateCapturedDocument(ctx context.Context,account,operation,path,doc,ownMedia string)error{
+ c,e:=g.Client();if e!=nil{return e};if c.Session().AccountID!=account||g.Account()!=account{return instagram.ErrAuth}
+ report,e:=g.ProtocolCaptureReport();if e!=nil||!report.ContainsDocument(operation,path,doc){return errors.New("candidate must be observed in the completed local capture")}
+ return c.ValidateAdaptive(ctx,operation,path,doc,ownMedia)
 }
