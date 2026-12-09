@@ -3,7 +3,6 @@ package instagram
 import (
  "context"
  "errors"
- "strings"
  "time"
 
  "github.com/chromedp/chromedp"
