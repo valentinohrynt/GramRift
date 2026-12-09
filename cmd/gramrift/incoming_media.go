@@ -14,7 +14,6 @@ import (
  "os"
  "path/filepath"
  "regexp"
- "strings"
  "sync"
  "time"
 
@@ -120,13 +119,14 @@ func(m *incomingMediaService) run(ctx context.Context,profiles *profileManager){
  }}
 }
 func(m *incomingMediaService) routes(mux *http.ServeMux,current func(*http.Request)*runtimeProfile){
- status:=func(w http.ResponseWriter,r *http.Request,p *runtimeProfile){c,e:=mediaConfig(p);if e!=nil{fail(w,500,"media settings unavailable");return};usage,e:=p.s.MediaTotalUsage(r.Context());if e!=nil{fail(w,500,"media cache unavailable");return};write(w,200,map[string]any{"settings":c,"used_bytes":usage,"profile":p.id})}
+ status:=func(w http.ResponseWriter,r *http.Request,p *runtimeProfile){c,e:=mediaConfig(p);if e!=nil{fail(w,500,"media settings unavailable");return};usage,e:=p.s.MediaTotalUsage(r.Context());if e!=nil{fail(w,500,"media cache unavailable");return};counts,e:=p.s.MediaCounts(r.Context(),p.g.Account());if e!=nil{fail(w,500,"media index unavailable");return};write(w,200,map[string]any{"settings":c,"used_bytes":usage,"profile":p.id,"counts":counts})}
  mux.HandleFunc("GET /app/media/settings",func(w http.ResponseWriter,r *http.Request){status(w,r,current(r))})
  mux.HandleFunc("PUT /app/media/settings",func(w http.ResponseWriter,r *http.Request){p:=current(r);var c incomingMediaConfig;if safeInput(r,&c)!=nil||!validIncomingMedia(c){fail(w,400,"invalid media types, size (1–50 MB), quota (up to 2048 MB) or retention (0–90 days)");return}
   if e:=atomicJSON(filepath.Join(p.dir,"media-settings.json"),c);e!=nil{fail(w,500,"could not save media settings");return}
   if c.Retention>0{_ =p.s.PurgeMedia(r.Context(),c.cutoff())};status(w,r,p)
  })
  mux.HandleFunc("DELETE /app/media/cache",func(w http.ResponseWriter,r *http.Request){p:=current(r);if !m.begin(p.id){fail(w,409,"media worker busy or rate limited");return};defer m.end(p.id);if e:=p.s.PurgeMedia(r.Context(),time.Now().Unix()+1);e!=nil{fail(w,500,"could not clear media cache");return};status(w,r,p)})
+ mux.HandleFunc("GET /media/{id}/status",func(w http.ResponseWriter,r *http.Request){p:=current(r);account:=p.g.Account();id:=r.PathValue("id");if account==""||!attachmentIDPattern.MatchString(id){fail(w,404,"attachment not found");return};v,e:=p.s.MediaRef(r.Context(),account,id);if e!=nil{if e==sql.ErrNoRows{fail(w,404,"attachment not found")}else{fail(w,500,"media index unavailable")};return};c,e:=mediaConfig(p);if e!=nil{fail(w,500,"media settings unavailable");return};state:="not_cached";switch{case v.Created<c.cutoff():state="expired";case !c.allows(v.Kind):state="disabled";case v.Hash!="":state="cached";case v.Attempted!=0:state="attempted_or_cleared"};write(w,200,map[string]any{"id":id,"type":v.Kind,"state":state,"download_url":"/media/"+id})})
  mux.HandleFunc("GET /media/{id}",func(w http.ResponseWriter,r *http.Request){
   p:=current(r);account:=p.g.Account();id:=r.PathValue("id")
   if account==""||!attachmentIDPattern.MatchString(id){fail(w,404,"attachment not found");return}

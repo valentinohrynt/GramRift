@@ -16,12 +16,12 @@ func indexMedia(ctx context.Context,tx *sql.Tx,account,body string,incoming bool
  _,e:=tx.ExecContext(ctx,"INSERT INTO media_refs(account,id,kind,url,created,incoming) SELECT ?,json_extract(value,'$.id'),json_extract(value,'$.type'),json_extract(value,'$.source_url'),?,? FROM json_each(?,?) WHERE length(json_extract(value,'$.id'))=64 AND json_extract(value,'$.source_url') IS NOT NULL ON CONFLICT(account,id) DO UPDATE SET incoming=MAX(media_refs.incoming,excluded.incoming)",account,time.Now().Unix(),incoming,body,path);if e!=nil{return e}
  };return nil
 }
-type MediaRef struct{ID,Kind,URL,Hash string;Created int64}
+type MediaRef struct{ID,Kind,URL,Hash string;Created int64;Attempted int}
 func(s *Store) MediaRef(ctx context.Context,account,id string)(MediaRef,error){
- var v MediaRef;e:=s.DB.QueryRowContext(ctx,"SELECT id,kind,url,hash,created FROM media_refs WHERE account=? AND id=?",account,id).Scan(&v.ID,&v.Kind,&v.URL,&v.Hash,&v.Created);return v,e
+ var v MediaRef;e:=s.DB.QueryRowContext(ctx,"SELECT id,kind,url,hash,created,attempted FROM media_refs WHERE account=? AND id=?",account,id).Scan(&v.ID,&v.Kind,&v.URL,&v.Hash,&v.Created,&v.Attempted);return v,e
 }
 func(s *Store) PendingMedia(ctx context.Context,account string,kinds []string,since int64)(MediaRef,error){
- var v MediaRef;b,_:=json.Marshal(kinds);e:=s.DB.QueryRowContext(ctx,"SELECT id,kind,url,hash,created FROM media_refs WHERE account=? AND incoming=1 AND attempted=0 AND hash='' AND created>=? AND kind IN (SELECT value FROM json_each(?)) ORDER BY created,id LIMIT 1",account,since,string(b)).Scan(&v.ID,&v.Kind,&v.URL,&v.Hash,&v.Created);return v,e
+ var v MediaRef;b,_:=json.Marshal(kinds);e:=s.DB.QueryRowContext(ctx,"SELECT id,kind,url,hash,created FROM media_refs WHERE account=? AND incoming=1 AND attempted=0 AND hash='' AND created>=? AND kind IN (SELECT value FROM json_each(?)) ORDER BY created,id LIMIT 1",account,since,string(b)).Scan(&v.ID,&v.Kind,&v.URL,&v.Hash,&v.Created,&v.Attempted);return v,e
 }
 func(s *Store) MarkMediaAttempt(ctx context.Context,account,id string)error{_,e:=s.DB.ExecContext(ctx,"UPDATE media_refs SET attempted=1 WHERE account=? AND id=?",account,id);return e}
 func(s *Store) MediaBytes(ctx context.Context,account,hash string)(string,[]byte,error){var mime string;var b []byte;e:=s.DB.QueryRowContext(ctx,"SELECT mime,bytes FROM media_blobs WHERE account=? AND hash=?",account,hash).Scan(&mime,&b);return mime,b,e}
@@ -43,4 +43,8 @@ func(s *Store) PurgeMedia(ctx context.Context,before int64)error{
 func(s *Store) Message(ctx context.Context,account,id string)(map[string]any,error){
  var b string;e:=s.DB.QueryRowContext(ctx,"SELECT body FROM events WHERE account=? AND kind IN ('message.received','message.sent') AND (json_extract(body,'$.data.message_id')=? OR json_extract(body,'$.data.item_id')=?) ORDER BY created DESC LIMIT 1",account,id,id).Scan(&b);if e!=nil{return nil,e}
  var m map[string]any;d:=json.Unmarshal([]byte(b),&m);return m,d
+}
+
+func(s *Store) MediaCounts(ctx context.Context,account string)(map[string]int64,error){
+ var total,cached,attempted int64;e:=s.DB.QueryRowContext(ctx,"SELECT COUNT(*),COALESCE(SUM(CASE WHEN hash<>'' THEN 1 ELSE 0 END),0),COALESCE(SUM(CASE WHEN hash='' AND attempted=1 THEN 1 ELSE 0 END),0) FROM media_refs WHERE account=?",account).Scan(&total,&cached,&attempted);return map[string]int64{"total":total,"cached":cached,"attempted_or_cleared":attempted,"not_attempted":total-cached-attempted},e
 }

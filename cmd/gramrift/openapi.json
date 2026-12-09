@@ -1942,6 +1942,38 @@
           }
         }
       }
+    },
+    "/media/{id}/status": {
+      "get": {
+        "summary": "Check attachment cache availability without fetching media",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cached, not_cached, attempted_or_cleared, expired or disabled"
+          },
+          "404": {
+            "description": "Attachment not found"
+          }
+        }
+      }
     }
   }
 }
