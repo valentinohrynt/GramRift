@@ -15,7 +15,7 @@ func validStoreStickerID(id string)bool{return id!=""&&len(id)<=512&&strings.Tri
 func(c *Client) StickerTray(ctx context.Context,search string)(Object,error){
  if len([]rune(search))>100{return nil,fmt.Errorf("sticker search exceeds 100 characters")}
  raw,e:=c.socialQuery(ctx,stickerTrayProfile,Object{"search_query":search},InboxURL);if e!=nil{return nil,e}
- return decodeStickerTray(raw)
+ out,e:=decodeStickerTray(raw);c.observeReadDecode(stickerTrayProfile.Name,stickerTrayProfile.Path,e);return out,e
 }
 func decodeStickerTray(raw Object)(Object,error){
  root:=Obj(Obj(raw["data"])["xig_igd_stickers_query"])

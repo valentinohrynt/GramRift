@@ -29,6 +29,8 @@ type ProtocolHealth struct{
  OK uint64 `json:"ok"`
  Failed uint64 `json:"failed"`
  At time.Time `json:"at"`
+ SemanticOK uint64 `json:"semantic_ok,omitempty"`
+ SemanticFailed uint64 `json:"semantic_failed,omitempty"`
 }
 type adaptiveDisk struct{
  Active map[string]AdaptiveDocument `json:"active"`
@@ -42,15 +44,35 @@ type AdaptiveRegistry struct{
  health map[string]ProtocolHealth
 }
 func adaptiveKey(name,path string)string{return name+"|"+path}
+// AdaptiveReadContract describes a fixed, compiled read adapter. Captures
+// may change its document identifier, not its code, host or write behavior.
+type AdaptiveReadContract struct{
+ Operation string `json:"operation"`
+ Path string `json:"path"`
+ Feature string `json:"feature"`
+ RequiresOwnedMedia bool `json:"requires_owned_media"`
+}
+func AdaptiveReadContracts()[]AdaptiveReadContract{
+ return []AdaptiveReadContract{
+  {modernStoryReadProfile.Name,modernStoryReadProfile.Path,"Stories",false},
+  {postReadProfile.Name,postReadProfile.Path,"Post readback",true},
+  {postActionReadProfile.Name,postActionReadProfile.Path,"Post readback alternative",true},
+  {"PolarisDirectInboxQuery","/api/graphql","Inbox",false},
+  {noteTrayProfile.Name,noteTrayProfile.Path,"Notes",false},
+  {savedCollectionsProfile.Name,savedCollectionsProfile.Path,"Saved collections",false},
+  {stickerTrayProfile.Name,stickerTrayProfile.Path,"Stickers",false},
+ }
+}
 func adaptiveAllowed(name,path string)bool{
- return path=="/api/graphql"&&(name==postReadProfile.Name||name==postActionReadProfile.Name||name==modernStoryReadProfile.Name)
+ for _,contract:=range AdaptiveReadContracts(){if contract.Operation==name&&contract.Path==path{return true}}
+ return false
 }
 func OpenAdaptiveRegistry(dir,account string)(*AdaptiveRegistry,error){
  if !ValidThreadID(account){return nil,ErrAuth}
  a:=&AdaptiveRegistry{path:filepath.Join(dir,"adaptive-"+account+".json"),data:adaptiveDisk{Active:map[string]AdaptiveDocument{}},health:map[string]ProtocolHealth{}}
  f,e:=os.Open(a.path);if os.IsNotExist(e){return a,nil};if e!=nil{return nil,e};defer f.Close()
  info,e:=f.Stat();if e!=nil||info.Size()>256*1024{return nil,ErrDrift}
- var d adaptiveDisk;if json.NewDecoder(f).Decode(&d)!=nil||d.Active==nil||len(d.Active)>3||len(d.Previous)>3||len(d.History)>100{return nil,ErrDrift}
+ var d adaptiveDisk;if json.NewDecoder(f).Decode(&d)!=nil||d.Active==nil||len(d.Active)>len(AdaptiveReadContracts())||len(d.Previous)>len(AdaptiveReadContracts())||len(d.History)>100{return nil,ErrDrift}
  for k,v:=range d.Active{if k!=adaptiveKey(v.Operation,v.Path)||!adaptiveAllowed(v.Operation,v.Path)||!docPattern.MatchString(v.Document){return nil,ErrDrift}}
  for k,v:=range d.Previous{if k!=adaptiveKey(v.Operation,v.Path)||!adaptiveAllowed(v.Operation,v.Path)||!docPattern.MatchString(v.Document){return nil,ErrDrift}}
  for _,v:=range d.History{if !adaptiveAllowed(v.Operation,v.Path)||!docPattern.MatchString(v.Document){return nil,ErrDrift}}
@@ -77,6 +99,17 @@ func(a *AdaptiveRegistry) observe(name,path,id string,e error){
  default:v.Failed++;v.State="transport_or_other"}
  a.health[k]=v
 }
+func(a *AdaptiveRegistry) observeSemantic(name,path string,e error){
+ if a==nil||!adaptiveAllowed(name,path){return}
+ a.mu.Lock();defer a.mu.Unlock();k:=adaptiveKey(name,path);v:=a.health[k]
+ if v.Operation==""&&len(a.health)>=250{return}
+ v.Operation=name;v.Path=path;v.At=time.Now().UTC()
+ if e==nil{v.SemanticOK++;v.State="semantic_ok"}else{v.SemanticFailed++;v.State="semantic_mismatch"}
+ a.health[k]=v
+}
+func(c *Client) observeReadDecode(operation,path string,e error){
+ if c.adaptive!=nil{c.adaptive.observeSemantic(operation,path,e)}
+}
 func(a *AdaptiveRegistry) Snapshot()Object{
  a.mu.Lock();defer a.mu.Unlock()
  health:=make([]ProtocolHealth,0,len(a.health));for _,v:=range a.health{health=append(health,v)}
@@ -96,7 +129,7 @@ func(a *AdaptiveRegistry) copyDisk()adaptiveDisk{
 func appendAdaptiveHistory(d *adaptiveDisk,v AdaptiveDocument){
  d.History=append(d.History,v);if len(d.History)>100{d.History=d.History[len(d.History)-100:]}
 }
-func adaptiveBaseline(name string)string{if name==postReadProfile.Name{return postReadProfile.Document};if name==modernStoryReadProfile.Name{return modernStoryReadProfile.Document};return ""}
+func adaptiveBaseline(name string)string{if name==postReadProfile.Name{return postReadProfile.Document};if name==modernStoryReadProfile.Name{return modernStoryReadProfile.Document};if name==noteTrayProfile.Name{return noteTrayProfile.Document};if name==savedCollectionsProfile.Name{return savedCollectionsProfile.Document};if name==stickerTrayProfile.Name{return stickerTrayProfile.Document};return ""}
 func(a *AdaptiveRegistry) activate(v AdaptiveDocument)error{
  a.mu.Lock();defer a.mu.Unlock();k:=adaptiveKey(v.Operation,v.Path)
  if old,ok:=a.data.Active[k];ok&&old.Document==v.Document{return nil}
@@ -137,6 +170,18 @@ func(c *Client) ValidateAdaptive(ctx context.Context,operation,path,doc,ownMedia
   id:=ownMedia+"_"+account;code,e:=socialShortcode(id);if e!=nil{return e}
   raw,e:=c.queryAtPath(probe,doc,operation,postReadVariables(operation,code),Origin+"/p/"+code+"/",path);if e!=nil{return e}
   if _,e=decodePostWeb(raw,id,code);e!=nil{return e}
+ case "PolarisDirectInboxQuery":
+  raw,e:=c.queryAtPath(probe,doc,operation,inboxReadVariables(c.Session().DeviceID),InboxURL,path);if e!=nil{return e}
+  if _,e=decodeInboxRead(raw);e!=nil{return e}
+ case noteTrayProfile.Name:
+  raw,e:=c.queryAtPath(probe,doc,operation,Object{},InboxURL,path);if e!=nil{return e}
+  if _,e=decodeNotes(raw,account);e!=nil{return e}
+ case savedCollectionsProfile.Name:
+  raw,e:=c.queryAtPath(probe,doc,operation,savedCollectionVariables(),Origin+"/",path);if e!=nil{return e}
+  if _,e=decodeSavedCollections(raw);e!=nil{return e}
+ case stickerTrayProfile.Name:
+  raw,e:=c.queryAtPath(probe,doc,operation,Object{"search_query":""},InboxURL,path);if e!=nil{return e}
+  if _,e=decodeStickerTray(raw);e!=nil{return e}
  default:return ErrDrift
  }
  if c.Session().AccountID!=account{return ErrAuth}

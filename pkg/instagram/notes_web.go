@@ -29,7 +29,7 @@ func decodeNotes(raw Object,account string)(Object,error){
 }
 func(c *Client) Notes(ctx context.Context)(Object,error){
  account:=c.Session().AccountID;raw,e:=c.socialQuery(ctx,noteTrayProfile,Object{},InboxURL);if e!=nil{return nil,e}
- return decodeNotes(raw,account)
+ out,e:=decodeNotes(raw,account);c.observeReadDecode(noteTrayProfile.Name,noteTrayProfile.Path,e);return out,e
 }
 func(c *Client) ownNoteActor(ctx context.Context,account string)(string,error){
  raw,e:=c.socialQuery(ctx,noteActorProfile,Object{"enable_integrity_filters":true,"id":account,"__relay_internal__pv__PolarisCannesGuardianExperienceEnabledrelayprovider":true,"__relay_internal__pv__PolarisCASB976ProfileEnabledrelayprovider":false,"__relay_internal__pv__PolarisProfileInformTreatmentBannerEnabledrelayprovider":false,"__relay_internal__pv__PolarisWebSchoolsEnabledrelayprovider":false,"__relay_internal__pv__PolarisProfileRingsGradientEnabledrelayprovider":true,"__relay_internal__pv__PolarisRepostsConsumptionEnabledrelayprovider":false,"__relay_internal__pv__PolarisShortDramaEnabledrelayprovider":true},InboxURL)

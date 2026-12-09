@@ -114,15 +114,20 @@ func(c *Client) queryAtPath(ctx context.Context,id,name string,vars Object,refer
  b=bytes.TrimSpace(bytes.TrimPrefix(bytes.TrimSpace(b),[]byte("for (;;);")))
  m,e:=Decode(b);if e!=nil{if isSocialQuery(name){return nil,&socialProtocolError{"INVALID_GRAPHQL_RESPONSE"}};return nil,e}
  if Int(m["error"])==1357001||Int(m["error"])==1357004{c.tokens=nil;return nil,fmt.Errorf("%w: expired page token; retry only after inspecting the operation",ErrDrift)}
- if m["error"]!=nil||m["errors"]!=nil{if isSocialQuery(name){return nil,classifySocialGraphQLError(m)};return nil,fmt.Errorf("%w: %s returned GraphQL errors",ErrDrift,name)}
+ if m["error"]!=nil||m["errors"]!=nil{if isSocialQuery(name)||adaptiveAllowed(name,path){return nil,classifySocialGraphQLError(m)};return nil,fmt.Errorf("%w: %s returned GraphQL errors",ErrDrift,name)}
  if Obj(m["data"])==nil{return nil,fmt.Errorf("%w: missing data",ErrDrift)}
  c.s.LastValidatedAt=time.Now().UTC()
  return m,nil
 }
 func flags() Object{return Object{"__relay_internal__pv__IGDPinnedThreadsRenderEnabledGKrelayprovider":true,"__relay_internal__pv__IGDMaxUnreadMessagesCountrelayprovider":5,"__relay_internal__pv__IGDThreadListActionsEnabledGKrelayprovider":true}}
+func inboxReadVariables(device string)Object{
+ v:=flags();v["device_id_for_iris_subscription"]=device;v["__relay_internal__pv__IGDIsProfessionalAccountGKrelayprovider"]=false;return v
+}
 func (c *Client) Inbox(ctx context.Context)(Object,error){
- v:=flags();v["device_id_for_iris_subscription"]=c.s.DeviceID;v["__relay_internal__pv__IGDIsProfessionalAccountGKrelayprovider"]=false
- m,e:=c.Query(ctx,c.p.Inbox,"PolarisDirectInboxQuery",v);if e!=nil{return nil,e}
+ m,e:=c.Query(ctx,c.p.Inbox,"PolarisDirectInboxQuery",inboxReadVariables(c.Session().DeviceID));if e!=nil{return nil,e}
+ out,e:=decodeInboxRead(m);c.observeReadDecode("PolarisDirectInboxQuery","/api/graphql",e);return out,e
+}
+func decodeInboxRead(m Object)(Object,error){
  out:=Obj(Obj(m["data"])["get_slide_mailbox_for_iris_subscription"])
  if out==nil||out["threads_by_folder"]==nil{return nil,fmt.Errorf("%w: inbox schema changed",ErrDrift)}
  meta:=Obj(Obj(m["extensions"])["server_metadata"]);ms:=Int(meta["request_start_time_ms"]);if ms==0{ms=time.Now().UnixMilli()};out["snapshot_at_ms"]=ms

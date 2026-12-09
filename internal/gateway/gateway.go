@@ -208,12 +208,13 @@ func(g *Gateway) StartProtocolCapture(account,flow string,autoRead bool,ownMedia
    update="no_eligible_candidate"
    report,readErr:=instagram.ReadWebCapture(dir,account)
    if readErr==nil&&report.Complete{
-    for _,operation:=range []string{"PolarisStoriesV3ReelPageStandaloneQuery","PolarisPostRootQuery","PolarisPostActionLoadPostQueryShortcodeQuery"}{
-     if operation!="PolarisStoriesV3ReelPageStandaloneQuery"&&!instagram.ValidThreadID(ownMedia){continue}
-     doc:=report.UniqueDocument(operation,"/api/graphql");if doc==""{continue}
+    for _,contract:=range instagram.AdaptiveReadContracts(){
+     operation:=contract.Operation
+     if contract.RequiresOwnedMedia&&!instagram.ValidThreadID(ownMedia){continue}
+     doc:=report.UniqueDocument(operation,contract.Path);if doc==""{continue}
      g.mu.RLock();ok:=g.client==c&&g.account==account&&g.state=="CONNECTED"&&!g.retired;g.mu.RUnlock();if !ok{update="connection_changed";break}
      probe,done:=context.WithTimeout(g.root,20*time.Second)
-     err:=c.ValidateAdaptive(probe,operation,"/api/graphql",doc,ownMedia);done()
+     err:=c.ValidateAdaptive(probe,operation,contract.Path,doc,ownMedia);done()
      if err!=nil{update="candidate_rejected";break};update="validated_read_activated"
     }
    }
@@ -229,8 +230,8 @@ func(g *Gateway) StopProtocolCapture(account string)error{
 func(g *Gateway) ProtocolCaptureStatus()instagram.Object{
  g.mu.RLock();account,dir,flow,state,owner,update:=g.account,g.dir,g.captureFlow,g.captureState,g.captureAccount,g.captureUpdate;g.mu.RUnlock()
  if owner!=account{flow="";state="";update=""}
- out:=instagram.Object{"state":state,"flow":flow,"flows":instagram.WebCaptureFlows(),"auto_update":update}
- if instagram.ValidThreadID(account){if v,e:=instagram.ReadWebCapture(dir,account);e==nil{out["report"]=v};out["history"]=instagram.WebCaptureHistory(dir,account)}
+ out:=instagram.Object{"state":state,"flow":flow,"flows":instagram.WebCaptureFlows(),"auto_update":update,"contracts":instagram.AdaptiveReadContracts(),"candidates":[]instagram.Object{}}
+ if instagram.ValidThreadID(account){if v,e:=instagram.ReadWebCapture(dir,account);e==nil{out["report"]=v;out["candidates"]=v.ReadCandidates()};out["history"]=instagram.WebCaptureHistory(dir,account)}
  return out
 }
 func(g *Gateway) ProtocolCaptureReport()(instagram.WebCaptureReport,error){

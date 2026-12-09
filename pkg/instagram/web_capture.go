@@ -71,7 +71,7 @@ func(v WebCaptureReport) DoctorEvidence()[]Object{
   // Browser-generated reports are local; do not accept imported arbitrary files.
   if r.Method!="POST"&&r.Method!="GET"&&r.Method!="DELETE"&&r.Method!="PUT"&&r.Method!="PATCH"{continue}
   row:=Object{"operation":r.Operation,"endpoint":r.Endpoint,"doc_id":r.Document,"http_status":r.HTTPStatus,"body_unavailable":r.BodyMissing}
-  switch r.ResponseType{case "json","ndjson","multipart","html","text","other":row["response_type"]=r.ResponseType};switch r.ResponseIssue{case "capture_limit","body_unavailable","empty_body","unsupported_response":row["response_issue"]=r.ResponseIssue}
+  switch r.ResponseType{case "json","ndjson","multipart","html","text","other":row["response_type"]=r.ResponseType};switch r.ResponseIssue{case "capture_limit","body_unavailable","empty_body","unsupported_response","shape_limit":row["response_issue"]=r.ResponseIssue}
   fields:=[]string{};for _,k:=range r.Fields{if captureKeys[k]{fields=append(fields,k)}};row["form_fields"]=fields
   if r.Shape!=nil{row["payload_shape"]=captureShape(r.Shape,0)};if r.ResponseShape!=nil{row["response_shape"]=captureShape(r.ResponseShape,0)}
   if len(JSON(out))+len(JSON(row))>20000{break}
@@ -156,4 +156,19 @@ func(v WebCaptureReport) UniqueDocument(operation,path string)string{
   if r.Operation!=operation||r.Endpoint!=path||r.HTTPStatus!=200||!docPattern.MatchString(r.Document){continue}
   if found!=""&&found!=r.Document{return ""};found=r.Document
  };return found
+}
+
+// ReadCandidates is the single source of eligibility for dashboard display.
+// HTTP 200 is only evidence to attempt a semantic read, never proof of repair.
+func(v WebCaptureReport) ReadCandidates()[]Object{
+ out:=[]Object{};if !v.Complete{return out}
+ seen:=map[string]bool{}
+ for _,r:=range v.Records{
+  if r.HTTPStatus!=200||!docPattern.MatchString(r.Document)||!adaptiveAllowed(r.Operation,r.Endpoint){continue}
+  k:=r.Operation+"|"+r.Endpoint+"|"+r.Document;if seen[k]{continue};seen[k]=true
+  for _,c:=range AdaptiveReadContracts(){if c.Operation==r.Operation&&c.Path==r.Endpoint{
+   out=append(out,Object{"operation":c.Operation,"path":c.Path,"feature":c.Feature,"doc_id":r.Document,"requires_owned_media":c.RequiresOwnedMedia,"response_shape_available":r.ResponseShape!=nil,"ambiguous":v.UniqueDocument(c.Operation,c.Path)==""});break
+  }}
+ }
+ return out
 }

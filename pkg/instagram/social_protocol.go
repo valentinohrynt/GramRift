@@ -57,7 +57,7 @@ func(c *Client) postWeb(ctx context.Context,id string)(Object,error){
    p:=postActionReadProfile;p.Document=doc
    raw,e:=c.socialQuery(ctx,p,postReadVariables(p.Name,code),Origin+"/p/"+code+"/")
    if e==nil{
-    out,decodeErr:=decodePostWeb(raw,id,code)
+    out,decodeErr:=decodePostWeb(raw,id,code);c.observeReadDecode(p.Name,p.Path,decodeErr)
     if decodeErr==nil{return out,nil}
     // This is a read-only fallback. Absence or identity mismatch does not
     // establish global drift and must not automatically disable a contract.
@@ -67,7 +67,7 @@ func(c *Client) postWeb(ctx context.Context,id string)(Object,error){
  }
  raw,e:=c.socialQuery(ctx,postReadProfile,postReadVariables(postReadProfile.Name,code),Origin+"/p/"+code+"/")
  if e!=nil{return nil,e}
- return decodePostWeb(raw,id,code)
+ out,e:=decodePostWeb(raw,id,code);c.observeReadDecode(postReadProfile.Name,postReadProfile.Path,e);return out,e
 }
 func decodePostWeb(raw Object,id,code string)(Object,error){
  feed:=Obj(Obj(raw["data"])["xdt_api__v1__media__shortcode__web_info"])

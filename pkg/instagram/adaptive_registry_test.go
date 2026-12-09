@@ -71,3 +71,14 @@ func TestAlternativePostContractRequiresActivation(t *testing.T){
  if b.activeDocument(postReadProfile.Name,path)!=""{t.Fatal("primary changed unexpectedly")}
  if len(postReadVariables(op,"abc"))!=1{t.Fatal("unobserved variables injected")}
 }
+
+func TestAdaptiveReadCatalogAndCandidateEligibility(t *testing.T){
+ for _,p:=range []socialReadProfile{postReadProfile,postActionReadProfile,modernStoryReadProfile,noteTrayProfile,savedCollectionsProfile,stickerTrayProfile}{if !adaptiveAllowed(p.Name,p.Path){t.Fatal(p.Name)}}
+ if !adaptiveAllowed("PolarisDirectInboxQuery","/api/graphql")||adaptiveAllowed(noteDeleteProfile.Name,noteDeleteProfile.Path)||adaptiveAllowed(storeStickerProfile.Name,storeStickerProfile.Path){t.Fatal("unsafe catalog")}
+ doc:="12345678901234567"
+ report:=WebCaptureReport{Complete:true,Records:[]captureRecord{{Operation:noteTrayProfile.Name,Endpoint:noteTrayProfile.Path,Document:doc,HTTPStatus:200},{Operation:noteDeleteProfile.Name,Endpoint:noteDeleteProfile.Path,Document:doc,HTTPStatus:200}}}
+ rows:=report.ReadCandidates();if len(rows)!=1||rows[0]["operation"]!=noteTrayProfile.Name{t.Fatal(rows)}
+ report.Records=append(report.Records,captureRecord{Operation:noteTrayProfile.Name,Endpoint:noteTrayProfile.Path,Document:"22345678901234567",HTTPStatus:200})
+ rows=report.ReadCandidates();if len(rows)!=2||rows[0]["ambiguous"]!=true{t.Fatal(rows)}
+ report.Complete=false;if len(report.ReadCandidates())!=0{t.Fatal("partial report eligible")}
+}

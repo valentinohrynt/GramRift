@@ -10,10 +10,11 @@ import (
 // Saved collection query observed in kept's authenticated Instagram web client.
 var savedCollectionsProfile = socialReadProfile{"27584326974521636","PolarisProfileSavedTabContentQuery","/api/graphql"}
 
+func savedCollectionVariables()Object{return Object{"collection_types":[]string{"ALL_MEDIA_AUTO_COLLECTION","PLAYLIST_AUTO_COLLECTION","MEDIA","AUDIO_AUTO_COLLECTION"},"first":100}}
 func (c *Client) SavedCollections(ctx context.Context) (Object,error) {
- raw,e:=c.socialQuery(ctx,savedCollectionsProfile,Object{"collection_types":[]string{"ALL_MEDIA_AUTO_COLLECTION","PLAYLIST_AUTO_COLLECTION","MEDIA","AUDIO_AUTO_COLLECTION"},"first":100},Origin+"/")
+ raw,e:=c.socialQuery(ctx,savedCollectionsProfile,savedCollectionVariables(),Origin+"/")
  if e!=nil{return nil,e}
- return decodeSavedCollections(raw)
+ out,e:=decodeSavedCollections(raw);c.observeReadDecode(savedCollectionsProfile.Name,savedCollectionsProfile.Path,e);return out,e
 }
 
 func decodeSavedCollections(raw Object)(Object,error){
