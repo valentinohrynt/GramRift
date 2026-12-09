@@ -123,3 +123,16 @@ func(c *Client) ValidateAdaptive(ctx context.Context,operation,path,doc,ownMedia
 func(c *Client) EnableAdaptiveRegistry(dir string)error{
  a,e:=OpenAdaptiveRegistry(dir,c.Session().AccountID);if e!=nil{return e};c.adaptive=a;return nil
 }
+
+func(a *AdaptiveRegistry) observeHTTP(method,path string,e error){
+ if a==nil||path==""{return}
+ a.mu.Lock();defer a.mu.Unlock();name:=method+" "+path;k:=adaptiveKey(name,path);v:=a.health[k]
+ if v.Operation==""&&len(a.health)>=250{return}
+ v.Operation=name;v.Path=path;v.At=time.Now().UTC()
+ switch{case e==nil:v.OK++;v.State="http_response_ok"
+ case errors.Is(e,ErrAuth):v.Failed++;v.State="authentication"
+ case errors.Is(e,ErrRate):v.Failed++;v.State="rate_limited"
+ case errors.Is(e,ErrDrift):v.Failed++;v.State="contract_suspect"
+ default:v.Failed++;v.State="transport_or_other"}
+ a.health[k]=v
+}
