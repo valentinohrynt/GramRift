@@ -523,12 +523,13 @@ function parseMedia(c){
 }
 function parseMessage(n,viewer){
  n=obj(n);const content=obj(n.content),sender=obj(n.sender),user=obj(sender.user_dict);
- const mid=firstID(n.message_id,n.id,n.item_id),uid=firstID(sender.igid,user.id,sender.id,n.user_id);
+ const mid=firstID(n.message_id,n.id,n.item_id),uid=firstID(sender.igid,user.igid,user.pk,user.id,sender.pk,sender.id,n.sender_id,n.user_id);
  const type=firstText(content.__typename,n.item_type,n.__typename);
  const text=firstText(n.text_body,content.text_body,content.xma_text_body,n.text);const q=obj(n.replied_to_message||n.reply_to_message||n.replied_to_item||n.quoted_message||n.reply_to||content.replied_to_message);const quotedID=firstID(n.reply_to_message_id,n.replied_to_message_id,n.replied_to_item_id,q.message_id,q.item_id,q.id);const quoted=quotedID?{id:quotedID,text:firstText(q.text,q.text_body,obj(q.content).text_body)||"Quoted message"}:null;
  const ts=Number(n.timestamp_ms||0);
- const own=typeof n.is_sent_by_viewer==='boolean'?n.is_sent_by_viewer:typeof n.is_from_me==='boolean'?n.is_from_me:!!uid&&uid===viewer;
- return {id:mid,shared:/share|reel|story|clip|xma/i.test(type)||!!(n.media_share||content.media_share||n.clip||n.story_share),itemID:firstID(n.item_id),attachmentID:firstID(content.attachment_fbid,obj(content.attachment).attachment_fbid,obj(arr(content.attachments)[0]).attachment_fbid),isText:!!text&&!parseMedia(content),uid,own,quoted,media:parseMedia(content),text:text||('['+(type||'Unsupported message')+']'),edited:n.is_edited===true||Number(n.edit_count||0)>0,ts:Number.isFinite(ts)?ts:0,who:firstText(user.username,sender.username,user.full_name)};
+ const explicit=typeof n.is_sent_by_viewer==='boolean'?n.is_sent_by_viewer:typeof n.is_from_me==='boolean'?n.is_from_me:null;
+ const own=explicit!==null?explicit:!!uid&&uid===String(viewer),ownershipRank=explicit!==null?3:own?2:0;
+ return {id:mid,shared:/share|reel|story|clip|xma/i.test(type)||!!(n.media_share||content.media_share||n.clip||n.story_share),itemID:firstID(n.item_id),attachmentID:firstID(content.attachment_fbid,obj(content.attachment).attachment_fbid,obj(arr(content.attachments)[0]).attachment_fbid),isText:!!text&&!parseMedia(content),uid,own,ownershipRank,quoted,media:parseMedia(content),text:text||('['+(type||'Unsupported message')+']'),edited:n.is_edited===true||Number(n.edit_count||0)>0,ts:Number.isFinite(ts)?ts:0,who:firstText(user.username,sender.username,user.full_name)};
 }
 function pageCursor(conn){const p=obj(obj(conn).page_info);return p.has_next_page===true?firstText(p.end_cursor):''}
 function readMessages(t,viewer,sourceCursor=""){
@@ -648,7 +649,7 @@ function renderStoryActions(card,item){
  updateHeart();heart.disabled=own||!id;
  if(liked===null)status.textContent='Like state not provided by Instagram.';
  heart.onclick=async()=>{heart.disabled=true;status.textContent='Checking like status…';status.dataset.error='false';try{const next=liked!==true;const v=await api('/social/web/action','POST',{action:next?'story-like':'story-unlike',media_id:id,text:'',confirm:true});liked=typeof v.has_liked==='boolean'?v.has_liked:null;item.has_liked=liked;updateHeart();status.textContent=v.status==='verified'?(liked?'Liked · verified':'Unliked · verified'):v.status==='not_confirmed'?'Requested state not confirmed by Instagram.':'Like outcome unknown · check Instagram before retry.';status.dataset.error=String(v.status!=='verified')}catch(e){liked=null;item.has_liked=null;updateHeart();status.textContent=e.message;status.dataset.error='true'}finally{heart.disabled=own||!id}};
- form.onsubmit=async e=>{e.preventDefault();const text=input.value.trim();if(!text||input.disabled||send.disabled)return;send.disabled=true;input.disabled=true;try{const v=await api('/social/web/action','POST',{action:'story-reply',media_id:id,text,confirm:true});if(v.status!=='acknowledged')throw Error('Reply outcome unconfirmed');input.value='';status.textContent='Reply acknowledged · check DM for delivery.';status.dataset.error='false'}catch(e){status.textContent=e.message;status.dataset.error='true'}finally{input.disabled=own||!id||item.can_reply===false;send.disabled=input.disabled||!input.value.trim()}};
+ form.onsubmit=async e=>{e.preventDefault();const text=input.value.trim();if(!text||input.disabled||send.disabled)return;send.disabled=true;input.disabled=true;try{const v=await api('/social/web/action','POST',{action:'story-reply',media_id:id,text,confirm:true});if(v.status!=='acknowledged')throw Error('Reply outcome unconfirmed');input.value='';status.textContent='Reply acknowledged · check DM for delivery.';status.dataset.error='false'}catch(e){status.textContent=e.message.includes('NATIVE_STORY_REPLY_WEB_UNVERIFIED')?'Native Story reply is not supported by the current web protocol. Open the Story in Instagram to reply.':e.message;status.dataset.error='true'}finally{input.disabled=own||!id||item.can_reply===false;send.disabled=input.disabled||!input.value.trim()}};
  const share=storyIcon('send','Share story to DM');share.onclick=()=>openSocialShare(item,true);
  const comments=storyIcon('comment','Story comments');comments.onclick=()=>openStoryComments(item);
  icons.append(heart,comments,share);
@@ -812,6 +813,8 @@ function mergeMessageArray(old,next){
   for(const key of keys){const value=map.get(key);if(value){prior=prior?{...prior,...value}:value;map.delete(key)}}
   const rich=prior&&!prior.sparse&&m.sparse,preferred=[m.id,prior?.id].find(x=>x?.startsWith('mid.'))||prior?.id||m.id;
   const v=rich?{...m,...prior,id:preferred,itemID:prior.itemID||m.itemID}:{...prior,...m,id:preferred,sparse:!!m.sparse,media:m.media||prior?.media,attachmentID:m.attachmentID||prior?.attachmentID,itemID:m.itemID||prior?.itemID};
+  // Direction is independent of sparse/rich content. A known local send outranks incomplete snapshots.
+  if(prior){const a=prior.ownershipRank??(prior.own?2:0),b=m.ownershipRank??(m.own?2:0);const strongest=a>b||a===b&&prior.own&&!m.own?prior:m;v.own=strongest.own;v.ownershipRank=Math.max(a,b);if(strongest.uid)v.uid=strongest.uid;}
   map.set(preferred,v);
   for(const alias of [m.id,m.itemID,prior?.id,prior?.itemID,...keys].filter(Boolean))aliases.set(alias,preferred);
  }
@@ -819,8 +822,9 @@ function mergeMessageArray(old,next){
 }
 function mergeMessages(next,replace=false){
  const combined=mergeMessageArray(replace?[]:messages,next);
- const ids=new Set(combined.flatMap(m=>[m.id,m.itemID]).filter(Boolean));
- for(const m of confirmed.get(selected?.id)||[])if(!ids.has(m.id))combined.push(m);
+ // Apply only the direction of locally acknowledged sends to matching records; keep fresh message content.
+ const sent=confirmed.get(selected?.id)||[];const ids=new Map();for(const m of combined)for(const id of [m.id,m.itemID].filter(Boolean))ids.set(id,m);
+ for(const m of sent){const existing=ids.get(m.id)||(m.itemID&&ids.get(m.itemID));if(existing){existing.own=true;existing.ownershipRank=4;existing.uid=m.uid||existing.uid}else combined.push(m)}
  const gone=deleted.get(selected?.id)||new Set();messages=combined.filter(m=>!gone.has(m.id)&&!gone.has(m.itemID)).sort((a,b)=>a.ts-b.ts);
 }
 function mergeAndRender(next){const before=JSON.stringify(messages);mergeMessages(next);if(JSON.stringify(messages)!==before)renderMessages()}
@@ -945,7 +949,7 @@ el('markRead').onclick=async()=>{const t=selected,last=messages.at(-1);if(!t?.se
 el('muteChat').onclick=async()=>{const t=selected;if(!t?.fbid)return;const input=prompt('Mute duration: -1 forever, 0 unmute, 28800 eight hours, 86400 one day','-1');if(input===null||!['-1','0','28800','86400'].includes(input))return;try{await api('/chat/mute','POST',{thread_fbid:t.fbid,seconds:Number(input)});el('chatNotice').textContent='Mute request accepted'}catch(e){el('chatNotice').textContent=e.message}};
 function acceptSent(t,result,text,sparse=false){
  const mid=firstID(result.message_id,result.id);if(!mid)throw Error('Send confirmation missing. Check the conversation before retrying.');
- const m={id:mid,uid:account,own:true,text,ts:Number(result.timestamp_ms)||Date.now(),who:'You',isText:!sparse,sparse};
+ const m={id:mid,uid:account,own:true,ownershipRank:4,text,ts:Number(result.timestamp_ms)||Date.now(),who:'You',isText:!sparse,sparse};
  const prior=confirmed.get(t.id)||[];confirmed.set(t.id,[...prior.filter(x=>x.id!==mid),m].slice(-100));
  const row=threads.find(x=>x.id===t.id);if(row){row.messages=mergeMessageArray(row.messages||[],[m]).slice(-100);if(m.ts>=row.ts){row.preview=m.text;row.ts=m.ts}threads.sort((a,b)=>b.ts-a.ts)}
  if(selected?.id===t.id){mergeMessages([m]);renderMessages(true)}renderList();
@@ -997,10 +1001,10 @@ function applyEvents(events){
   if(ev.event==='message.edited'){if(typeof data.text==='string'){const edits=threadState(liveEdits,t.id),at=Date.parse(ev.timestamp)||0;const prior=edits.get(mid);if(!prior||at>=prior.at)edits.set(mid,{text:data.text,at});limitMap(edits,250);if(selected?.id===t.id)renderMessages()}continue}
   if(ev.event==='message.deleted'){if(!deleted.has(t.id))deleted.set(t.id,new Set());deleted.get(t.id).add(mid);if(selected?.id===t.id){mergeMessages([]);renderMessages()}continue}
   if(ev.event!=='message.received'&&ev.event!=='message.sent')continue;
-  const m={id:mid,itemID:firstID(data.item_id),uid:firstID(data.sender_id),own:ev.event==='message.sent'||firstID(data.sender_id)===account,text:firstText(data.text)||'['+(firstText(data.content_type)||'Attachment')+']',ts:Number(data.timestamp_ms)||Date.parse(ev.timestamp)||Date.now(),who:'',isText:!!firstText(data.text),sparse:true};
+  const m={id:mid,itemID:firstID(data.item_id),uid:firstID(data.sender_id),own:ev.event==='message.sent'||data.is_from_me===true||data.is_sent_by_viewer===true||[account,t.viewer].filter(Boolean).includes(firstID(data.sender_id)),ownershipRank:ev.event==='message.sent'||data.is_from_me===true||data.is_sent_by_viewer===true?3:[account,t.viewer].filter(Boolean).includes(firstID(data.sender_id))?2:0,text:firstText(data.text)||'['+(firstText(data.content_type)||'Attachment')+']',ts:Number(data.timestamp_ms)||Date.parse(ev.timestamp)||Date.now(),who:'',isText:!!firstText(data.text),sparse:true};
   t.messages=mergeMessageArray(t.messages||[],[m]).slice(-100);
-  if(m.ts>=t.ts){t.preview=m.text;t.ts=m.ts;if(!m.own&&(selected?.id!==t.id||page!=='chats'||document.hidden))t.unread=true}
-  if(selected?.id===t.id){mergeAndRender([m]);if(!m.own)maybeAutoRead();if(!m.isText)scheduleSync(false,true)}
+  if(m.ts>=t.ts){t.preview=m.text;t.ts=m.ts;if(!t.messages.find(x=>x.id===m.id||m.itemID&&x.itemID===m.itemID)?.own&&(selected?.id!==t.id||page!=='chats'||document.hidden))t.unread=true}
+  if(selected?.id===t.id){mergeAndRender([m]);if(!messages.find(x=>x.id===m.id||m.itemID&&x.itemID===m.itemID)?.own)maybeAutoRead();if(!m.isText)scheduleSync(false,true)}
  }
  if(seenEvents.size>4000)seenEvents=new Set([...seenEvents].slice(-2000));if(changed){threads.sort((a,b)=>b.ts-a.ts);renderList()}if(reload)scheduleSync(true,false);
 }

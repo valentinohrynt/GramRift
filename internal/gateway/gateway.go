@@ -121,7 +121,7 @@ func (g *Gateway) run(ctx context.Context,s instagram.Session){
     sender:=instagram.Obj(node["sender"]);uid:=instagram.Str(sender["igid"]);if uid==""{uid=instagram.Str(instagram.Obj(sender["user_dict"])["id"])}
     content:=instagram.Obj(node["content"]);text:=instagram.Str(node["text_body"]);if text==""{text=instagram.Str(content["text_body"])};if text==""{text=instagram.Str(content["xma_text_body"])}
     thread:=instagram.Str(d["thread_fbid"]);if thread==""{thread=instagram.Str(node["thread_fbid"])}
-    event="message.received";if uid==s.AccountID{event="message.sent"}
+    event="message.received";if own,_:=node["is_sent_by_viewer"].(bool);own||uid==s.AccountID{event="message.sent"}
     body:=map[string]any{"message_id":id,"item_id":instagram.Str(node["item_id"]),"thread_fbid":thread,"sender_id":uid,"text":text,"timestamp_ms":instagram.Int(node["timestamp_ms"]),"content_type":instagram.Str(content["__typename"]),"source":"dgw"};if x:=instagram.Str(d["thread_key"]);x!=""{body["thread_key"]=x};if x:=instagram.Str(d["thread_id"]);x!=""{body["thread_id"]=x};if kind=="SlideUQPPNewRavenMessage"{node["is_ephemeral"]=true};instagram.NormalizeMessage(body,node,s.AccountID);data=body
    }else if kind=="SlideUQPPDeleteMessage"&&id!=""{event="message.deleted";data=map[string]any{"message_id":id,"thread_fbid":instagram.Str(d["thread_fbid"])}}
    eid:="";if event!=""{eid=s.AccountID+":"+event+":"+id}else if extra,p:=extendedDGW(d);extra!=""{event=extra;data=p;eid=derivedID(s.AccountID,event,"dgw",next,0,p)}

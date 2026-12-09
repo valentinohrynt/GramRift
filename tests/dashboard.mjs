@@ -23,3 +23,13 @@ const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Se
 assert.equal(ctx.readMessages({items:[{message_id:'mid.test',text:'test',is_edited:true}]},'1')[0].edited,true);
 
 const older=ctx.readMessages({items:[{message_id:'mid.old',content:{__typename:'SlideMessageXMAContent'}}]},'1','old-page')[0];assert.equal(older.shared,true);assert.equal(older.sourceCursor,'old-page');
+
+vm.runInContext(script.slice(script.indexOf('function mergeMessageArray('),script.indexOf('function mergeMessages('))+'\nglobalThis.mergeMessageArray=mergeMessageArray;',ctx);
+const sent={id:'mid.sent',itemID:'77',uid:'1',own:true,ownershipRank:4,text:'sent',ts:1,sparse:true};
+const stale=ctx.readMessages({items:[{message_id:'mid.sent',item_id:'77',sender:{igid:'99'},text:'sent',timestamp_ms:'1'}]},'1')[0];
+assert.equal(ctx.mergeMessageArray([sent],[stale])[0].own,true,'snapshot must not reverse acknowledged own message');
+assert.equal(ctx.mergeMessageArray([stale],[sent])[0].own,true,'send confirmation must correct stale snapshot');
+const known=ctx.readMessages({items:[{message_id:'mid.remote',sender_id:'1',is_from_me:true,text:'other device'}]},'1')[0];
+assert.equal(ctx.mergeMessageArray([known],[{...known,own:false,ownershipRank:0,sparse:true}])[0].own,true,'sparse event cannot reverse explicit sender direction');
+assert.equal(ctx.readMessages({items:[{message_id:'mid.in',sender_id:'2',text:'incoming'}]},'1')[0].own,false);
+assert.equal(ctx.mergeMessageArray([sent],[{...stale,id:'77'}]).length,1,'item aliases must deduplicate');
