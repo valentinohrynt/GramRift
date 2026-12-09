@@ -1,6 +1,7 @@
 package main
 
 import (
+ "errors"
  "net/http"
  "strings"
 
@@ -21,7 +22,7 @@ func protocolCenterRoutes(mux *http.ServeMux,current func(*http.Request)*runtime
  })
  mux.HandleFunc("POST /app/protocol-center/capture",func(w http.ResponseWriter,r *http.Request){
   if !admin(w,r){return};var in struct{Account string `json:"account_id"`;Flow string `json:"flow"`;Consent bool `json:"consent"`;AutoRead bool `json:"auto_read_updates"`;Media string `json:"own_media_id"`}
-  if safeInput(r,&in)!=nil||!in.Consent||!instagram.ValidThreadID(in.Account)||!instagram.ValidCaptureFlow(in.Flow)||in.Media!=""&&!instagram.ValidThreadID(in.Media){fail(w,400,"matching account, capture flow and consent required");return}
+  if safeInput(r,&in)!=nil||!in.Consent||!instagram.ValidThreadID(in.Account)||!instagram.ValidCaptureFlow(in.Flow)||len(in.Media)>2048{fail(w,400,"matching account, capture flow and consent required");return}
   if e:=current(r).g.StartProtocolCapture(in.Account,in.Flow,in.AutoRead,in.Media);e!=nil{fail(w,409,"capture unavailable; check connection or browser use");return};write(w,202,map[string]string{"status":"starting"})
  })
  mux.HandleFunc("POST /app/protocol-center/delete-capture",func(w http.ResponseWriter,r *http.Request){
@@ -42,7 +43,10 @@ func protocolCenterRoutes(mux *http.ServeMux,current func(*http.Request)*runtime
  mux.HandleFunc("POST /app/protocol-center/activate",func(w http.ResponseWriter,r *http.Request){
   if !admin(w,r){return};var in struct{Account string `json:"account_id"`;Operation string `json:"operation"`;Path string `json:"path"`;Document string `json:"doc_id"`;Media string `json:"own_media_id"`;Confirm bool `json:"confirm"`}
   if safeInput(r,&in)!=nil||!in.Confirm||!instagram.ValidThreadID(in.Account){fail(w,400,"explicit confirmation required");return}
-  if e:=current(r).g.ActivateCapturedDocument(r.Context(),in.Account,in.Operation,in.Path,in.Document,in.Media);e!=nil{fail(w,409,"candidate not activated; evidence, read validation or storage failed");return};write(w,200,map[string]string{"status":"verified"})
+  if len(in.Media)>2048{fail(w,400,"invalid post reference");return}
+  if e:=current(r).g.ActivateCapturedDocument(r.Context(),in.Account,in.Operation,in.Path,in.Document,strings.TrimSpace(in.Media));e!=nil{
+   if errors.Is(e,instagram.ErrValidationPostRequired){fail(w,409,"Awaiting validation: paste the link of an existing post you own, or publish a test post and try again.");return}
+   fail(w,409,"candidate not activated: "+instagram.SocialErrorCategory(e)+"; the active contract is unchanged");return};write(w,200,map[string]string{"status":"verified"})
  })
  mux.HandleFunc("POST /app/protocol-center/rollback",func(w http.ResponseWriter,r *http.Request){
   if !admin(w,r){return};p:=current(r);var in struct{Account string `json:"account_id"`;Operation string `json:"operation"`;Path string `json:"path"`;Confirm bool `json:"confirm"`}

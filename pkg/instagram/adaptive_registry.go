@@ -167,7 +167,9 @@ func(c *Client) ValidateAdaptive(ctx context.Context,operation,path,doc,ownMedia
   raw,e:=c.queryAtPath(probe,doc,operation,modernStoryVariables([]string{account}),Origin+"/",path);if e!=nil{return e}
   if _,e=decodeStoryBatch(raw,[]string{account});e!=nil{return e}
  case postReadProfile.Name,postActionReadProfile.Name:
-  if !ValidThreadID(ownMedia){return errors.New("numeric ID of an owned post required")}
+  var e error
+  if ownMedia==""{ownMedia,e=c.validationPost(ctx,account)}else{ownMedia,e=normalizeValidationPost(ownMedia,account)}
+  if e!=nil{return e}
   id:=ownMedia+"_"+account;code,e:=socialShortcode(id);if e!=nil{return e}
   raw,e:=c.queryAtPath(probe,doc,operation,postReadVariables(operation,code),Origin+"/p/"+code+"/",path);if e!=nil{return e}
   if _,e=decodePostWeb(raw,id,code);e!=nil{return e}

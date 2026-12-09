@@ -49,6 +49,7 @@ func(c *protocolCapture) writeWebCapture(dir,account,flow string,complete bool)e
   b,e:=json.Marshal(v);if e!=nil{return e}
   archive:=filepath.Join(dir,"capture-history-"+account+"-"+v.ID+".json")
   if e=os.WriteFile(archive,b,0600);e!=nil{return e}
+  if e=persistReadCandidates(dir,account);e!=nil{return e}
   names:=webCaptureHistoryNames(dir,account);for _,old:=range names[ min(12,len(names)): ]{_ =os.Remove(filepath.Join(dir,old))}
  }
  return nil

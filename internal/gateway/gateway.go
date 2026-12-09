@@ -210,11 +210,11 @@ func(g *Gateway) StartProtocolCapture(account,flow string,autoRead bool,ownMedia
    if readErr==nil&&report.Complete{
     for _,contract:=range instagram.AdaptiveReadContracts(){
      operation:=contract.Operation
-     if contract.RequiresOwnedMedia&&!instagram.ValidThreadID(ownMedia){continue}
      doc:=report.UniqueDocument(operation,contract.Path);if doc==""{continue}
      g.mu.RLock();ok:=g.client==c&&g.account==account&&g.state=="CONNECTED"&&!g.retired;g.mu.RUnlock();if !ok{update="connection_changed";break}
      probe,done:=context.WithTimeout(g.root,20*time.Second)
      err:=c.ValidateAdaptive(probe,operation,contract.Path,doc,ownMedia);done()
+     if errors.Is(err,instagram.ErrValidationPostRequired){update="awaiting_owned_post";continue}
      if err!=nil{update="candidate_rejected";break};update="validated_read_activated"
     }
    }
@@ -231,7 +231,7 @@ func(g *Gateway) ProtocolCaptureStatus()instagram.Object{
  g.mu.RLock();account,dir,flow,state,owner,update:=g.account,g.dir,g.captureFlow,g.captureState,g.captureAccount,g.captureUpdate;g.mu.RUnlock()
  if owner!=account{flow="";state="";update=""}
  out:=instagram.Object{"state":state,"flow":flow,"flows":instagram.WebCaptureFlows(),"auto_update":update,"contracts":instagram.AdaptiveReadContracts(),"candidates":[]instagram.Object{}}
- if instagram.ValidThreadID(account){if v,e:=instagram.ReadWebCapture(dir,account);e==nil{out["report"]=v;out["candidates"]=v.ReadCandidates()};out["history"]=instagram.WebCaptureHistory(dir,account)}
+ if instagram.ValidThreadID(account){if v,e:=instagram.ReadWebCapture(dir,account);e==nil{out["report"]=v};out["candidates"]=instagram.RetainedReadCandidates(dir,account);out["history"]=instagram.WebCaptureHistory(dir,account)}
  return out
 }
 func(g *Gateway) ProtocolCaptureReport()(instagram.WebCaptureReport,error){
@@ -240,7 +240,7 @@ func(g *Gateway) ProtocolCaptureReport()(instagram.WebCaptureReport,error){
 func(g *Gateway) ActivateCapturedDocument(ctx context.Context,account,operation,path,doc,ownMedia string)error{
  g.mu.RLock();running:=g.captureCancel!=nil;g.mu.RUnlock();if running{return errors.New("finish capture before activation")}
  c,e:=g.Client();if e!=nil{return e};if c.Session().AccountID!=account||g.Account()!=account{return instagram.ErrAuth}
- report,e:=g.ProtocolCaptureReport();if e!=nil||!report.ContainsDocument(operation,path,doc){return errors.New("candidate must be observed in the completed local capture")}
+ if !instagram.HasRetainedReadCandidate(g.dir,account,operation,path,doc){return errors.New("candidate must be observed in a completed local capture")}
  return c.ValidateAdaptive(ctx,operation,path,doc,ownMedia)
 }
 
