@@ -9,6 +9,7 @@ import (
  "os"
  "path/filepath"
  "regexp"
+ "strings"
  "time"
 
  "github.com/valentinohrynt/GramRift/pkg/instagram"
@@ -99,6 +100,9 @@ func(s *socialService) webPublishRoutes(mux *http.ServeMux,current func(*http.Re
   var pending webPublishPending
   e:=readWebPublishPending(filepath.Join(p.dir,"web-publish",account,"pending.json"),&pending)
   if os.IsNotExist(e){write(w,200,map[string]any{"pending":nil});return};if e!=nil||pending.AccountID!=account||!webPublishRequestID.MatchString(pending.RequestID){fail(w,500,"publish journal unavailable");return}
+  dir:=filepath.Join(p.dir,"web-publish",account)
+  recovered,e:=recoverAcknowledgedPublish(dir,account,pending);if e!=nil{fail(w,500,"publication journal recovery unavailable");return}
+  if recovered{write(w,200,map[string]any{"pending":nil,"recovered_acknowledgement":true});return}
   write(w,200,map[string]any{"pending":pending})
  })
  mux.HandleFunc("POST /social/web/publish-resolve",func(w http.ResponseWriter,r *http.Request){
@@ -120,7 +124,11 @@ func readWebPublishPending(path string,v *webPublishPending)error{b,e:=os.ReadFi
 func executeWebPublish(ctx context.Context,p *runtimeProfile,c *instagram.Client,account,id,kind,caption string,assets []instagram.PublishPhotoAsset,cover instagram.PublishPhotoAsset)(int,instagram.Object){
   dir:=filepath.Join(p.dir,"web-publish",account);if e:=os.MkdirAll(dir,0700);e!=nil{return 500,instagram.Object{"error":"publish journal unavailable"}}
   pending:=filepath.Join(dir,"pending.json");receipt:=filepath.Join(dir,"receipt-"+id+".json")
-  if _,e:=os.Stat(pending);!os.IsNotExist(e){return 409,instagram.Object{"error":"pending publish or journal error; inspect Instagram and resolve before publishing again"}}
+  if _,e:=os.Stat(pending);!os.IsNotExist(e){
+   var old webPublishPending;recovered:=false
+   if e==nil&&readWebPublishPending(pending,&old)==nil{recovered,_=recoverAcknowledgedPublish(dir,account,old)}
+   if !recovered{return 409,instagram.Object{"error":"pending publish or journal error; inspect Instagram and resolve before publishing again"}}
+  }
   if _,e:=os.Stat(receipt);!os.IsNotExist(e){return 409,instagram.Object{"error":"request ID already used or receipt unavailable"}}
   if e:=atomicJSON(pending,webPublishPending{id,account,kind,time.Now().UTC()});e!=nil{return 500,instagram.Object{"error":"cannot persist pending publish"}}
   if p.g.Account()!=account{_ = os.Remove(pending);return 409,instagram.Object{"error":"account changed"}}
@@ -136,12 +144,27 @@ func executeWebPublish(ctx context.Context,p *runtimeProfile,c *instagram.Client
   out["request_id"]=id;out["kind"]=kind
   // Persist upstream acknowledgement before any optional network readback.
   if e=atomicJSON(receipt,out);e!=nil{return 500,instagram.Object{"error":"publish acknowledged but receipt persistence failed; inspect Instagram before retry"}}
+  if e=os.Remove(pending);e!=nil{return 500,instagram.Object{"error":"publication acknowledged and receipt saved; journal cleanup failed"}}
   check,stop:=context.WithTimeout(ctx,12*time.Second)
   verified,verifyErr:=c.VerifyPublishedWeb(check,kind,instagram.Str(out["media_id"]),instagram.Str(out["media_code"]));stop()
   if verifyErr==nil{for _,key:=range []string{"status","verification_required","verification_reason","permalink","verification_source"}{if v,ok:=verified[key];ok{out[key]=v}}}else{out["verification_reason"]=instagram.SocialErrorCategory(verifyErr)}
 
   if code:=instagram.Str(verified["media_code"]);code!=""&&verified["status"]=="verified"{out["media_code"]=code}
   if e=atomicJSON(receipt,out);e!=nil{return 500,instagram.Object{"error":"publication acknowledgement saved; verification update persistence failed; inspect existing receipt before retry"}}
-  if e=os.Remove(pending);e!=nil{return 500,instagram.Object{"error":"publish acknowledged but pending cleanup failed; inspect Instagram"}}
   return 200,out
+}
+
+// Recover only a durable, exact, same-account acknowledgement. Unknown
+// outcomes and manually resolved journals still require operator inspection.
+func recoverAcknowledgedPublish(dir,account string,pending webPublishPending)(bool,error){
+ if !instagram.ValidThreadID(account)||pending.AccountID!=account||!webPublishRequestID.MatchString(pending.RequestID){return false,nil}
+ path:=filepath.Join(dir,"receipt-"+pending.RequestID+".json")
+ b,e:=os.ReadFile(path);if os.IsNotExist(e){return false,nil};if e!=nil{return false,e};if len(b)>65536{return false,nil}
+ var r instagram.Object;if json.Unmarshal(b,&r)!=nil{return false,nil}
+ if instagram.Str(r["request_id"])!=pending.RequestID||instagram.Str(r["account_id"])!=account||instagram.Str(r["kind"])!=pending.Kind{return false,nil}
+ status,id:=instagram.Str(r["status"]),instagram.Str(r["media_id"])
+ if (status!="acknowledged"&&status!="verified")||!instagram.ValidSocialID(id){return false,nil}
+ parts:=strings.Split(id,"_");if len(parts)==2&&parts[1]!=account{return false,nil}
+ if e=os.Remove(filepath.Join(dir,"pending.json"));e!=nil&&!os.IsNotExist(e){return false,e}
+ return true,nil
 }
