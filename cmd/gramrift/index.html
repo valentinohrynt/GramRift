@@ -581,14 +581,24 @@ const isConnected=()=>status.state==='CONNECTED';
 const fmt=ts=>ts>0?new Date(ts).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):'';
 const day=ts=>ts>0?new Date(ts).toLocaleDateString([], {month:'short',day:'numeric',year:'numeric'}):'';
 let accessRole='admin';
-function showPage(next){if(next!=='chats')stopOutgoingTyping();if(accessRole!=='admin'&&!['chats','eventsPage'].includes(next))next='chats';if(next!=='opsPage'){el('operatorPassword').hidden=true;el('operatorPassword').textContent='';el('maintSecretValue').hidden=true;el('maintSecretValue').textContent='';el('keyToken').hidden=true;el('keyToken').textContent=''}page=next;for(const p of ['chats','dashboard','eventsPage','settings','apiPage','profilesPage','opsPage','doctorPage','webhooksPage','mediaPage','socialPage'])el(p).hidden=p!==next;document.querySelectorAll('[data-page]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.page===next)));el('pageTitle').textContent={chats:'Chats',dashboard:'Overview',eventsPage:'Events',settings:'Settings',apiPage:'API Explorer',profilesPage:'Accounts',opsPage:'Operations',doctorPage:'Doctor',webhooksPage:'Webhooks',mediaPage:'Media',socialPage:'Social'}[next];if(next==='dashboard'){loadDiagnostics();loadTransport();loadRecovery();loadServerAutoRead();loadOverviewSession();renderOverviewChats();if(isConnected()&&Date.now()-lastInbox>60000)loadInbox()}if(next==='apiPage')loadExplorer();if(next==='profilesPage')loadProfilesPage();else{el('profileSecretValue').hidden=true;el('profileSecretValue').textContent=''}if(next==='opsPage')loadOps();if(next==='doctorPage')loadDoctor();if(next==='mediaPage')loadIncomingMedia();if(next==='socialPage')loadSocial();if(next==='webhooksPage')loadWebhooks();else{el('hookRevealed').hidden=true;el('hookRevealed').textContent='';el('hookSecret').value=''}if(next==='settings')loadSettings();else{el('revealedSecret').hidden=true;el('revealedSecret').textContent=''}if(next==='chats'&&isConnected()){loadInbox();if(selected)loadThread();queueInboxPage()}}
+
+const uiPages=['chats','dashboard','eventsPage','settings','apiPage','profilesPage','opsPage','doctorPage','webhooksPage','mediaPage','socialPage'];
+function viewKey(){return 'gramrift-view-v1:'+profile+':'+accessRole}
+function savedView(){try{const v=JSON.parse(sessionStorage.getItem(viewKey())||'{}');return v&&typeof v==='object'?v:{}}catch{return {}}}
+function saveView(patch){try{sessionStorage.setItem(viewKey(),JSON.stringify({...savedView(),...patch}))}catch{}}
+const socialRestorePaths=new Set(['/social/web/stories','/social/web/user-stories','/social/web/user-feed','/social/web/media','/social/web/comments','/social/web/notifications','/social/web/profile','/social/web/viewers','/social/meta/stories','/social/meta/media','/social/meta/comments']);
+function savedSocial(){const v=savedView().social;return v&&Number.isInteger(v.tab)&&v.tab>=0&&v.tab<=7?v:null}
+function saveSocial(path='',params={}){saveView({social:{tab:socialTab,target:el('socialTarget').value.slice(0,512),path:socialRestorePaths.has(path)?path:'',id:typeof params.id==='string'?params.id.slice(0,512):'',account:socialAccount||account,scroll:el('socialPage').scrollTop}})}
+let restoredChatAttempted=false;
+
+function showPage(next){if(!uiPages.includes(next))next='dashboard';if(next!=='chats')stopOutgoingTyping();if(accessRole!=='admin'&&!['chats','eventsPage'].includes(next))next='chats';if(next!=='opsPage'){el('operatorPassword').hidden=true;el('operatorPassword').textContent='';el('maintSecretValue').hidden=true;el('maintSecretValue').textContent='';el('keyToken').hidden=true;el('keyToken').textContent=''}page=next;saveView({page:next});for(const p of ['chats','dashboard','eventsPage','settings','apiPage','profilesPage','opsPage','doctorPage','webhooksPage','mediaPage','socialPage'])el(p).hidden=p!==next;document.querySelectorAll('[data-page]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.page===next)));el('pageTitle').textContent={chats:'Chats',dashboard:'Overview',eventsPage:'Events',settings:'Settings',apiPage:'API Explorer',profilesPage:'Accounts',opsPage:'Operations',doctorPage:'Doctor',webhooksPage:'Webhooks',mediaPage:'Media',socialPage:'Social'}[next];if(next==='dashboard'){loadDiagnostics();loadTransport();loadRecovery();loadServerAutoRead();loadOverviewSession();renderOverviewChats();if(isConnected()&&Date.now()-lastInbox>60000)loadInbox()}if(next==='apiPage')loadExplorer();if(next==='profilesPage')loadProfilesPage();else{el('profileSecretValue').hidden=true;el('profileSecretValue').textContent=''}if(next==='opsPage')loadOps();if(next==='doctorPage')loadDoctor();if(next==='mediaPage')loadIncomingMedia();if(next==='socialPage')loadSocial();if(next==='webhooksPage')loadWebhooks();else{el('hookRevealed').hidden=true;el('hookRevealed').textContent='';el('hookSecret').value=''}if(next==='settings')loadSettings();else{el('revealedSecret').hidden=true;el('revealedSecret').textContent=''}if(next==='chats'&&isConnected()){loadInbox();if(selected)loadThread();queueInboxPage()}}
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>showPage(b.dataset.page));
 
 
 
 
 let socialMetaEnabled=false,socialAccount="",socialGeneration=0,socialShareItem=null;let socialTab=0,socialCursor='',socialPath='',socialParams={},socialBusy=false;
-function socialMode(tab,autoTray=true){
+function socialMode(tab,autoTray=true,persist=true){
  socialGeneration++;socialTab=tab;for(const b of document.querySelectorAll('[data-social-tab]'))b.setAttribute('aria-pressed',String(Number(b.dataset.socialTab)===tab));
  el('socialBrowse').hidden=tab===3||tab===7;el('socialPublisher').hidden=tab!==3;el('socialMeta').hidden=tab!==7;
  el('socialTitle').textContent=['Stories','Feed','Reels','Publisher','Comments','Notifications','Profiles','Optional Meta adapter'][tab];
@@ -601,9 +611,21 @@ function socialMode(tab,autoTray=true){
  el('socialBrowser').href='https://www.instagram.com/';el('socialBrowser').textContent='Open in Instagram ↗';
  if(tab===3){el('pubQueue').disabled=!socialMetaEnabled;el('pubDraft').disabled=!socialMetaEnabled;loadPublisher()}
  if(tab===7)loadMetaSettings();
- if(tab===0&&autoTray)socialFetch('/social/web/stories')
+ if(persist)saveSocial();if(tab===0&&autoTray)socialFetch('/social/web/stories')
 }
-async function loadSocial(){try{const v=await api('/social/capabilities');socialMetaEnabled=!!v.meta_enabled;socialAccount=v.account_id||account;el('socialCapability').textContent='Web session: '+v.web_state+' · Meta adapter: '+(socialMetaEnabled?'configured':'optional, disabled')}catch(e){el('socialCapability').textContent=e.message}socialMode(socialTab)}
+async function loadSocial(){
+ const previous=savedSocial(),generation=++socialGeneration;
+ try{const v=await api('/social/capabilities');if(page!=='socialPage'||generation!==socialGeneration)return;socialMetaEnabled=!!v.meta_enabled;socialAccount=v.account_id||account;el('socialCapability').textContent='Web session: '+v.web_state+' · Meta adapter: '+(socialMetaEnabled?'configured':'optional, disabled')}
+ catch(e){if(page!=='socialPage'||generation!==socialGeneration)return;el('socialCapability').textContent=e.message}
+ const same=previous&&previous.account&&socialAccount===previous.account;
+ socialMode(previous?.tab??socialTab,false,false);
+ if(same&&socialRestorePaths.has(previous.path)&&![3,7].includes(socialTab)){
+  el('socialTarget').value=typeof previous.target==='string'?previous.target.slice(0,512):'';
+  const id=typeof previous.id==='string'?previous.id.slice(0,512):'';
+  await socialFetch(previous.path,id?{id}:{});
+  if(page==='socialPage')el('socialPage').scrollTop=Math.max(0,Number(previous.scroll)||0);
+ }else if(socialTab===0){await socialFetch('/social/web/stories')}else saveSocial();
+}
 for(const b of document.querySelectorAll('[data-social-tab]'))b.onclick=()=>socialMode(Number(b.dataset.socialTab));el('socialRefresh').onclick=loadSocial;
 async function socialAction(action,id,text){if(!confirm('Confirm '+action+'?'))return;try{await api('/social/web/action','POST',{action,media_id:id,text,confirm:true});el('socialResult').textContent='Response received; verify on Instagram.'}catch(e){el('socialResult').textContent=e.message}}
 
@@ -625,8 +647,8 @@ function renderStoryActions(card,item){
  function updateHeart(){heart.dataset.liked=String(liked===true);heart.setAttribute('aria-pressed',liked===null?'mixed':String(liked));heart.setAttribute('aria-label',liked===true?'Unlike story':'Like story');heart.title=liked===null?'Like story (current state unknown)':liked?'Unlike story':'Like story'}
  updateHeart();heart.disabled=own||!id;
  if(liked===null)status.textContent='Like state not provided by Instagram.';
- heart.onclick=async()=>{heart.disabled=true;status.textContent='Checking like status…';status.dataset.error='false';try{const next=liked!==true;const v=await api('/social/web/action','POST',{action:next?'story-like':'story-unlike',media_id:id,text:'',confirm:true});liked=typeof v.has_liked==='boolean'?v.has_liked:null;item.has_liked=liked;updateHeart();status.textContent=v.status==='verified'?(liked?'Liked · verified':'Unliked · verified'):v.status==='not_confirmed'?'Requested state not confirmed by Instagram.':'Like outcome unknown · check Instagram before retry.';status.dataset.error=String(v.status!=='verified')}catch(e){liked=null;item.has_liked=null;updateHeart();status.textContent=e.message+' · Check Instagram before retry.';status.dataset.error='true'}finally{heart.disabled=own||!id}};
- form.onsubmit=async e=>{e.preventDefault();const text=input.value.trim();if(!text||input.disabled||send.disabled)return;send.disabled=true;input.disabled=true;try{const v=await api('/social/web/action','POST',{action:'story-reply',media_id:id,text,confirm:true});if(v.status!=='acknowledged')throw Error('Reply outcome unconfirmed');input.value='';status.textContent='Reply acknowledged · delivery not verified.';status.dataset.error='false'}catch(e){status.textContent=e.message+' · Check DM before retry.';status.dataset.error='true'}finally{input.disabled=own||!id||item.can_reply===false;send.disabled=input.disabled||!input.value.trim()}};
+ heart.onclick=async()=>{heart.disabled=true;status.textContent='Checking like status…';status.dataset.error='false';try{const next=liked!==true;const v=await api('/social/web/action','POST',{action:next?'story-like':'story-unlike',media_id:id,text:'',confirm:true});liked=typeof v.has_liked==='boolean'?v.has_liked:null;item.has_liked=liked;updateHeart();status.textContent=v.status==='verified'?(liked?'Liked · verified':'Unliked · verified'):v.status==='not_confirmed'?'Requested state not confirmed by Instagram.':'Like outcome unknown · check Instagram before retry.';status.dataset.error=String(v.status!=='verified')}catch(e){liked=null;item.has_liked=null;updateHeart();status.textContent=e.message;status.dataset.error='true'}finally{heart.disabled=own||!id}};
+ form.onsubmit=async e=>{e.preventDefault();const text=input.value.trim();if(!text||input.disabled||send.disabled)return;send.disabled=true;input.disabled=true;try{const v=await api('/social/web/action','POST',{action:'story-reply',media_id:id,text,confirm:true});if(v.status!=='acknowledged')throw Error('Reply outcome unconfirmed');input.value='';status.textContent='Reply acknowledged · check DM for delivery.';status.dataset.error='false'}catch(e){status.textContent=e.message;status.dataset.error='true'}finally{input.disabled=own||!id||item.can_reply===false;send.disabled=input.disabled||!input.value.trim()}};
  const share=storyIcon('send','Share story to DM');share.onclick=()=>openSocialShare(item,true);
  const comments=storyIcon('comment','Story comments');comments.onclick=()=>openStoryComments(item);
  icons.append(heart,comments,share);
@@ -655,7 +677,7 @@ function renderSocial(box,v,append=false){if(!append)box.replaceChildren();const
  if(!rows.length&&!users.length&&!v.user&&!append)box.append(node('p','muted','No supported content returned. Permissions or protocol may limit results.'))
 }
 async function socialFetch(path,params={},append=false){
- const gen=++socialGeneration;socialBusy=true;el('socialLoad').disabled=true;el('socialNext').disabled=true;el('socialResult').textContent='Loading…';el('socialResult').dataset.state='loading';
+ if(!append)saveSocial(path,params);const gen=++socialGeneration;socialBusy=true;el('socialLoad').disabled=true;el('socialNext').disabled=true;el('socialResult').textContent='Loading…';el('socialResult').dataset.state='loading';
  try{const v=await api(path+'?'+new URLSearchParams(params));if(gen!==socialGeneration)return;socialPath=path;socialParams=params;socialCursor=v.cursor||'';renderSocial(el('socialItems'),v,append);el('socialResult').textContent=v.notice||'Loaded · '+v.source;el('socialResult').dataset.state='success'}
  catch(e){if(gen===socialGeneration){el('socialResult').textContent=e.message;el('socialResult').dataset.state='error';if(path==='/social/web/user-stories')el('socialResult').textContent+=' · Story tray retained';}}
  finally{if(gen===socialGeneration){socialBusy=false;el('socialLoad').disabled=false;el('socialNext').disabled=!socialCursor}}
@@ -664,8 +686,9 @@ function socialSearch(){const id=el('socialTarget').value.trim();const media=/^h
  if(!id&&![0,5].includes(socialTab)){el('socialResult').textContent='Enter a username or Instagram link first.';el('socialResult').dataset.state='error';return}
  switch(socialTab){case 0:socialFetch(id?'/social/web/user-stories':'/social/web/stories',id?{id}:{});break;case 1:case 2:socialFetch(media?'/social/web/media':'/social/web/user-feed',{id});break;case 4:if(!media){el('socialResult').textContent='Enter a post or Reel link.';return}socialFetch('/social/web/comments',{id});break;case 5:socialFetch('/social/web/notifications');break;case 6:socialFetch('/social/web/profile',{id});break}}
 el('socialLoad').onclick=socialSearch;el('socialTarget').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();socialSearch()}};
-el('socialTray').onclick=()=>socialFetch('/social/web/stories');el('socialViewers').onclick=()=>{if(!account){el('socialResult').textContent='Connect Instagram first.';return}socialFetch('/social/web/user-stories',{id:account})};
+el('socialTray').onclick=()=>{el('socialTarget').value='';socialFetch('/social/web/stories')};el('socialViewers').onclick=()=>{if(!account){el('socialResult').textContent='Connect Instagram first.';return}socialFetch('/social/web/user-stories',{id:account})};
 el('socialUserFeed').onclick=()=>socialSearch();el('socialOwn').onclick=()=>socialFetch('/social/meta/'+(socialTab===0?'stories':socialTab===4?'comments':'media'),socialTab===4?{id:el('socialTarget').value.trim()}:{});el('socialNext').onclick=()=>{if(socialCursor)socialFetch(socialPath,{...socialParams,cursor:socialCursor},true)};
+el('socialPage').addEventListener('scroll',()=>{if(page==='socialPage'&&!socialBusy){const v=savedSocial();if(v)saveView({social:{...v,scroll:el('socialPage').scrollTop}})}},{passive:true});
 async function openSocialShare(item,isStory=false){socialShareItem={...item,isStory};el('socialShareTarget').replaceChildren();el('socialShareNotice').textContent='Loading conversations…';el('socialShareSend').disabled=true;el('socialShareDialog').showModal();
  try{if(!threads.length)await loadInbox();for(const t of threads){if(!t.sendId)continue;const o=node('option','',t.title);o.value=t.sendId;el('socialShareTarget').append(o)}el('socialShareNotice').textContent=el('socialShareTarget').options.length?'Select a conversation. Native share may be rejected by Instagram.':'No loaded conversations.';el('socialShareSend').disabled=!el('socialShareTarget').options.length}catch(e){el('socialShareNotice').textContent=e.message}}
 el('socialShareClose').onclick=()=>el('socialShareDialog').close();
@@ -740,6 +763,7 @@ async function loadInbox(silent=false){
   const raw=await api('/chats');const next=parseThreads(raw,account);if(e!==epoch)return;const nextMailbox=firstID(raw.id,raw.mailbox_id,raw.mailbox_fbid);if(!inboxInitialized||nextMailbox!==mailboxId){mailboxId=nextMailbox;inboxCursor=pageCursor(raw.threads_by_folder);inboxInitialized=true;inboxExhausted=!inboxCursor;inboxCursors.clear()}el('moreChats').hidden=!mailboxId||inboxExhausted;
   const previous=new Map(threads.map(t=>[t.id,t]));for(const t of next){const old=previous.get(t.id);previous.set(t.id,old&&old.ts>t.ts?{...t,ts:old.ts,preview:old.preview,unread:old.unread,messages:old.messages}:t)}threads=[...previous.values()].sort((a,b)=>b.ts-a.ts);lastInbox=Date.now();
   if(selected){const match=threads.find(t=>t.id===selected.id);if(match){selected=match;mergeAndRender(match.messages||[]);}}
+  if(page==='chats'&&!selected&&!restoredChatAttempted){restoredChatAttempted=true;const saved=savedView().chat;if(saved?.account===account){const t=threads.find(x=>x.id===saved.id);if(t)choose(t)}}
   inboxFailures=0;retryDeferredEvents();
   el('error').textContent='';
  }catch(err){if(e===epoch){el('error').textContent=err.message;lastInbox=Date.now();inboxFailures=Math.min(inboxFailures+1,4)}}
@@ -792,12 +816,12 @@ function renderMessages(forceBottom=false){
 }
 function choose(t){if(sending&&selected?.id!==t.id)return;if(selected?.id!==t.id)stopOutgoingTyping();el('chatTools').open=false;
  if(selected&&selected.id!==t.id)drafts.set(selected.id,el('message').value);
- const changed=selected?.id!==t.id;selected=t;detailEpoch++;if(changed){lastDetail=0;detailDue=0;detailFailures=0}
+ const changed=selected?.id!==t.id;selected=t;saveView({chat:{account,id:t.id}});detailEpoch++;if(changed){lastDetail=0;detailDue=0;detailFailures=0}
  el('chats').dataset.selected='true';el('emptyChat').hidden=true;el('chatHeader').hidden=false;el('messageList').hidden=false;el('composer').hidden=false;setAvatar(el('chatAvatar'),t);el('chatName').textContent=t.title;el('chatSubtitle').textContent=t.group?'Group conversation':t.names.length?'@'+t.names[0]:'Instagram Direct';
  if(changed){el('searchMessages').value='';el('messageSearchBox').hidden=true;clearAttachment();historyCursor='';el('olderMessages').hidden=true;messages=[];el('message').value=drafts.get(t.id)||'';setReply(null);mergeMessages(t.messages,true);renderMessages(true)}
  el('chatNotice').textContent=t.key?'':'History unavailable: no thread key returned.';renderTyping();renderList();updateComposer();loadThread();
 }
-function closeChat(){stopOutgoingTyping();el('liveTyping').hidden=true;if(selected)drafts.set(selected.id,el('message').value);selected=null;clearAttachment();detailEpoch++;historyCursor='';el('olderMessages').hidden=true;messages=[];setReply(null);el('chats').dataset.selected='false';el('emptyChat').hidden=false;el('chatHeader').hidden=true;el('messageList').hidden=true;el('messageList').replaceChildren();el('composer').hidden=true;el('message').value='';el('chatNotice').textContent='';renderList();updateComposer()}
+function closeChat(clearSaved=true){if(clearSaved)saveView({chat:null});stopOutgoingTyping();el('liveTyping').hidden=true;if(selected)drafts.set(selected.id,el('message').value);selected=null;clearAttachment();detailEpoch++;historyCursor='';el('olderMessages').hidden=true;messages=[];setReply(null);el('chats').dataset.selected='false';el('emptyChat').hidden=false;el('chatHeader').hidden=true;el('messageList').hidden=true;el('messageList').replaceChildren();el('composer').hidden=true;el('message').value='';el('chatNotice').textContent='';renderList();updateComposer()}
 async function loadThread(silent=false){
  if(!selected?.key||!isConnected())return;
  if(threadBusy){if(!silent)detailPending=true;return}
@@ -977,7 +1001,7 @@ async function refresh(){
  if(busy||document.hidden)return;busy=true;
  try{
   const s=await api('/app/status'),was=isConnected();status=s;if(accessRole==='admin')pollOpsAlerts();
-  if(account!==(s.account_id||'')){epoch++;resetFeed();stopOutgoingTyping();liveReceipts.clear();liveReactions.clear();liveEdits.clear();typingStates.clear();readAttempts.clear();receiptMap={};receiptThread='';typingFailed=false;account=s.account_id||'';loadChatPrefs();threads=[];mailboxId='';inboxCursor='';inboxInitialized=false;inboxExhausted=false;inboxAutoBlocked=false;inboxCursors.clear();searchBudget=0;el('moreChats').hidden=true;seenEvents.clear();closeChat();drafts.clear();confirmed.clear();deleted.clear();lastInbox=0}
+  if(account!==(s.account_id||'')){epoch++;resetFeed();stopOutgoingTyping();liveReceipts.clear();liveReactions.clear();liveEdits.clear();typingStates.clear();readAttempts.clear();receiptMap={};receiptThread='';typingFailed=false;account=s.account_id||'';loadChatPrefs();threads=[];mailboxId='';inboxCursor='';inboxInitialized=false;inboxExhausted=false;inboxAutoBlocked=false;inboxCursors.clear();searchBudget=0;el('moreChats').hidden=true;seenEvents.clear();closeChat(false);restoredChatAttempted=false;drafts.clear();confirmed.clear();deleted.clear();lastInbox=0}
   el('summaryAccount').textContent=s.account_id||'—';el('overviewCompose').disabled=!isConnected();if(was!==isConnected()&&page==='dashboard')loadOverviewSession();el('metricConnection').textContent=s.state==='CONNECTED'?'Connected':s.state;el('newChat').disabled=accessRole==='viewer'||!isConnected();el('badge').textContent=s.state;el('badge').dataset.connected=String(isConnected());el('connectionStatus').textContent=s.state;el('info').textContent=[s.account_id?'Account '+s.account_id:'No account',s.reason,s.protocol].filter(Boolean).join(' · ');
   el('login').disabled=s.active;el('reconnect').disabled=s.active;el('disconnect').disabled=!s.active;el('inbox').disabled=!isConnected()||inboxBusy;updateComposer();
   if(isConnected()&&!was){scheduleSync(true,true);if(['chats','dashboard'].includes(page))loadInbox();if(selected&&page==='chats')loadThread(true)}if(!isConnected())el('syncState').textContent='Waiting for Instagram connection';else liveTick();
@@ -1290,7 +1314,7 @@ async function bootstrap(){
    el('manageProfiles').hidden=true;el('profileSelect').disabled=true;el('sessionAlerts').hidden=true;
   }
  }catch(e){el('error').textContent=e.message;return}
- showPage('dashboard');loadProfiles().catch(e=>el('error').textContent=e.message);refresh();setInterval(refresh,2500);setInterval(liveTick,1000)
+ showPage(savedView().page||'dashboard');loadProfiles().catch(e=>el('error').textContent=e.message);refresh();setInterval(refresh,2500);setInterval(liveTick,1000)
 }
 bootstrap();
 </script></body></html>
