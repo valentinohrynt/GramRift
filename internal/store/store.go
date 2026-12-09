@@ -33,6 +33,9 @@ func Open(path string)(*Store,error){
  "CREATE INDEX IF NOT EXISTS events_delivery ON events(delivered,dead,next,created)",
  "CREATE INDEX IF NOT EXISTS events_message_alias ON events(account,json_extract(body,'$.data.message_id')) WHERE kind IN ('message.received','message.sent')",
  "CREATE INDEX IF NOT EXISTS events_item_alias ON events(account,json_extract(body,'$.data.item_id')) WHERE kind IN ('message.received','message.sent')",
+ "CREATE TABLE IF NOT EXISTS message_aliases(account TEXT NOT NULL, alias TEXT NOT NULL, event_id TEXT NOT NULL, PRIMARY KEY(account,alias))",
+ "CREATE INDEX IF NOT EXISTS message_alias_event ON message_aliases(event_id)",
+ "DELETE FROM message_aliases WHERE NOT EXISTS(SELECT 1 FROM events WHERE events.id=message_aliases.event_id AND events.account=message_aliases.account)",
  "CREATE TABLE IF NOT EXISTS webhook_deliveries(event_id TEXT NOT NULL, target TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next INTEGER NOT NULL DEFAULT 0, delivered INTEGER NOT NULL DEFAULT 0, dead INTEGER NOT NULL DEFAULT 0, skipped INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(event_id,target))",
  "CREATE INDEX IF NOT EXISTS webhook_deliveries_due ON webhook_deliveries(delivered,dead,skipped,next)",
  "INSERT OR IGNORE INTO webhook_deliveries(event_id,target,attempts,next,delivered,dead) SELECT id,target,attempts,next,delivered,dead FROM events WHERE target<>\x27\x27",
@@ -46,20 +49,39 @@ func (s *Store) Cursor(ctx context.Context,account string)(seq,snapshot int64,e 
 }
 func (s *Store) Save(ctx context.Context,account string,seq,snapshot int64,id,kind string,data any,target string)error{
  tx,e:=s.DB.BeginTx(ctx,nil);if e!=nil{return e};defer tx.Rollback()
+ var aliases []string
+ canonical:="";conflict:=false
  if id!=""&&(kind=="message.received"||kind=="message.sent"){
-  if m,ok:=data.(map[string]any);ok{for _,key:=range []string{"message_id","item_id"}{
-   alias,_:=m[key].(string);if alias==""{continue};var found int
-   if e=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM events WHERE account=? AND kind IN ('message.received','message.sent') AND (json_extract(body,'$.data.message_id')=? OR json_extract(body,'$.data.item_id')=?))",account,alias,alias).Scan(&found);e!=nil{return e}
-   if found==1{id="";break}
-  }}
+  if m,ok:=data.(map[string]any);ok{
+   for _,key:=range []string{"message_id","item_id"}{
+    alias,_:=m[key].(string);if alias==""||len(alias)>512{continue}
+    if len(aliases)>0&&aliases[0]==alias{continue};aliases=append(aliases,alias)
+    var found string
+    e=tx.QueryRowContext(ctx,"SELECT e.id FROM message_aliases a JOIN events e ON e.id=a.event_id AND e.account=a.account WHERE a.account=? AND a.alias=?",account,alias).Scan(&found)
+    if e==sql.ErrNoRows{
+     e=tx.QueryRowContext(ctx,"SELECT id FROM events WHERE account=? AND kind IN ('message.received','message.sent') AND (json_extract(body,'$.data.message_id')=? OR json_extract(body,'$.data.item_id')=?) ORDER BY created,id LIMIT 1",account,alias,alias).Scan(&found)
+    }
+    if e!=nil&&e!=sql.ErrNoRows{return e}
+    if found!=""{if canonical!=""&&canonical!=found{conflict=true};canonical=found}
+   }
+  }
+  if canonical!=""{id=""}
  }
  if id!=""{
   if m,ok:=data.(map[string]any);ok&&(kind=="message.received"||kind=="message.sent"){if e=resolveJournalReply(ctx,tx,account,m);e!=nil{return e}}
   b,e:=json.Marshal(map[string]any{"id":id,"event":kind,"account_id":account,"timestamp":time.Now().UTC().Format(time.RFC3339Nano),"data":data});if e!=nil{return e}
   res,e:=tx.ExecContext(ctx,"INSERT OR IGNORE INTO events(id,account,kind,created,body,target,next) VALUES(?,?,?,?,?,?,?)",id,account,kind,time.Now().UnixMilli(),string(b),"",time.Now().Unix());if e!=nil{return e}
   inserted,e:=res.RowsAffected();if e!=nil{return e}
+  if inserted==1&&len(aliases)>0{canonical=id}
   // Only snapshot destinations on the first observation of an event.
   if inserted==1{if kind=="message.received"||kind=="message.sent"{if e=indexMedia(ctx,tx,account,string(b),kind=="message.received");e!=nil{return e}};for _,url:=range Targets(target){if _,e=tx.ExecContext(ctx,"INSERT INTO webhook_deliveries(event_id,target,next) VALUES(?,?,?)",id,url,time.Now().Unix());e!=nil{return e}}}
+ }
+ // Preserve a newly observed exact alias from a duplicate transport event.
+ // Never change prior webhook bodies, and never merge two already distinct roots.
+ if canonical!=""&&!conflict{
+  for _,alias:=range aliases{
+   if _,e=tx.ExecContext(ctx,"INSERT INTO message_aliases(account,alias,event_id) VALUES(?,?,?) ON CONFLICT(account,alias) DO UPDATE SET event_id=excluded.event_id WHERE NOT EXISTS(SELECT 1 FROM events WHERE id=message_aliases.event_id AND account=message_aliases.account)",account,alias,canonical);e!=nil{return e}
+  }
  }
  if seq>0{_,e=tx.ExecContext(ctx,"INSERT INTO cursors(account,seq,snapshot) VALUES(?,?,?) ON CONFLICT(account) DO UPDATE SET seq=excluded.seq,snapshot=excluded.snapshot WHERE excluded.seq>=cursors.seq",account,seq,snapshot);if e!=nil{return e}}
  return tx.Commit()
