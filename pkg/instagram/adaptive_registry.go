@@ -1,0 +1,119 @@
+package instagram
+
+import (
+ "context"
+ "encoding/json"
+ "errors"
+ "os"
+ "path/filepath"
+ "sort"
+ "sync"
+ "time"
+)
+
+// Adaptive registry is isolated by profile AND account. Only two explicitly
+// validated read contracts can be hot-reloaded. Mutations are never learned
+// from untrusted capture files or replayed after a failure.
+type AdaptiveDocument struct{
+ Operation string `json:"operation"`
+ Path string `json:"path"`
+ Document string `json:"doc_id"`
+ At time.Time `json:"at"`
+}
+type ProtocolHealth struct{
+ Operation string `json:"operation"`
+ Document string `json:"doc_id"`
+ Path string `json:"path"`
+ State string `json:"state"`
+ OK uint64 `json:"ok"`
+ Failed uint64 `json:"failed"`
+ At time.Time `json:"at"`
+}
+type adaptiveDisk struct{
+ Active map[string]AdaptiveDocument `json:"active"`
+ History []AdaptiveDocument `json:"history"`
+}
+type AdaptiveRegistry struct{
+ mu sync.Mutex
+ path string
+ data adaptiveDisk
+ health map[string]ProtocolHealth
+}
+func adaptiveKey(name,path string)string{return name+"|"+path}
+func adaptiveAllowed(name,path string)bool{
+ return path=="/api/graphql"&&(name==postReadProfile.Name||name==modernStoryReadProfile.Name)
+}
+func OpenAdaptiveRegistry(dir,account string)(*AdaptiveRegistry,error){
+ if !ValidThreadID(account){return nil,ErrAuth}
+ a:=&AdaptiveRegistry{path:filepath.Join(dir,"adaptive-"+account+".json"),data:adaptiveDisk{Active:map[string]AdaptiveDocument{}},health:map[string]ProtocolHealth{}}
+ f,e:=os.Open(a.path);if os.IsNotExist(e){return a,nil};if e!=nil{return nil,e};defer f.Close()
+ info,e:=f.Stat();if e!=nil||info.Size()>256*1024{return nil,ErrDrift}
+ var d adaptiveDisk;if json.NewDecoder(f).Decode(&d)!=nil||d.Active==nil||len(d.Active)>2||len(d.History)>100{return nil,ErrDrift}
+ for k,v:=range d.Active{if k!=adaptiveKey(v.Operation,v.Path)||!adaptiveAllowed(v.Operation,v.Path)||!docPattern.MatchString(v.Document){return nil,ErrDrift}}
+ for _,v:=range d.History{if !adaptiveAllowed(v.Operation,v.Path)||!docPattern.MatchString(v.Document){return nil,ErrDrift}}
+ a.data=d;return a,nil
+}
+func(a *AdaptiveRegistry) resolve(name,path,id string)string{
+ if a==nil{return id};a.mu.Lock();defer a.mu.Unlock()
+ if v,ok:=a.data.Active[adaptiveKey(name,path)];ok{return v.Document};return id
+}
+func(a *AdaptiveRegistry) observe(name,path,id string,e error){
+ if a==nil||!captureOperation.MatchString(name)||!docPattern.MatchString(id){return}
+ if path!="/api/graphql"&&path!="/graphql/query"&&path!="/api/v1/web/graphql"{return}
+ a.mu.Lock();defer a.mu.Unlock();k:=adaptiveKey(name,path);v:=a.health[k]
+ if v.Operation==""&&len(a.health)>=250{return}
+ v.Operation=name;v.Path=path;v.Document=id;v.At=time.Now().UTC()
+ switch{case e==nil:v.OK++;v.State="response_ok"
+ case errors.Is(e,ErrAuth):v.Failed++;v.State="authentication"
+ case errors.Is(e,ErrRate):v.Failed++;v.State="rate_limited"
+ case errors.Is(e,ErrDrift):v.Failed++;v.State="contract_suspect"
+ default:v.Failed++;v.State="transport_or_other"}
+ a.health[k]=v
+}
+func(a *AdaptiveRegistry) Snapshot()Object{
+ a.mu.Lock();defer a.mu.Unlock()
+ health:=make([]ProtocolHealth,0,len(a.health));for _,v:=range a.health{health=append(health,v)}
+ sort.Slice(health,func(i,j int)bool{return health[i].Operation<health[j].Operation})
+ active:=make([]AdaptiveDocument,0,len(a.data.Active));for _,v:=range a.data.Active{active=append(active,v)}
+ return Object{"health":health,"active":active,"history":append([]AdaptiveDocument{},a.data.History...),"policy":"validated_read_contracts_only"}
+}
+func(a *AdaptiveRegistry) persist(next adaptiveDisk)error{
+ f,e:=os.CreateTemp(filepath.Dir(a.path),".adaptive-*");if e!=nil{return e};name:=f.Name();defer os.Remove(name)
+ if e=json.NewEncoder(f).Encode(next);e!=nil{f.Close();return e};if e=f.Sync();e!=nil{f.Close();return e};if e=f.Close();e!=nil{return e}
+ if e=os.Rename(name,a.path);e!=nil{return e};a.data=next;return nil
+}
+func(a *AdaptiveRegistry) activate(v AdaptiveDocument)error{
+ a.mu.Lock();defer a.mu.Unlock();next:=adaptiveDisk{Active:map[string]AdaptiveDocument{},History:append([]AdaptiveDocument{},a.data.History...)}
+ for k,x:=range a.data.Active{next.Active[k]=x}
+ next.Active[adaptiveKey(v.Operation,v.Path)]=v
+ next.History=append(next.History,v);if len(next.History)>100{next.History=next.History[len(next.History)-100:]}
+ return a.persist(next)
+}
+func(a *AdaptiveRegistry) Rollback(name,path string)error{
+ if !adaptiveAllowed(name,path){return ErrDrift}
+ a.mu.Lock();defer a.mu.Unlock();k:=adaptiveKey(name,path);next:=adaptiveDisk{Active:map[string]AdaptiveDocument{},History:append([]AdaptiveDocument{},a.data.History...)}
+ for key,v:=range a.data.Active{if key!=k{next.Active[key]=v}}
+ // Reset to compiled last-known baseline; no unvalidated prior ID is activated.
+ return a.persist(next)
+}
+type adaptiveProbeKey struct{}
+func(c *Client) AdaptiveSnapshot()Object{if c.adaptive==nil{return Object{"available":false}};return c.adaptive.Snapshot()}
+func(c *Client) AdaptiveRollback(name,path string)error{if c.adaptive==nil{return ErrDrift};return c.adaptive.Rollback(name,path)}
+func(c *Client) ValidateAdaptive(ctx context.Context,operation,path,doc,ownMedia string)error{
+ if c.adaptive==nil||!adaptiveAllowed(operation,path)||!docPattern.MatchString(doc){return ErrDrift}
+ account:=c.Session().AccountID;if !ValidThreadID(account){return ErrAuth}
+ probe:=context.WithValue(ctx,adaptiveProbeKey{},true)
+ switch operation{
+ case modernStoryReadProfile.Name:
+  raw,e:=c.queryAtPath(probe,doc,operation,modernStoryVariables([]string{account}),Origin+"/",path);if e!=nil{return e}
+  if _,e=decodeStoryBatch(raw,[]string{account});e!=nil{return e}
+ case postReadProfile.Name:
+  if !ValidThreadID(ownMedia){return errors.New("numeric ID of an owned post required")}
+  id:=ownMedia+"_"+account;code,e:=socialShortcode(id);if e!=nil{return e}
+  raw,e:=c.queryAtPath(probe,doc,operation,Object{"shortcode":code,"__relay_internal__pv__PolarisAIGMMediaWebLabelEnabledrelayprovider":false},Origin+"/p/"+code+"/",path);if e!=nil{return e}
+  if _,e=decodePostWeb(raw,id,code);e!=nil{return e}
+ default:return ErrDrift
+ }
+ if c.Session().AccountID!=account{return ErrAuth}
+ return c.adaptive.activate(AdaptiveDocument{Operation:operation,Path:path,Document:doc,At:time.Now().UTC()})
+}
