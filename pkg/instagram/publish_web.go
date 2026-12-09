@@ -11,6 +11,7 @@ import (
  "strconv"
  "strings"
  "time"
+ "unicode/utf16"
 )
 
 // PublishPhotoWeb is separate from the Messenger attachment uploader. It uses
@@ -25,12 +26,24 @@ func(c *Client) PublishPhotoWeb(ctx context.Context,kind,name,caption string,dat
  c.mu.Lock();defer c.mu.Unlock()
  if time.Now().Before(c.rateUntil){return nil,mediaFailure("preparation","rate limited",false,ErrRate)}
  s:=c.sessionLocked();if !s.Valid(){return nil,mediaFailure("preparation","session unavailable",false,ErrAuth)}
+ // Obtain the observed web document token before any upload.
+ if kind=="feed"{
+  if e=c.refreshTokens(ctx);e!=nil{return nil,mediaFailure("preparation","Feed web document tokens unavailable",false,e)}
+  fresh:=c.sessionLocked();if !fresh.Valid()||fresh.AccountID!=s.AccountID||fresh.Cookies["ds_user_id"]!=s.Cookies["ds_user_id"]{return nil,mediaFailure("preparation","account changed before upload",false,ErrAuth)}
+  s=fresh
+ }
  uploadID:=strconv.FormatInt(time.Now().UnixMilli(),10)
  headers:=map[string]string{"User-Agent":s.UserAgent,"Origin":Origin,"Referer":Origin+"/","Accept":"*/*","Accept-Language":"en-US,en;q=0.9","Sec-Fetch-Site":"same-origin","Sec-Fetch-Mode":"cors","Sec-Fetch-Dest":"empty","X-IG-App-ID":c.p.AppID,"X-ASBD-ID":"359341","X-IG-WWW-Claim":"0","X-CSRFToken":s.Cookies["csrftoken"],"X-Requested-With":"XMLHttpRequest"}
- if e=c.uploadPublishPhotoLocked(ctx,uploadID,photo,Object{"media_type":1,"upload_id":uploadID,"upload_media_width":cfg.Width,"upload_media_height":cfg.Height},headers);e!=nil{return nil,e}
+ params:=Object{"media_type":1,"upload_id":uploadID,"upload_media_width":cfg.Width,"upload_media_height":cfg.Height}
+ if kind=="feed"{e=c.uploadPublishMediaAtLocked(ctx,uploadID,photo,params,headers,"photo",true)}else{e=c.uploadPublishPhotoLocked(ctx,uploadID,photo,params,headers)}
+ if e!=nil{return nil,e}
  fresh:=c.sessionLocked();if fresh.AccountID!=s.AccountID||fresh.Cookies["ds_user_id"]!=s.Cookies["ds_user_id"]||!fresh.Valid(){return nil,mediaFailure("preparation","account changed during upload",false,ErrAuth)}
  headers["X-CSRFToken"]=fresh.Cookies["csrftoken"];headers["Content-Type"]="application/x-www-form-urlencoded"
  path,form:=photoConfigure(kind,uploadID,caption)
+ if kind=="feed"{
+  form=feedConfigureForm(uploadID,caption,c.tokens["fb_dtsg"])
+  headers["X-FB-LSD"]=c.tokens["lsd"]
+ }
  b,e:=c.request(ctx,http.MethodPost,path,form,headers)
  if e!=nil{return nil,mediaFailure("publish","publish not confirmed; inspect Instagram before any retry",true,e)}
  return decodeWebPublishResponse(b,s.AccountID)
@@ -39,6 +52,13 @@ func(c *Client) PublishPhotoWeb(ctx context.Context,kind,name,caption string,dat
 func photoConfigure(kind,uploadID,caption string)(string,url.Values){
  if kind=="story"{return "/api/v1/media/configure_to_story/",url.Values{"source_type":{"library"},"configure_mode":{"1"},"upload_id":{uploadID},"caption":{""}}}
  return "/api/v1/media/configure/",url.Values{"source_type":{"library"},"caption":{caption},"upload_id":{uploadID},"disable_comments":{"0"},"like_and_view_counts_disabled":{"0"},"igtv_share_preview_to_feed":{"1"},"is_unified_video":{"1"},"video_subtitles_enabled":{"0"},"is_meta_only_post":{"0"},"media_share_flow":{"creation_flow"},"share_to_threads":{"false"}}
+}
+// Feed-only contract observed in the sanitized browser capture. The
+// existing Reel and Story forms remain unchanged. The hidden/redacted fields
+// are not invented, and publication is never automatically repeated.
+func feedConfigureForm(id,caption,dtsg string)url.Values{
+ sum:=0;for _,v:=range utf16.Encode([]rune(dtsg)){sum+=int(v)}
+ return url.Values{"archive_only":{"false"},"caption":{caption},"disable_comments":{"0"},"fb_dtsg":{dtsg},"jazoest":{"2"+strconv.Itoa(sum)},"like_and_view_counts_disabled":{"0"},"media_share_flow":{"creation_flow"},"source_type":{"library"},"upload_id":{id},"video_subtitles_enabled":{"0"}}
 }
 // Classify non-JSON replies without logging private HTML or response text.
 // An unknown configure result must never be automatically retried.
@@ -84,10 +104,13 @@ func(c *Client) uploadPublishPhotoLocked(ctx context.Context,uploadID string,pho
  return c.uploadPublishMediaLocked(ctx,uploadID,photo,params,headers,"photo")
 }
 func(c *Client) uploadPublishMediaLocked(ctx context.Context,uploadID string,data []byte,params Object,headers map[string]string,kind string)error{
+ return c.uploadPublishMediaAtLocked(ctx,uploadID,data,params,headers,kind,false)
+}
+func(c *Client) uploadPublishMediaAtLocked(ctx context.Context,uploadID string,data []byte,params Object,headers map[string]string,kind string,feed bool)error{
  if kind!="photo"&&kind!="video"{return mediaFailure("upload","unsupported media kind",false,nil)}
  entity:="fb_uploader_"+uploadID
  mime:="image/jpeg";if kind=="video"{mime="video/mp4"}
- host:=Origin;separate:=kind=="video"||Int(params["media_type"])==2
+ host:=Origin;separate:=feed||kind=="video"||Int(params["media_type"])==2
  if separate{host="https://i.instagram.com"}
  req,e:=http.NewRequestWithContext(ctx,http.MethodPost,host+"/rupload_ig"+kind+"/"+entity,bytes.NewReader(data))
  if e!=nil{return mediaFailure("upload","cannot construct photo upload",false,nil)}
