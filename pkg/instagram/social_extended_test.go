@@ -1,6 +1,6 @@
 package instagram
 
-import "testing"
+import ("testing";"encoding/binary")
 
 func TestSavedCollectionsDecoder(t *testing.T){
  raw:=Object{"data":Object{"viewer":Object{"collections_unified_with_auto_collections":Object{"edges":[]any{Object{"node":Object{"collection_id":"123","collection_name":"Inspiration","__typename":"MediaCollection","collection_media_count":3}},Object{"node":Object{"collection_id":"123"}},Object{"node":Object{"collection_id":"bad"}}}}}}}
@@ -26,4 +26,24 @@ func TestWebPhotoPublishContract(t *testing.T){
  raw:=Object{"status":"ok","media":Object{"pk":"123","user":Object{"pk":"456"}}}
  out,e:=decodePhotoPublish(raw,"456");if e!=nil||out["status"]!="acknowledged"||out["verification_required"]!=true{t.Fatal(out,e)}
  for _,v:=range []Object{Object{"status":"ok"},raw,Object{"status":"fail","media":Object{"pk":"123"}}}{if _,e=decodePhotoPublish(v,"999");e==nil{t.Fatal("unconfirmed publish accepted",v)}}
+}
+
+func TestCollectionNameAndCarouselContract(t *testing.T){
+ for _,name:=range []string{""," x","x\n","x\x00"}{if validCollectionName(name){t.Fatal("invalid collection name accepted")}}
+ if !validCollectionName("Inspirasi 🎨"){t.Fatal("valid collection name rejected")}
+ children:=[]Object{{"upload_id":"1"},{"upload_id":"2"}}
+ v:=carouselConfigure(children,"3","caption");rows:=v["children_metadata"].([]Object);if rows[0]["upload_id"]!="1"||rows[1]["upload_id"]!="2"||v["client_sidecar_id"]!="3"{t.Fatal(v)}
+}
+func TestStoryMP4Metadata(t *testing.T){
+ box:=func(kind string,data []byte)[]byte{b:=make([]byte,8);binary.BigEndian.PutUint32(b,uint32(8+len(data)));copy(b[4:],kind);return append(b,data...)}
+ mvhd:=make([]byte,20);binary.BigEndian.PutUint32(mvhd[12:],1000);binary.BigEndian.PutUint32(mvhd[16:],5000)
+ tkhd:=make([]byte,84);binary.BigEndian.PutUint32(tkhd[76:],1080<<16);binary.BigEndian.PutUint32(tkhd[80:],1920<<16)
+ hdlr:=make([]byte,12);copy(hdlr[8:],"vide")
+ trak:=box("trak",append(box("tkhd",tkhd),box("mdia",box("hdlr",hdlr))...))
+ ftyp:=box("ftyp",[]byte("mp42\x00\x00\x00\x00mp42"))
+ data:=append(ftyp,box("moov",append(box("mvhd",mvhd),trak...))...)
+ f,e:=parseStoryVideo(data);if e!=nil||f.Width!=1080||f.Height!=1920||f.DurationMS!=5000{t.Fatal(f,e)}
+ if _,e=parseStoryVideo(data[:len(data)-1]);e==nil{t.Fatal("truncated MP4 accepted")}
+ binary.BigEndian.PutUint32(mvhd[16:],61000);data=append(append([]byte{},ftyp...),box("moov",append(box("mvhd",mvhd),trak...))...)
+ if _,e=parseStoryVideo(data);e==nil{t.Fatal("overlong video accepted")}
 }
