@@ -2,7 +2,7 @@ package main
 import("errors";"net/http";"net/url";"strings";"github.com/valentinohrynt/GramRift/pkg/instagram")
 func(s *socialService) routes(mux *http.ServeMux,current func(*http.Request)*runtimeProfile){
  s.commerceRoutes(mux,current);s.webCommerceRoutes(mux,current);s.webPublishRoutes(mux,current)
- mux.HandleFunc("GET /social/capabilities",func(w http.ResponseWriter,r *http.Request){p:=current(r);c,e:=loadMeta(p.dir);write(w,200,map[string]any{"web_state":p.g.Status()["state"],"account_id":p.g.Account(),"meta_enabled":e==nil&&c.Enabled,"web_protocol":"experimental","story_batch":"experimental","story_batch_max_owners":instagram.MaxStoryBatch,"native_story_reply":"unsupported","native_share":"experimental","native_stickers":"experimental_tray_and_send","web_publishing":"experimental_photo_feed_story_carousel_mp4_story_and_reel","voice_video_call":"unsupported","instagram_notes":"unsupported","online_presence":"unsupported","meta_optional":true,"web_comment_watch":"experimental_opt_in","web_comment_dm":"ordinary_dm_with_explicit_customer_request","comment_private_reply":e==nil&&c.Enabled&&c.WebAccount!=""&&c.WebAccount==p.g.Account()&&c.AppSecret!="","public_story_comment":"observed_read_only","saved_collections":"experimental_read_create_delete","explore":"unsupported","live":"unsupported"})})
+ mux.HandleFunc("GET /social/capabilities",func(w http.ResponseWriter,r *http.Request){p:=current(r);c,e:=loadMeta(p.dir);write(w,200,map[string]any{"web_state":p.g.Status()["state"],"account_id":p.g.Account(),"meta_enabled":e==nil&&c.Enabled,"web_protocol":"experimental","story_batch":"experimental","story_batch_max_owners":instagram.MaxStoryBatch,"native_story_reply":"unsupported","native_share":"experimental","native_stickers":"experimental_tray_and_send","web_publishing":"experimental_photo_feed_story_carousel_mp4_story_and_reel","voice_video_call":"unsupported","instagram_notes":"experimental_read_create_delete","online_presence":"unsupported","meta_optional":true,"web_comment_watch":"experimental_opt_in","web_comment_dm":"ordinary_dm_with_explicit_customer_request","comment_private_reply":e==nil&&c.Enabled&&c.WebAccount!=""&&c.WebAccount==p.g.Account()&&c.AppSecret!="","public_story_comment":"observed_read_only","saved_collections":"experimental_read_create_delete","explore":"unsupported","live":"unsupported"})})
  mux.HandleFunc("GET /app/social/settings",func(w http.ResponseWriter,r *http.Request){c,e:=loadMeta(current(r).dir);if e!=nil{fail(w,500,"Meta settings unavailable");return};write(w,200,publicMeta(c))})
  mux.HandleFunc("PUT /app/social/settings",func(w http.ResponseWriter,r *http.Request){p:=current(r);if !s.lock(p.id){fail(w,409,"social worker busy");return};defer s.unlock(p.id);var in metaInput;if safeInput(r,&in)!=nil{fail(w,400,"invalid settings");return};old,e:=loadMeta(p.dir);if e!=nil{fail(w,500,"Meta settings unavailable");return};c:=in.metaConfig;if in.RemoveToken{c.Token="";c.Enabled=false}else if c.Token==""{c.Token=old.Token};if in.RemoveWebhook{c.AppSecret="";c.VerifyToken=""}else{if c.AppSecret==""{c.AppSecret=old.AppSecret};if c.VerifyToken==""{c.VerifyToken=old.VerifyToken}}
  c.WebAccount=p.g.Account()
@@ -12,6 +12,11 @@ func(s *socialService) routes(mux *http.ServeMux,current func(*http.Request)*run
  mux.HandleFunc("GET /social/web/{kind}",func(w http.ResponseWriter,r *http.Request){
  p:=current(r);account:=p.g.Account();c,e:=p.g.Client();if e!=nil{fail(w,409,"web session not connected");return};if !s.lock(p.id){fail(w,409,"social worker busy");return};defer s.unlock(p.id)
  kind,id,cursor:=r.PathValue("kind"),strings.TrimSpace(r.URL.Query().Get("id")),r.URL.Query().Get("cursor");
+ if kind=="notes"{
+  if id!=""||cursor!=""{fail(w,400,"notes do not accept ID or cursor");return}
+  v,e:=c.Notes(r.Context());if e!=nil{if errors.Is(e,instagram.ErrRate){fail(w,429,"Instagram rate limited; stop requests")}else{fail(w,502,"Instagram notes: "+instagram.SocialErrorCategory(e))};return}
+  if account!=p.g.Account(){fail(w,409,"account changed");return};v["source"]="experimental_web";write(w,200,v);return
+ }
  if kind=="stickers"{
   if len([]rune(id))>100||cursor!=""{fail(w,400,"invalid sticker search or cursor");return}
   v,e:=c.StickerTray(r.Context(),id);if e!=nil{if errors.Is(e,instagram.ErrRate){fail(w,429,"Instagram rate limited; stop requests")}else{fail(w,502,"Instagram sticker tray: "+instagram.SocialErrorCategory(e))};return}
@@ -59,6 +64,15 @@ func(s *socialService) routes(mux *http.ServeMux,current func(*http.Request)*run
  p:=current(r);if !s.lock(p.id){fail(w,409,"social worker busy");return};defer s.unlock(p.id)
  q:=r.URL.Query();v,e:=s.resolveShared(r.Context(),p,q.Get("thread_key"),q.Get("thread_fbid"),q.Get("cursor"),r.PathValue("id"),q.Get("quoted")=="true")
  if e!=nil{switch{case errors.Is(e,instagram.ErrRate):fail(w,429,"Instagram rate limited; stop requests");case errors.Is(e,errSharedNotFound):fail(w,404,"shared message not found in the selected conversation; reload the message");case errors.Is(e,errSharedThread):fail(w,400,e.Error());default:fail(w,502,"shared content unavailable or protocol incompatible")};return};write(w,200,v)
+ })
+ mux.HandleFunc("POST /social/web/note-action",func(w http.ResponseWriter,r *http.Request){
+  p:=current(r);if !s.lock(p.id){fail(w,409,"social worker busy");return};defer s.unlock(p.id)
+  var in struct{Action string `json:"action"`;Text string `json:"text"`;ID string `json:"note_id"`;Account string `json:"account_id"`;Audience int `json:"audience"`;Confirm bool `json:"confirm"`}
+  if safeInput(r,&in)!=nil||!in.Confirm||in.Account==""||in.Account!=p.g.Account()||(in.Action!="create"&&in.Action!="delete"){fail(w,400,"confirmed action and matching connected account required");return}
+  c,e:=p.g.Client();if e!=nil{fail(w,409,"web session unavailable");return}
+  var out instagram.Object
+  if in.Action=="create"{out,e=c.CreateNote(r.Context(),strings.TrimSpace(in.Text),in.Audience)}else{out,e=c.DeleteNote(r.Context(),in.ID)}
+  if e!=nil{status:=502;if errors.Is(e,instagram.ErrRate){status=429};_,reason,unknown:=instagram.ExplainMediaError(e);if !unknown{reason=instagram.SocialErrorCategory(e)};write(w,status,map[string]any{"error":reason,"outcome_unknown":unknown});return};write(w,200,out)
  })
  mux.HandleFunc("POST /social/web/collection-action",func(w http.ResponseWriter,r *http.Request){
   p:=current(r);if !s.lock(p.id){fail(w,409,"social worker busy");return};defer s.unlock(p.id)
