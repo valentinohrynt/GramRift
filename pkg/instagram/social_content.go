@@ -34,7 +34,10 @@ func SocialContent(raw Object,account string)[]Object{
     for _,k:=range []string{"can_comment","can_reply","comments_disabled"}{if b,ok:=v[k].(bool);ok{item[k]=b}}
     if comments,ok:=v["story_comments"].([]any);ok{item["story_comments"]=SocialComments(Object{"comments":comments})}
     if ValidThreadID(strings.Split(id,"_")[0])&&ValidThreadID(Str(item["user_id"])){if parts:=strings.Split(id,"_");len(parts)==1||parts[1]==item["user_id"]{item["story_action_id"]=parts[0]+"_"+Str(item["user_id"])}}
-    if code!=""{if _,e:=shortcodeNumber(code);e==nil{kind:="p";if strings.Contains(Str(item["product_type"]),"clip")||item["product_type"]=="REELS"{kind="reel"};item["permalink"]="https://www.instagram.com/"+kind+"/"+code+"/"}}
+    if identity,e:=mediaIdentity(v);e==nil{
+     item["media_pk"]=identity.PK;item["upstream_media_id"]=identity.ID;item["media_kind"]=identity.Kind
+     if link:=identity.permalink();link!=""{item["permalink"]=link}
+    }
     for _,k:=range []string{"like_count","comment_count","taken_at","timestamp"}{if value,ok:=v[k];ok{item[k]=value}}
     out=append(out,item);return
    }

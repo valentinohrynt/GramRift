@@ -50,9 +50,9 @@ func decodeProfilePosts(raw Object,username,owner,cursor string)(Object,error){
   u:=Obj(m["user"]);if u==nil{u=Obj(m["owner"])}
   actual:=messageString(u["pk"],u["id"]);name:=Str(u["username"])
   if !ValidThreadID(actual)||!storyOwnerMatches(u,actual)||!strings.EqualFold(name,username)||owner!=""&&actual!=owner{return nil,&socialProtocolError{"PROFILE_POST_OWNER_MISMATCH"}}
-  id:=messageString(m["pk"],m["id"]);if !ValidSocialID(id){return nil,ErrDrift}
-  p:=strings.Split(id,"_");if len(p)==2&&p[1]!=actual{return nil,ErrDrift}
-  if !seen[p[0]]{seen[p[0]]=true;items=append(items,m)}
+  identity,e:=mediaIdentity(m);if e!=nil{return nil,e}
+  if identity.Owner!=actual{return nil,ErrRecipient}
+  if !seen[identity.PK]{seen[identity.PK]=true;items=append(items,m)}
  }
  next:="";if more{next=Str(page["end_cursor"]);if next==""||next==cursor||len(next)>2048||len(edges)==0{return nil,ErrDrift}}
  return Object{"items":items,"next_max_id":next},nil

@@ -91,7 +91,7 @@ func captureNavigation(flow string,targets []string)(string,error){
  case "story-delete":if len(p)!=3||p[0]!="stories"||!usernamePattern.MatchString(p[1])||!ValidThreadID(p[2]){return "",ErrDrift}
  case "feed-delete","reel-delete":
   expected:="p";if flow=="reel-delete"{expected="reel"}
-  if len(p)!=2||p[0]!=expected||len(p[1])>12{return "",ErrDrift};if _,e:=shortcodeNumber(p[1]);e!=nil{return "",ErrDrift}
+  if len(p)!=2||p[0]!=expected||!validationPostToken.MatchString(p[1]){return "",ErrDrift}
  default:return "",ErrDrift
  }
  return Origin+"/"+strings.Join(p,"/")+"/",nil

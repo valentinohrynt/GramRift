@@ -68,3 +68,20 @@ func verifyValidationPost(raw Object,target validationPostTarget,account string)
  if matches!=1{return &socialProtocolError{"POST_UNAVAILABLE_OR_ID_MISMATCH"}}
  return nil
 }
+
+// Resolve against the same profile source used by the media dashboard.
+// Do not convert an observed long code to a fabricated numeric alias.
+func(c *Client) resolveOwnedValidationTarget(ctx context.Context,account,input string)(validationPostTarget,error){
+ input=strings.TrimSpace(input)
+ var pk,code string
+ if input!=""{
+  if ValidSocialID(input){
+   var e error;pk,e=normalizeValidationPost(input,account);if e!=nil{return validationPostTarget{},e}
+  }else{
+   u,e:=url.Parse(input);if e!=nil||u.Scheme!="https"||u.User!=nil||u.Port()!=""||(u.Host!="www.instagram.com"&&u.Host!="instagram.com"){return validationPostTarget{},ErrValidationPostReference}
+   p:=strings.Split(strings.Trim(u.Path,"/"),"/")
+   if len(p)!=2||(p[0]!="p"&&p[0]!="reel"&&p[0]!="tv")||!validationPostToken.MatchString(p[1]){return validationPostTarget{},ErrValidationPostReference};code=p[1]
+  }
+ }
+ m,e:=c.findOwnProfileIdentity(ctx,account,pk,code);if e!=nil{return validationPostTarget{},e};return m.target(),nil
+}

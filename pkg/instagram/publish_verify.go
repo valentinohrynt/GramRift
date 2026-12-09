@@ -20,15 +20,18 @@ func(c *Client) VerifyPublishedWeb(ctx context.Context,kind,id string,observedCo
   // The own-profile grid is an independently usable read contract.
   // A matching media ID and owner are sufficient positive evidence;
   // absence on this bounded page is never evidence of deletion.
-  own,readErr:=c.SocialRead(ctx,"user-feed",account,"")
+  identity,readErr:=c.findOwnProfileIdentity(ctx,account,pk,"")
   if c.Session().AccountID!=account{return nil,ErrAuth}
-  if readErr==nil{
-   if match:=publishedReadback(own,kind,pk,account);match["status"]=="verified"{match["verification_source"]="own_profile";return match,nil}
-   gridResult="OWN_PROFILE_NO_EXACT_MATCH"
-  }else if errors.Is(readErr,ErrRate)||errors.Is(readErr,ErrAuth)||!errors.Is(readErr,ErrDrift){
+  if readErr==nil&&(kind!="reel"||identity.Kind=="reel"){
+   result:=pendingPublication(kind,pk,account,"")
+   result["status"]="verified";result["verification_required"]=false;delete(result,"verification_reason")
+   result["verification_source"]="own_profile";result["permalink"]=identity.permalink();result["media_code"]=identity.Code
+   return result,nil
+  }
+  if errors.Is(readErr,ErrValidationPostRequired)||readErr==nil{gridResult="OWN_PROFILE_NO_EXACT_MATCH"}else if errors.Is(readErr,ErrRate)||errors.Is(readErr,ErrAuth)||!errors.Is(readErr,ErrDrift){
    return pendingPublication(kind,pk,account,SocialErrorCategory(readErr)),nil
   }else{gridResult="OWN_PROFILE_READ_FAILED: "+SocialErrorCategory(readErr)}
-  if len(observedCodes)>0&&validationPostToken.MatchString(observedCodes[0]){raw,e=c.postWebWithCode(ctx,pk+"_"+account,observedCodes[0])}else{raw,e=c.postWeb(ctx,pk+"_"+account)}
+  if len(observedCodes)>0&&validationPostToken.MatchString(observedCodes[0]){raw,e=c.postWebWithCode(ctx,pk+"_"+account,observedCodes[0])}else{return pendingPublication(kind,pk,account,gridResult+"; no observed shortcode for individual read"),nil}
  default:return nil,ErrDrift
  }
  if c.Session().AccountID!=account{return nil,ErrAuth}

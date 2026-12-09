@@ -51,6 +51,12 @@ func postReadVariables(operation,code string)Object{
  return v
 }
 func(c *Client) postWeb(ctx context.Context,id string)(Object,error){
+ parts:=strings.Split(id,"_")
+ if len(parts)==2&&parts[1]==c.Session().AccountID{
+  identity,e:=c.findOwnProfileIdentity(ctx,parts[1],parts[0],"")
+  if e==nil{return c.postWebWithCode(ctx,id,identity.Code)}
+  if !errors.Is(e,ErrValidationPostRequired){return nil,e}
+ }
  code,e:=socialShortcode(id);if e!=nil{return nil,e};return c.postWebWithCode(ctx,id,code)
 }
 func(c *Client) postWebWithCode(ctx context.Context,id,code string)(Object,error){
@@ -79,12 +85,10 @@ func decodePostWeb(raw Object,id,code string)(Object,error){
  pk:=strings.Split(id,"_")[0];requestedOwner:="";if parts:=strings.Split(id,"_");len(parts)==2{requestedOwner=parts[1]}
  for _,v:=range rows{
   m:=Obj(v);if m==nil||mediaRestricted(m){continue}
-  actual:=messageString(m["pk"],m["id"]);if actual==""||strings.Split(actual,"_")[0]!=pk{continue}
-  actualCode:=messageString(m["code"],m["shortcode"]);if actualCode!=""&&actualCode!=code{continue}
-  user:=Obj(m["user"]);if user==nil{user=Obj(m["owner"])}
-  owner:=messageString(user["pk"],user["id"])
-  if requestedOwner!=""&&owner!=requestedOwner{continue}
-  if actualCode==""{m["code"]=code}
+  identity,e:=mediaIdentity(m);if e!=nil||identity.PK!=pk{continue}
+  if identity.Code!=""&&identity.Code!=code{continue}
+  if requestedOwner!=""&&identity.Owner!=requestedOwner{continue}
+  // Never fabricate a code from the requested value.
   return Object{"items":[]any{m}},nil
  }
  return nil,&socialProtocolError{"POST_UNAVAILABLE_OR_ID_MISMATCH"}

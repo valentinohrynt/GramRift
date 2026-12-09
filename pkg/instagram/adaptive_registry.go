@@ -8,7 +8,6 @@ import (
  "reflect"
  "path/filepath"
  "sort"
- "strings"
  "sync"
  "time"
 )
@@ -178,21 +177,9 @@ func(c *Client) ValidateAdaptive(ctx context.Context,operation,path,doc,ownMedia
   raw,e:=c.queryAtPath(probe,doc,operation,modernStoryVariables([]string{account}),Origin+"/",path);if e!=nil{return e}
   if _,e=decodeStoryBatch(raw,[]string{account});e!=nil{return e}
  case postReadProfile.Name,postActionReadProfile.Name:
-  var e error
-  if ownMedia==""{ownMedia,e=c.validationPost(ctx,account);if e!=nil{return e}}
-  target,e:=parseValidationPost(ownMedia,account);if e!=nil{return e}
+  target,e:=c.resolveOwnedValidationTarget(ctx,account,ownMedia);if e!=nil{return e}
   raw,e:=c.queryAtPath(probe,doc,operation,mergePostFlags(operation,postReadVariables(operation,target.Code),flags),Origin+"/"+target.Path+"/"+target.Code+"/",path);if e!=nil{return e}
   if e=verifyValidationPost(raw,target,account);e!=nil{return e}
-  // The runtime uses numeric media IDs. An opaque-link-only success is
-  // not sufficient to activate that contract for numeric callers.
-  if target.ID==""{
-   rows:=Obj(Obj(raw["data"])["xdt_api__v1__media__shortcode__web_info"])["items"].([]any)
-   pk:=""
-   for _,v:=range rows{m:=Obj(v);if m!=nil&&messageString(m["code"],m["shortcode"])==target.Code{pk=strings.Split(messageString(m["pk"],m["id"]),"_")[0];break}}
-   code,e:=socialShortcode(pk);if e!=nil{return e}
-   numeric,e:=c.queryAtPath(probe,doc,operation,mergePostFlags(operation,postReadVariables(operation,code),flags),Origin+"/p/"+code+"/",path);if e!=nil{return e}
-   if _,e=decodePostWeb(numeric,pk+"_"+account,code);e!=nil{return e}
-  }
  case "PolarisDirectInboxQuery":
   raw,e:=c.queryAtPath(probe,doc,operation,inboxReadVariables(c.Session().DeviceID),InboxURL,path);if e!=nil{return e}
   if _,e=decodeInboxRead(raw);e!=nil{return e}
