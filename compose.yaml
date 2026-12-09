@@ -1,0 +1,20 @@
+# Linux host-network deployment, local interface only.
+# Browser login is NOT supported inside this container.
+services:
+  gramrift:
+    build: .
+    network_mode: host
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    environment:
+      APP_HOST: 127.0.0.1
+      APP_PORT: 18743
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-}
+      APP_BASIC_AUTH: ${APP_BASIC_AUTH:-admin:admin}
+      GRAMRIFT_DATA: /app/data
+    volumes:
+      - ./data:/app/data

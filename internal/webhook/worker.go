@@ -19,11 +19,15 @@ import (
  "github.com/valentinohrynt/GramRift/internal/store"
 )
 func Validate(target,secret string)error{
- if target==""{return nil}
- if strings.Contains(target,","){return errors.New("this version supports one INSTAGRAM_WEBHOOK URL")}
- u,e:=url.Parse(target)
- if e!=nil||u.Hostname()==""||u.User!=nil||u.Fragment!=""||(u.Scheme!="https"&&!(u.Scheme=="http"&&(u.Hostname()=="localhost"||u.Hostname()=="127.0.0.1"||u.Hostname()=="::1"))){return errors.New("webhook requires HTTPS or loopback HTTP")}
- if len(secret)<32{return errors.New("webhook secret must contain at least 32 characters")};return nil
+ urls:=store.Targets(target)
+ if len(urls)==0{if strings.TrimSpace(target)!=""{return errors.New("invalid webhook URL list")};return nil}
+ if len(urls)>8{return errors.New("maximum eight webhook destinations per account")}
+ if len(secret)<32{return errors.New("webhook secret must contain at least 32 characters")}
+ for _,target:=range urls{
+  u,e:=url.Parse(target)
+  if e!=nil||u.Hostname()==""||u.User!=nil||u.Fragment!=""||(u.Scheme!="https"&&!(u.Scheme=="http"&&(u.Hostname()=="localhost"||u.Hostname()=="127.0.0.1"||u.Hostname()=="::1"))){return errors.New("webhook requires HTTPS or loopback HTTP")}
+ }
+ return nil
 }
 // Signature matches the common X-Hub-Signature-256 format.
 func Signature(secret,body string)string{m:=hmac.New(sha256.New,[]byte(secret));m.Write([]byte(body));return "sha256="+hex.EncodeToString(m.Sum(nil))}
@@ -32,10 +36,10 @@ func NewFilter(raw,outgoing string)(Filter,error){
  b,e:=strconv.ParseBool(outgoing);if e!=nil{return Filter{},errors.New("INSTAGRAM_WEBHOOK_INCLUDE_OUTGOING must be true or false")}
  f:=Filter{map[string]bool{},b}
  if strings.TrimSpace(raw)==""{raw="message,message.deleted,stream.resnapshot"}
- for _,v:=range strings.Split(raw,","){v=strings.ToLower(strings.TrimSpace(v));switch v{case "message","message.deleted","stream.resnapshot":f.allowed[v]=true;default:return Filter{},fmt.Errorf("unsupported webhook event %q",v)}}
+ for _,v:=range strings.Split(raw,","){v=strings.ToLower(strings.TrimSpace(v));switch v{case "message","message.deleted","stream.resnapshot","message.reaction","message.edited","chat.typing","message.read","message.unread":f.allowed[v]=true;default:return Filter{},fmt.Errorf("unsupported webhook event %q",v)}}
  return f,nil
 }
-func(f Filter) Events()[]string{out:=[]string{};for _,v:=range []string{"message","message.deleted","stream.resnapshot"}{if f.allowed[v]{out=append(out,v)}};return out}
+func(f Filter) Events()[]string{out:=[]string{};for _,v:=range []string{"message","message.deleted","stream.resnapshot","message.reaction","message.edited","chat.typing","message.read","message.unread"}{if f.allowed[v]{out=append(out,v)}};return out}
 // Format converts durable internal events into the stable public envelope.
 func(f Filter) Format(body string)(string,bool,error){
  var raw struct{ID string "json:\"id\"";Event string "json:\"event\"";Account string "json:\"account_id\"";Timestamp string "json:\"timestamp\"";Data map[string]any "json:\"data\""}
@@ -45,7 +49,7 @@ func(f Filter) Format(body string)(string,bool,error){
  switch event{case "message.received","message.sent":event="message"}
  if !f.allowed[event]||(raw.Event=="message.sent"&&!f.Outgoing){return "",false,nil}
  p:=raw.Data;if p==nil{p=map[string]any{}}
- if event=="message"||event=="message.deleted"{
+ if event=="message"||event=="message.deleted"||event=="message.reaction"||event=="message.edited"||event=="message.read"||event=="chat.typing"||event=="message.unread"{
   p["id"]=p["message_id"];p["chat_id"]=p["thread_fbid"]
   if event=="message"{p["from"]=p["sender_id"];p["is_from_me"]=raw.Event=="message.sent";p["body"]=p["text"];p["timestamp"]=raw.Timestamp
    if n,ok:=p["timestamp_ms"].(json.Number);ok{if ms,e:=n.Int64();e==nil&&ms>0{p["timestamp"]=time.UnixMilli(ms).UTC().Format(time.RFC3339Nano)}}
@@ -79,10 +83,27 @@ func RunDynamic(ctx context.Context,s *store.Store,configuration func()(string,s
   target,secret,filter:=configuration();if target==""{continue}
   d,e:=s.Due(ctx);if e!=nil{if e!=sql.ErrNoRows{log.Print("webhook queue read error")};continue}
   // Never forward historical events to a different target.
-  if d.Target!=target{if e=s.Complete(ctx,d,false);e!=nil{log.Print("webhook queue update error")};continue}
+  if !store.ContainsTarget(target,d.Target){if e=s.SkipDelivery(ctx,d);e!=nil{log.Print("webhook queue update error")};continue}
   body,allowed,e:=filter.Format(d.Body)
-  if e==nil&&!allowed{if e=s.Skip(ctx,d.ID);e!=nil{log.Print("webhook queue update error")};continue}
-  ok:=e==nil&&deliver(ctx,client,target,secret,d.ID,body)==nil
+  if e==nil&&!allowed{if e=s.SkipDelivery(ctx,d);e!=nil{log.Print("webhook queue update error")};continue}
+  ok:=e==nil&&deliver(ctx,client,d.Target,secret,d.ID,body)==nil
   if e=s.Complete(ctx,d,ok);e!=nil{log.Print("webhook queue update error")}
  }
+}
+
+type TestResult struct{Target string "json:\"target\"";Status string "json:\"status\"";Error string "json:\"error,omitempty\""}
+func TestAll(ctx context.Context,targets,secret string)[]TestResult{
+ urls:=store.Targets(targets);results:=make([]TestResult,len(urls));done:=make(chan int,len(urls))
+ for i,target:=range urls{go func(i int,target string){r:=TestResult{Target:target,Status:"delivered"};if e:=Test(ctx,target,secret);e!=nil{r.Status="failed";r.Error=e.Error()};results[i]=r;done<-i}(i,target)}
+ for range urls{<-done};return results
+}
+
+// SessionAlert sends metadata only to the explicitly configured operations receiver.
+// It uses the same signing headers as normal messaging webhooks.
+func SessionAlert(ctx context.Context,target,secret,profile,state string)error{
+ if e:=Validate(target,secret);e!=nil{return e}
+ if len(store.Targets(target))!=1{return errors.New("one alert destination required")}
+ id:="alert-"+strconv.FormatInt(time.Now().UnixNano(),10)
+ b,e:=json.Marshal(map[string]any{"event":"session.alert","event_id":id,"session_id":profile,"payload":map[string]string{"state":state,"timestamp":time.Now().UTC().Format(time.RFC3339Nano)}});if e!=nil{return e}
+ return deliver(ctx,httpClient(),target,secret,id,string(b))
 }

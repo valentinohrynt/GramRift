@@ -17,4 +17,4 @@ Protocol changes should be reviewed with sanitized fixtures, unit tests, authori
 - Webhook destination outage, duplicate delivery, signature verification.
 - Multi-day stability test before relying on production.
 
-Current scope: one account, GraphQL inbox/thread/text, DGW message/delete events, basic GUI and webhook. Not implemented: native MQTT fallback, media sending/download, pagination, reaction/typing/read receipt operations, multi-account, public API stability, remote browser UI, full inbox/chat UI or automated protocol discovery. A fresh authenticated live test is required; unit tests do not establish compatibility.
+The development branch supports isolated accounts, experimental native DGW/Iris, media, pagination, message actions and group controls. Each profile has an optional validated protocol.json registry editable in Overview while disconnected. Only known numeric GraphQL document IDs and version can change; no arbitrary URLs or operation names. Reset restores built-ins. A change requires new live testing and may be incompatible with existing cursor state. No automated protocol discovery or repair is claimed.

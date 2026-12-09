@@ -11,7 +11,7 @@ import (
 )
 
 // Session is private account data. Never serialize it to a gateway response.
-type Session struct { Cookies map[string]string; UserAgent, DeviceID, AccountID string }
+type Session struct { Cookies map[string]string; UserAgent, DeviceID, AccountID string; AuthenticatedAt, CookieExpiresAt, LastValidatedAt time.Time }
 func (s Session) Valid() bool {return s.Cookies["sessionid"]!="" && s.Cookies["csrftoken"]!="" && s.Cookies["ds_user_id"]!="" && s.AccountID==s.Cookies["ds_user_id"]}
 
 // BrowserLogin leaves the visible browser open until the user completes the
@@ -30,11 +30,11 @@ func BrowserLogin(ctx context.Context, profile, executable string, state func(st
  for {
   select {case <-ctx.Done():return Session{},ctx.Err();case <-browser.Done():return Session{},errors.New("browser closed before login completed");case <-t.C:}
   var href,ua,ready string
-  cookies:=map[string]string{}
+  cookies:=map[string]string{};var expires time.Time
   check,cancel:=context.WithTimeout(browser,12*time.Second)
   err:=chromedp.Run(check,chromedp.Location(&href),chromedp.Evaluate("navigator.userAgent",&ua),chromedp.Evaluate("document.readyState",&ready),chromedp.ActionFunc(func(c context.Context) error {
    all,e:=network.GetCookies().Do(c);if e!=nil{return e}
-   for _,v:=range all {d:=strings.TrimPrefix(v.Domain,".");if d=="instagram.com"||d=="www.instagram.com"{cookies[v.Name]=v.Value}}
+   for _,v:=range all {d:=strings.TrimPrefix(v.Domain,".");if d=="instagram.com"||d=="www.instagram.com"{cookies[v.Name]=v.Value;if v.Name=="sessionid"&&v.Expires>0{expires=time.Unix(int64(v.Expires),0).UTC()}}}
    return nil
   }))
   cancel()
@@ -43,7 +43,7 @@ func BrowserLogin(ctx context.Context, profile, executable string, state func(st
   if e!=nil || u.Scheme!="https" || (u.Hostname()!="www.instagram.com"&&u.Hostname()!="instagram.com"){continue}
   if strings.Contains(u.Path,"challenge")||strings.Contains(u.Path,"checkpoint")||strings.Contains(u.Path,"two_factor"){state("WAITING_FOR_VERIFICATION");continue}
   state("WAITING_FOR_LOGIN")
-  s:=Session{Cookies:cookies,UserAgent:ua,DeviceID:cookies["ig_did"],AccountID:cookies["ds_user_id"]}
+  s:=Session{Cookies:cookies,UserAgent:ua,DeviceID:cookies["ig_did"],AccountID:cookies["ds_user_id"],AuthenticatedAt:time.Now().UTC(),CookieExpiresAt:expires}
   if !strings.HasPrefix(u.Path,"/direct/")||ready=="loading"||!s.Valid(){continue}
   if s.DeviceID=="" {s.DeviceID=ID()}
   // Validate once per changed session, not on every polling tick.

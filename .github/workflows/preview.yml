@@ -1,0 +1,95 @@
+name: Preview release
+on:
+  push:
+    branches: ['release/preview']
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: go mod tidy
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: node tests/dashboard.mjs
+  binaries:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: |
+          go mod tidy
+          mkdir -p dist
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o dist/gramrift-linux-amd64 ./cmd/gramrift
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o dist/gramrift-windows-amd64.exe ./cmd/gramrift
+          cd dist && sha256sum gramrift-* > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binaries
+          path: dist/
+  images:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [gateway, browser]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        shell: bash
+        run: |
+          name="ghcr.io/${GITHUB_REPOSITORY,,}"
+          if [ "${{ matrix.target }}" = browser ]; then name="$name-browser"; fi
+          echo "tag=$name:preview-${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: ${{ matrix.target }}
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tag }}
+  publish:
+    needs: [binaries, images]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: binaries
+          path: dist
+      - name: Publish explicitly marked preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v0.1.0-preview.${GITHUB_SHA:0:7}"
+          printf '%s\n' 'Experimental preview. Automated tests passed; authorized live Instagram and 24–72h stability acceptance are outstanding. Do not treat this as production-ready.' > release-notes.md
+          printf '\nContainer tags: preview-%s on ghcr.io/valentinohrynt/gramrift and ghcr.io/valentinohrynt/gramrift-browser.\n' "${GITHUB_SHA:0:7}" >> release-notes.md
+          gh release create "$tag" dist/* --target "$GITHUB_SHA" --prerelease --title "GramRift preview ${GITHUB_SHA:0:7}" --notes-file release-notes.md

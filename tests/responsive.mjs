@@ -1,0 +1,97 @@
+import {chromium} from 'playwright';
+import {createServer} from 'node:http';
+import {readFileSync,mkdirSync} from 'node:fs';
+import {resolve} from 'node:path';
+import assert from 'node:assert/strict';
+
+// Entirely synthetic fixture; no live Instagram session or external requests.
+const dir=resolve('cmd/gramrift');
+const now=Date.now();
+const thread={thread_id:'100000000000000000000000000000000000001',thread_fbid:'1000000000000001',thread_key:'10000000000000001',thread_title:'Synthetic conversation with a very long name for overflow testing',viewer_id:'1',users:[{pk:'1',username:'me'},{pk:'2',username:'friend'}],slide_messages:{edges:[{node:{message_id:'mid.2',timestamp_ms:String(now-1000),sender:{igid:'1'},text_body:'A test message with a long unbroken URL https://example.test/abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz'}},{node:{message_id:'mid.1',timestamp_ms:String(now-2000),sender:{igid:'2'},text_body:'Hello'}}]}};
+const status={state:'CONNECTED',active:true,account_id:'1',protocol:'fixture',iris_actions:true};
+const settings={host:'127.0.0.1',port:18743,ui_enabled:true,chrome:'',auto_reconnect:true,webhook_url:'https://example.test/webhook',webhook_events:['message'],include_outgoing:false,usernames:['fixture'],webhook_secret_set:true,running_address:'127.0.0.1:18743'};
+const fixtures={
+ '/app/auto-read':{enabled:false},
+ '/app/hosting':{public_url:'',listen:'127.0.0.1:18743'},
+ '/app/access':{role:'admin'},'/app/operators':[], '/app/maintenance':{alert_url:'',backup_hours:24,keep:3},'/app/maintenance/backups':[],
+ '/app/operations':{system:{os:'linux',logical_cpus:2,go_heap_bytes:1048576},settings:{health_minutes:15,log_hours:24},profiles:[{id:'default',label:'Test profile',state:'CONNECTED'}],health:{}},
+ '/app/keys':[{id:'fixture',label:'Synthetic application',profile:'default',scope:'read'}],
+ '/app/audit':[{at:new Date(now).toISOString(),profile:'default',event:'session_state',status:'CONNECTED'}],
+ '/app/alerts':[],
+ '/app/statistics':{events:2,received:1,sent:1,delivered:2,pending:0,failed:0,skipped:0},
+ '/app/status':status,
+ '/app/info':{webhook_configured:true,webhook_events:['message']},
+ '/app/profiles':[{id:'default',label:'Default account with a long label',state:'CONNECTED',account_id:'1',active:true}],
+ '/app/session':{saved:true,authenticated_at:new Date(now-86400000).toISOString()},
+ '/app/diagnostics':{transport:'DGW',state:'CONNECTED',cursor:'123456',protocol_profile:'fixture',deltas:10,reconnects:0},
+ '/app/transport':{mode:'dgw'},'/app/recovery':{enabled:false},'/app/deployment':{remote_browser:false},
+ '/app/settings':settings,
+ '/app/events':[{id:'fixture-event',event:'message.received',account_id:'1',timestamp:new Date(now-1000).toISOString(),data:{thread_id:thread.thread_id,message_id:'mid.1',text:'Hello'},delivery:{configured:true,delivered:true,total:1,completed:1}}],
+ '/chats':{id:'1',threads_by_folder:{edges:[{node:{as_ig_direct_thread:thread}}],page_info:{has_next_page:false}}},
+ ['/chat/'+thread.thread_key+'/messages']:thread
+};
+const server=createServer((req,res)=>{
+ const url=new URL(req.url,'http://127.0.0.1');
+ const files={'/':['index.html','text/html'],'/logo.svg':['logo.svg','image/svg+xml'],'/openapi.json':['openapi.json','application/json']};
+ if(files[url.pathname]){const [name,type]=files[url.pathname];res.writeHead(200,{'Content-Type':type});res.end(readFileSync(resolve(dir,name)));return}
+ if(req.method!=='GET'||!(url.pathname in fixtures)){res.writeHead(404,{'Content-Type':'application/json'});res.end('{"error":"Fixture endpoint not found"}');return}
+ res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(fixtures[url.pathname]));
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const origin='http://127.0.0.1:'+server.address().port;
+const browser=await chromium.launch({headless:true});
+mkdirSync('test-screenshots',{recursive:true});
+try{
+ for(const [width,height] of [[1440,900],[1024,768],[768,1024],[390,844],[320,568]]){
+  const page=await browser.newPage({viewport:{width,height}});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+  await page.goto(origin);
+  await page.locator('#badge').filter({hasText:'CONNECTED'}).waitFor();
+  await page.locator('#recentChats .recent-row').first().waitFor();
+  async function layout(){
+   const b=await page.evaluate(()=>{
+    const box=s=>{const e=document.querySelector(s),r=e.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height,scroll:e.scrollWidth,client:e.clientWidth}};
+    const active=[...document.querySelectorAll('.page,.chats')].find(e=>!e.hidden);
+    return {window:box('.window'),dock:box('.sidebar'),workspace:box('.workspace'),active:active?box('#'+active.id):null,doc:document.documentElement.scrollWidth,vw:innerWidth};
+   });
+   assert.ok(b.doc<=b.vw+1,'document overflow '+width);
+   assert.ok(b.workspace.bottom<=b.dock.y+1,'dock overlaps workspace '+width);
+   assert.ok(b.active.right<=b.window.right+1,'page exceeds shell '+width);
+   assert.ok(b.active.scroll<=b.active.client+2,'horizontal content overflow '+width);
+  }
+  await layout();
+  await page.screenshot({path:'test-screenshots/overview-'+width+'.png'});
+  await page.locator('#overviewCompose').click();
+  await page.locator('#newDialog').waitFor({state:'visible'});
+  await page.locator('#closeNew').click();
+  for(const p of ['profilesPage','eventsPage','apiPage','settings','chats']){
+   await page.locator('.navbtn[data-page="'+p+'"]').click();
+   await page.locator('#'+p).waitFor({state:'visible'});
+   await layout();
+   if(p==='settings'){
+    await page.locator('#openOps').click();
+    await page.locator('#opsPage').waitFor({state:'visible'});
+    await page.locator('#opsMetrics .diag-cell').first().waitFor();
+    await page.locator('#keyRows .eventrow').first().waitFor();
+    await layout();
+    await page.screenshot({path:'test-screenshots/operations-'+width+'.png'});
+    await page.locator('#opsDays').selectOption('30');
+    await page.locator('#opsStats .diag-cell').first().waitFor();
+    await page.locator('#hostingDomain').fill('gateway.example.test');await page.locator('#hostingPlan').click();await page.locator('#hostingInstructions').filter({hasText:'APP_PUBLIC_URL=https://gateway.example.test'}).waitFor();await layout();
+   }
+  }
+  await page.locator('#threadList .chatrow').first().click();
+  await page.locator('#messageList .bubble').first().waitFor();
+  await layout();
+  await page.locator('#chatTools summary').click();
+  await page.locator('#nativeShare').waitFor({state:'visible'});
+  await page.locator('#chatTools summary').click();
+  await page.screenshot({path:'test-screenshots/inbox-'+width+'.png'});
+  await page.locator('#theme').click();await layout();
+  await page.screenshot({path:'test-screenshots/inbox-dark-'+width+'.png'});
+  assert.deepEqual(errors,[],'runtime JavaScript errors at '+width);
+  await page.close();
+ }
+ console.log('Responsive dashboard fixture passed at five viewport sizes');
+}finally{await browser.close();await new Promise(r=>server.close(r))}

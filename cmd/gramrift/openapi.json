@@ -1,0 +1,1745 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "GramRift API",
+    "version": "0.1.0-experimental",
+    "description": "Instagram DM gateway. All private endpoints require Basic Auth; live protocol compatibility varies. Select an independent account with X-GramRift-Profile (default if omitted)."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "security": [
+    {
+      "basicAuth": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "basicAuth": {
+        "type": "http",
+        "scheme": "basic"
+      }
+    }
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Health",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "202": {
+            "description": "Accepted asynchronously"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Current state does not permit this operation"
+          },
+          "502": {
+            "description": "Upstream failure or unknown outcome"
+          }
+        },
+        "security": []
+      }
+    },
+    "/app/status": {
+      "get": {
+        "summary": "Connection status",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "202": {
+            "description": "Accepted asynchronously"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Current state does not permit this operation"
+          },
+          "502": {
+            "description": "Upstream failure or unknown outcome"
+          }
+        }
+      }
+    },
+    "/app/info": {
+      "get": {
+        "summary": "Gateway information",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "202": {
+            "description": "Accepted asynchronously"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Current state does not permit this operation"
+          },
+          "502": {
+            "description": "Upstream failure or unknown outcome"
+          }
+        }
+      }
+    },
+    "/app/login": {
+      "post": {
+        "summary": "Launch Instagram login",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "202": {
+            "description": "Accepted asynchronously"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Current state does not permit this operation"
+          },
+          "502": {
+            "description": "Upstream failure or unknown outcome"
+          }
+        }
+      }
+    },
+    "/app/reconnect": {
+      "post": {
+        "summary": "Reconnect",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "202": {
+            "description": "Accepted asynchronously"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Current state does not permit this operation"
+          },
+          "502": {
+            "description": "Upstream failure or unknown outcome"
+          }
+        }
+      }
+    },
+    "/app/disconnect": {
+      "post": {
+        "summary": "Disconnect",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "202": {
+            "description": "Accepted asynchronously"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Current state does not permit this operation"
+          },
+          "502": {
+            "description": "Upstream failure or unknown outcome"
+          }
+        }
+      }
+    },
+    "/app/session": {
+      "get": {
+        "summary": "Session metadata",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "202": {
+            "description": "Accepted asynchronously"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Current state does not permit this operation"
+          },
+          "502": {
+            "description": "Upstream failure or unknown outcome"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove local session",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "202": {
+            "description": "Accepted asynchronously"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Current state does not permit this operation"
+          },
+          "502": {
+            "description": "Upstream failure or unknown outcome"
+          }
+        }
+      }
+    },
+    "/app/session/validate": {
+      "post": {
+        "summary": "Validate session",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "202": {
+            "description": "Accepted asynchronously"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Current state does not permit this operation"
+          },
+          "502": {
+            "description": "Upstream failure or unknown outcome"
+          }
+        }
+      }
+    },
+    "/chats": {
+      "get": {
+        "summary": "Inbox",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "202": {
+            "description": "Accepted asynchronously"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Current state does not permit this operation"
+          },
+          "502": {
+            "description": "Upstream failure or unknown outcome"
+          }
+        }
+      }
+    },
+    "/chats/page": {
+      "get": {
+        "summary": "Older inbox entries",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "202": {
+            "description": "Accepted asynchronously"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Current state does not permit this operation"
+          },
+          "502": {
+            "description": "Upstream failure or unknown outcome"
+          }
+        },
+        "parameters": [
+          {
+            "name": "mailbox_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/chat/{key}/messages": {
+      "get": {
+        "summary": "Recent messages",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "202": {
+            "description": "Accepted asynchronously"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Current state does not permit this operation"
+          },
+          "502": {
+            "description": "Upstream failure or unknown outcome"
+          }
+        },
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/chat/{fbid}/history": {
+      "get": {
+        "summary": "Older messages",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "202": {
+            "description": "Accepted asynchronously"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Current state does not permit this operation"
+          },
+          "502": {
+            "description": "Upstream failure or unknown outcome"
+          }
+        },
+        "parameters": [
+          {
+            "name": "fbid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/send/message": {
+      "post": {
+        "summary": "Send text",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "202": {
+            "description": "Accepted asynchronously"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Current state does not permit this operation"
+          },
+          "502": {
+            "description": "Upstream failure or unknown outcome"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "chat_id": "",
+                "message": "",
+                "reply_to_message_id": ""
+              }
+            }
+          }
+        }
+      }
+    },
+    "/send/media": {
+      "post": {
+        "summary": "Send media",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "202": {
+            "description": "Accepted asynchronously"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Current state does not permit this operation"
+          },
+          "502": {
+            "description": "Upstream failure or unknown outcome"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "thread_fbid",
+                  "file"
+                ],
+                "properties": {
+                  "thread_fbid": {
+                    "type": "string"
+                  },
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "voice": {
+                    "type": "boolean"
+                  },
+                  "reply_to_message_id": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/chat/read": {
+      "post": {
+        "summary": "Mark read",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "202": {
+            "description": "Accepted asynchronously"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Current state does not permit this operation"
+          },
+          "502": {
+            "description": "Upstream failure or unknown outcome"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "chat_id": "",
+                "message_id": ""
+              }
+            }
+          }
+        }
+      }
+    },
+    "/chat/mute": {
+      "post": {
+        "summary": "Mute/unmute",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "202": {
+            "description": "Accepted asynchronously"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Current state does not permit this operation"
+          },
+          "502": {
+            "description": "Upstream failure or unknown outcome"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "thread_fbid": "",
+                "seconds": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app/events": {
+      "get": {
+        "summary": "Recent events",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "202": {
+            "description": "Accepted asynchronously"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Current state does not permit this operation"
+          },
+          "502": {
+            "description": "Upstream failure or unknown outcome"
+          }
+        }
+      }
+    },
+    "/app/events/{id}/retry": {
+      "post": {
+        "summary": "Retry failed delivery",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "202": {
+            "description": "Accepted asynchronously"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Current state does not permit this operation"
+          },
+          "502": {
+            "description": "Upstream failure or unknown outcome"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/app/webhook/test": {
+      "post": {
+        "summary": "Test webhook",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "202": {
+            "description": "Accepted asynchronously"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Current state does not permit this operation"
+          },
+          "502": {
+            "description": "Upstream failure or unknown outcome"
+          }
+        }
+      }
+    },
+    "/app/settings": {
+      "get": {
+        "summary": "Get settings",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "202": {
+            "description": "Accepted asynchronously"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Current state does not permit this operation"
+          },
+          "502": {
+            "description": "Upstream failure or unknown outcome"
+          }
+        }
+      },
+      "put": {
+        "summary": "Save settings",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "202": {
+            "description": "Accepted asynchronously"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Current state does not permit this operation"
+          },
+          "502": {
+            "description": "Upstream failure or unknown outcome"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "host": "127.0.0.1",
+                "port": 18743,
+                "basic_auth": "",
+                "ui_enabled": true,
+                "chrome": "",
+                "auto_reconnect": true,
+                "webhook_url": "",
+                "webhook_secret": "",
+                "webhook_events": [
+                  "message"
+                ],
+                "include_outgoing": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app/settings/webhook-secret": {
+      "post": {
+        "summary": "Reveal webhook secret",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "202": {
+            "description": "Accepted asynchronously"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Current state does not permit this operation"
+          },
+          "502": {
+            "description": "Upstream failure or unknown outcome"
+          }
+        }
+      }
+    },
+    "/user/{username}": {
+      "get": {
+        "summary": "Resolve a single Instagram username",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Confirmed profile"
+          },
+          "502": {
+            "description": "Lookup unavailable"
+          }
+        }
+      }
+    },
+    "/send/new": {
+      "post": {
+        "summary": "Send text to an explicitly confirmed Instagram recipient",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "username": "",
+                "recipient_id": "",
+                "message": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Confirmed send"
+          },
+          "502": {
+            "description": "Send not confirmed"
+          }
+        }
+      }
+    },
+    "/app/profiles": {
+      "get": {
+        "summary": "List isolated local Instagram profiles",
+        "responses": {
+          "200": {
+            "description": "Profiles"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create an isolated account profile",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "label": "My account"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Profile created"
+          }
+        }
+      }
+    },
+    "/app/profile/settings": {
+      "get": {
+        "summary": "Selected additional account settings",
+        "responses": {
+          "200": {
+            "description": "Account settings without secrets"
+          }
+        }
+      },
+      "put": {
+        "summary": "Update selected additional account webhook and reconnect settings",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "label": "My account",
+                "webhook_url": "",
+                "webhook_secret": "",
+                "webhook_events": [
+                  "message"
+                ],
+                "include_outgoing": false,
+                "auto_reconnect": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved"
+          }
+        }
+      }
+    },
+    "/app/diagnostics": {
+      "get": {
+        "summary": "Current profile protocol telemetry",
+        "responses": {
+          "200": {
+            "description": "Sanitized connection diagnostics"
+          }
+        }
+      }
+    },
+    "/app/transport": {
+      "get": {
+        "summary": "Selected messaging transport mode",
+        "responses": {
+          "200": {
+            "description": "Mode"
+          }
+        }
+      },
+      "put": {
+        "summary": "Change transport while disconnected",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "dgw",
+                      "iris",
+                      "auto"
+                    ]
+                  }
+                }
+              },
+              "example": {
+                "mode": "dgw"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved"
+          }
+        }
+      }
+    },
+    "/chat/iris-action": {
+      "post": {
+        "summary": "Experimental acknowledged Iris typing, text reaction or post/reel share",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "chat_id": "",
+                "action": "typing",
+                "active": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Action acknowledged"
+          },
+          "502": {
+            "description": "Unavailable or ambiguous outcome"
+          }
+        }
+      }
+    },
+    "/chat/{key}/reconcile": {
+      "get": {
+        "summary": "Read-only comparison of recent history and journal",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "minutes",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1440,
+              "default": 30
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bounded comparison; no message replay"
+          }
+        }
+      }
+    },
+    "/app/deployment": {
+      "get": {
+        "summary": "Local deployment capabilities",
+        "responses": {
+          "200": {
+            "description": "Remote browser availability"
+          }
+        }
+      }
+    },
+    "/chat/message-action": {
+      "post": {
+        "summary": "Experimental edit, unsend or GraphQL reaction",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "action": "reaction",
+                "chat_id": "",
+                "message_id": "",
+                "emoji": "❤️"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response received; verify resulting state"
+          },
+          "502": {
+            "description": "Rejected or outcome unconfirmed"
+          }
+        }
+      }
+    },
+    "/send/forward-text": {
+      "post": {
+        "summary": "Forward text with source attribution",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "source_chat_id": "",
+                "destination_chat_id": "",
+                "text": "",
+                "is_from_me": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response received; verify resulting state"
+          },
+          "502": {
+            "description": "Rejected or outcome unconfirmed"
+          }
+        }
+      }
+    },
+    "/chat/group-action": {
+      "post": {
+        "summary": "Experimental create, rename, add or remove group participant",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "action": "create",
+                "recipient_ids": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response received; verify resulting state"
+          },
+          "502": {
+            "description": "Rejected or outcome unconfirmed"
+          }
+        }
+      }
+    },
+    "/app/protocol": {
+      "get": {
+        "summary": "Get selected account protocol registry",
+        "responses": {
+          "200": {
+            "description": "Registry"
+          }
+        }
+      },
+      "put": {
+        "summary": "Replace document registry while disconnected",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "version": "reviewed-version",
+                "documents": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Restore built-in registry",
+        "responses": {
+          "200": {
+            "description": "Defaults"
+          }
+        }
+      }
+    },
+    "/app/profiles/{id}/archive": {
+      "post": {
+        "summary": "Archive or restore additional account profile (retains data)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "archived": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated"
+          }
+        }
+      }
+    },
+    "/chats/requests": {
+      "get": {
+        "summary": "Experimental pending inbox",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pending requests"
+          }
+        }
+      }
+    },
+    "/chat/request/approve": {
+      "post": {
+        "summary": "Explicitly approve one pending request",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "thread_id": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Approved"
+          }
+        }
+      }
+    },
+    "/chat/{thread}/receipts": {
+      "get": {
+        "summary": "Fetch exact last seen item IDs",
+        "parameters": [
+          {
+            "name": "thread",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Receipt map"
+          }
+        }
+      }
+    },
+    "/chat/request/decline": {
+      "post": {
+        "summary": "Decline and hide a pending request",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "thread_id": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Confirmed response"
+          },
+          "502": {
+            "description": "Not confirmed or unsupported"
+          }
+        }
+      }
+    },
+    "/send/native-share": {
+      "post": {
+        "summary": "Experimental story or cutout sticker share",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "thread_id": "",
+                "kind": "story",
+                "media_id": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Confirmed response"
+          },
+          "502": {
+            "description": "Not confirmed or unsupported"
+          }
+        }
+      }
+    },
+    "/send/forward-media": {
+      "post": {
+        "summary": "Forward a known existing attachment",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "source_chat_id": "",
+                "destination_chat_id": "",
+                "attachment_id": "",
+                "is_from_me": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Confirmed response"
+          },
+          "502": {
+            "description": "Not confirmed or unsupported"
+          }
+        }
+      }
+    },
+    "/app/profiles/{id}": {
+      "delete": {
+        "summary": "Permanently delete an archived additional profile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "confirmation": "exact-profile-id"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Deleted"
+          },
+          "409": {
+            "description": "Not archived or worker not stopped"
+          }
+        }
+      }
+    },
+    "/app/recovery": {
+      "get": {
+        "summary": "Read opt-in bounded recovery setting",
+        "responses": {
+          "200": {
+            "description": "Recovery setting"
+          }
+        }
+      },
+      "put": {
+        "summary": "Enable or disable recent text event recovery",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "example": {
+                "enabled": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved"
+          }
+        }
+      }
+    },
+    "/app/operations": {
+      "get": {
+        "summary": "Server metrics and health settings",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          }
+        }
+      },
+      "put": {
+        "summary": "Update monitoring settings",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "health_minutes": 15,
+                "log_hours": 24
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app/audit": {
+      "get": {
+        "summary": "Recent metadata-only audit log",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          }
+        }
+      }
+    },
+    "/app/statistics": {
+      "get": {
+        "summary": "Historical delivery counts",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          }
+        }
+      }
+    },
+    "/app/backup/database": {
+      "get": {
+        "summary": "Download SQLite snapshot",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          }
+        }
+      }
+    },
+    "/app/keys": {
+      "get": {
+        "summary": "List scoped API keys",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create scoped API key",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "label": "Chatbot",
+                "profile": "default",
+                "scope": "send"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app/keys/{id}": {
+      "delete": {
+        "summary": "Revoke key",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/app/alerts": {
+      "get": {
+        "summary": "Current local connection alerts",
+        "responses": {
+          "200": {
+            "description": "Alerts"
+          }
+        }
+      }
+    },
+    "/app/backup/import": {
+      "post": {
+        "summary": "Restore history into a separate archived profile",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file",
+                  "label"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "label": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Archived profile imported"
+          }
+        }
+      }
+    },
+    "/app/maintenance": {
+      "get": {
+        "summary": "Maintenance settings",
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      },
+      "put": {
+        "summary": "Configure alerts and backup schedule",
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "alert_url": "",
+                "backup_hours": 24,
+                "keep": 3
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app/maintenance/alert-secret": {
+      "post": {
+        "summary": "Reveal alert signing secret",
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/app/maintenance/test-alert": {
+      "post": {
+        "summary": "Test operations webhook",
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/app/maintenance/backups": {
+      "get": {
+        "summary": "List local snapshots",
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create local snapshot",
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/app/maintenance/backups/{name}": {
+      "get": {
+        "summary": "Download snapshot",
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/app/access": {
+      "get": {
+        "summary": "Current dashboard role and profile",
+        "responses": {
+          "200": {
+            "description": "Access"
+          }
+        }
+      }
+    },
+    "/app/operators": {
+      "get": {
+        "summary": "List restricted dashboard logins",
+        "responses": {
+          "200": {
+            "description": "Accounts"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create restricted dashboard login",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "label": "Support",
+                "role": "operator",
+                "profile": "default"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Login and one-time generated password"
+          }
+        }
+      }
+    },
+    "/app/operators/{name}": {
+      "delete": {
+        "summary": "Revoke dashboard login",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Revoked"
+          }
+        }
+      }
+    },
+    "/app/hosting": {
+      "get": {
+        "summary": "Read configured hosting mode",
+        "responses": {
+          "200": {
+            "description": "Hosting configuration"
+          }
+        }
+      }
+    },
+    "/app/auto-read": {
+      "get": {
+        "summary": "Read server auto-read preference",
+        "responses": {
+          "200": {
+            "description": "Preference"
+          }
+        }
+      },
+      "put": {
+        "summary": "Enable/disable opt-in bounded incoming-message auto-read",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved"
+          }
+        }
+      }
+    }
+  }
+}

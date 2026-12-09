@@ -33,6 +33,7 @@ func (s Settings) Validate()error{
  if s.Host!="127.0.0.1"&&s.Host!="localhost"&&s.Host!="::1"{return errors.New("host must be loopback")}
  if s.Port<1024||s.Port>65535{return errors.New("port must be between 1024 and 65535")}
  if _,e:=parseAuth(s.Auth);e!=nil{return e}
+ if e:=validatePublicAuth(s.Auth);e!=nil{return e}
  if _,e:=webhook.NewFilter(s.WebhookEvents,strconv.FormatBool(s.IncludeOutgoing));e!=nil{return e}
  if e:=webhook.Validate(s.WebhookURL,s.WebhookSecret);e!=nil{return e}
  if s.WebhookSecret!=""&&len(s.WebhookSecret)<32{return errors.New("webhook secret must contain at least 32 characters")}
