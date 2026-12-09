@@ -32,7 +32,7 @@ func(k *keyStore) match(token string)(appKey,bool){
 }
 func keyAllowed(a appKey,r *http.Request)bool{
  p:=r.URL.Path;if path.Clean(p)!=p||strings.Contains(p,"\\"){return false};path:=p
- if r.Method=="GET"{switch path{case "/app/status","/app/info","/app/events","/app/event-feed","/chats","/chats/page","/api/v1/status","/api/v1/inbox","/api/v1/events":return true};return strings.HasPrefix(path,"/chat/")&&(strings.HasSuffix(path,"/messages")||strings.HasSuffix(path,"/history"))||strings.HasPrefix(path,"/api/v1/threads/")}
+ if r.Method=="GET"{switch path{case "/app/status","/app/info","/app/events","/app/event-feed","/chats","/chats/page","/api/v1/status","/api/v1/inbox","/api/v1/events":return true};return strings.HasPrefix(path,"/media/")||strings.HasPrefix(path,"/messages/")||strings.HasPrefix(path,"/chat/")&&(strings.HasSuffix(path,"/messages")||strings.HasSuffix(path,"/history"))||strings.HasPrefix(path,"/api/v1/threads/")}
  if r.Method=="POST"&&a.Scope=="send"{switch path{case "/send/message","/send/media","/api/v1/messages/text":return true}}
  return false
 }

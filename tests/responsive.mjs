@@ -21,6 +21,7 @@ const fixtures={
  '/app/keys':[{id:'fixture',label:'Synthetic application',profile:'default',scope:'read'}],
  '/app/audit':[{at:new Date(now).toISOString(),profile:'default',event:'session_state',status:'CONNECTED'}],
  '/app/alerts':[],
+ '/app/media/settings':{profile:'default',used_bytes:1048576,settings:{auto_download:false,types:['image','audio','video','gif','sticker'],max_mb:25,quota_mb:512,retention_days:7}},
  '/app/alerts/history':[{id:'fixture-alert',profile:'default',status:'PROTOCOL_INCOMPATIBLE',severity:'error',title:'Protocol incompatibility',detail:'Unexpected protocol response',guidance:'Review diagnostics',at:new Date(now-5000).toISOString(),resolved_at:new Date(now).toISOString(),resolution:'Connected state observed',evidence:{transport:'DGW'}}],
  '/app/statistics':{events:2,received:1,sent:1,delivered:2,pending:0,failed:0,skipped:0},
  '/app/status':status,
@@ -71,14 +72,14 @@ try{
    assert.ok(b.active.scroll<=b.active.client+2,'horizontal content overflow '+width);
   }
   await layout();
-  assert.equal(await page.locator('.topnav .navbtn:visible').count(),9);
+  assert.equal(await page.locator('.topnav .navbtn:visible').count(),10);
   assert.equal(await page.locator('.kpi-grid .kpi').count(),3);
   assert.ok(await page.locator('#sentLine').getAttribute('points'));
   await page.screenshot({path:'test-screenshots/overview-'+width+'.png'});
   await page.locator('#overviewCompose').click();
   await page.locator('#newDialog').waitFor({state:'visible'});
   await page.locator('#recipientUsername').fill('sample.test');await page.locator('#lookupRecipient').click();await page.locator('#recipientResult .recipient-info').filter({hasText:'@sample.test'}).waitFor();assert.equal(await page.locator('#sendNew').isEnabled(),true);await page.locator('#recipientUsername').fill('changed.test');assert.equal(await page.locator('#sendNew').isEnabled(),false);await page.locator('#recipientUsername').fill('sample.test');await page.locator('#lookupRecipient').click();await page.locator('#recipientResult .recipient-info').filter({hasText:'@sample.test'}).waitFor();await page.screenshot({path:'test-screenshots/new-message-'+width+'.png'});await page.locator('#closeNew').click();
-  for(const p of ['profilesPage','webhooksPage','eventsPage','apiPage','settings','chats']){
+  for(const p of ['profilesPage','webhooksPage','mediaPage','eventsPage','apiPage','settings','chats']){
    await page.locator('.navbtn[data-page="'+p+'"]').click();
    await page.locator('#'+p).waitFor({state:'visible'});
    await layout();
@@ -91,6 +92,7 @@ try{
     assert.equal(await page.locator('#hookReaction').isChecked(),true);
     await page.screenshot({path:'test-screenshots/webhooks-'+width+'.png'});
    }
+   if(p==='mediaPage'){await page.locator('#mediaSave:enabled').waitFor();assert.equal(await page.locator('#mediaMax').inputValue(),'25');assert.equal(await page.locator('#mediaTypeimage').isChecked(),true);await page.screenshot({path:'test-screenshots/media-'+width+'.png'});}
    if(p==='settings'){
     assert.equal(await page.locator('#accentColor').count(),0);
     assert.equal(await page.locator('#appearanceMode').count(),0);

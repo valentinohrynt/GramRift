@@ -175,3 +175,54 @@ Recipient lookup uses the authenticated web profile endpoint and verifies the ex
 Normalized JPEG and MP4 audio use the Instagram raw web upload route before the existing attachment mutation. The public `/send/media` contract is unchanged. No automatic second upload or send is attempted on failure. This route remains experimental until live verification.
 
 GET `/app/event-feed` is an authenticated, profile-scoped local journal cursor feed. With no `after` parameter it returns the current cursor and no historical events. `?after=CURSOR` returns up to 100 ordered `{cursor,event}` entries with `account_id`, final cursor and `reset` (true if the requested cursor is ahead of the journal). Cursors are strings. The dashboard polls this local endpoint about once per second and reconciles visible inbox/history periodically, without sending new Instagram requests for each poll. WebSocket remains available for integrations. The composer supports attachment plus accompanying text in one action: two separate acknowledged sends, not a native media caption. If text fails after attachment acknowledgement, the attachment is cleared to prevent duplicate uploads.
+
+
+## Incoming media and normalized message context (schema v2)
+
+New DGW, Iris and supported history-recovery message events add fields to the existing signed webhook. Schema v2 adds top-level platform=instagram and profile_id (actual local profile ID); legacy session_id remains default for compatibility. Legacy fields and signature/deduplication contract remain unchanged. Previously recorded events are not retroactively enriched. All message IDs remain strings.
+
+~~~json
+{
+  "event": "message",
+  "device_id": "123",
+  "session_id": "default",
+  "profile_id": "default",
+  "platform": "instagram",
+  "event_id": "123:message.received:mid.123",
+  "payload": {
+    "schema_version": 2,
+    "platform": "instagram",
+    "message_id": "mid.123",
+    "chat_id": "789",
+    "sender_id": "321",
+    "is_from_me": false,
+    "type": "image",
+    "body": "",
+    "attachments": [{
+      "id": "<64-hex-character attachment ID>",
+      "type": "image",
+      "source_url": "<observed Instagram CDN URL>",
+      "download_url": "/media/<attachment ID>"
+    }],
+    "reply_to": null,
+    "links": []
+  }
+}
+~~~
+
+The type may be text, image, audio (including voice notes), video, gif, sticker, link, share, reel, story, ephemeral or unknown. Attachments are extracted from recognized upstream containers; MIME and dimensions are included only if upstream supplies them. Media access remains subject to upstream availability. Recognized view-once, vanishing or ephemeral payloads are not downloaded. Unsupported schemas and missing fields are not fabricated. Shared Instagram content provides observed metadata only, not arbitrary post/reel/story scraping. Text links are extracted but never automatically opened. Link preview/share data appears in the optional share object.
+
+reply_to includes the explicitly observed reference ID and, when available, embedded quoted text/media or matching journal context from the same account and conversation. available=false means context is missing; use the lookup API if possible. Exact media, reply and share schema coverage requires live acceptance.
+
+### Media and message API
+
+Use an administrator Basic Auth credential or account-scoped Bearer read/send key. Select the profile with X-GramRift-Profile. Resolve relative download_url against your configured gateway base URL, not against the webhook receiver. Do not send the gateway key to CDN URLs. Treat source_url and all message content as private.
+
+- GET /media/{id}: cached bytes or bounded on-demand download of a journaled/explicitly looked-up attachment. 404 when the attachment is not known to the selected account; 409 for unavailable, expired, disabled, busy, oversized or quota-limited media. The response Content-Type is based on validated bytes. No arbitrary URL parameter, redirects, credentials or private network destinations.
+- GET /messages/{id}: lookup by observed message ID or item ID, account scoped. If absent, optionally provide ?thread_key=KNOWN_KEY to search up to the latest 20 upstream entries in that thread, without emitting a new webhook. A successful history lookup indexes its observed attachments. No exhaustive history search or guessing of identifiers.
+- GET /app/media/settings and PUT /app/media/settings: admin only, selected profile. Fields: auto_download (default false), types (image/audio/video/gif/sticker), max_mb (1–50, default 25), quota_mb (up to 2048, default 512, at least max_mb), retention_days (0–90, default 7; zero means no time limit).
+- DELETE /app/media/cache: admin only; clears binary cache, retains journal metadata. Clearing cache does not erase private message URLs in the journal.
+
+Automatic download is opt-in and asynchronous. Webhook delivery does not wait for cache population. It attempts each eligible incoming reference once, with bounded concurrency, and pauses on CDN rate limits. On-demand access uses the same type, size, quota and retention limits even if auto-download is disabled. Media is deduplicated by content hash per account within the profile database. Retention removes cached bytes, not journal metadata; SQLite allocation and existing backups may retain data. Database snapshots now may contain private binary media and require secure storage. The cache is not a substitute for access control or retention at the external chatbot.
+
+GramRift does not transcribe, interpret, execute links, or auto-reply. External AI integrations must separately handle explicit consent, safe link processing, model context and idempotent responses.

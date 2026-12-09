@@ -121,7 +121,7 @@ Visit [GitHub Releases](https://github.com/valentinohrynt/GramRift/releases) for
 
 ## Dashboard
 
-All nine primary pages are accessible from the top navigation. See the [complete dashboard guide](docs/DASHBOARD.md) and [documentation website](https://valentinohrynt.github.io/GramRift/).
+All ten primary pages are accessible from the top navigation. See the [complete dashboard guide](docs/DASHBOARD.md) and [documentation website](https://valentinohrynt.github.io/GramRift/).
 
 | Page | Purpose |
 | --- | --- |
@@ -129,6 +129,7 @@ All nine primary pages are accessible from the top navigation. See the [complete
 | Inbox | Conversations, composer, message actions, requests, preferences and gallery |
 | Accounts | Profile lifecycle, selection and account settings |
 | Webhooks | Per-account URL destinations, signing, event subscriptions and delivery test |
+| Media | Incoming media settings, storage quota, retention and cache |
 | Events | Journal, delivery outcomes and dead-letter retries |
 | API | API explorer and Swagger |
 | Settings | Gateway, authentication, connection and default account preferences |

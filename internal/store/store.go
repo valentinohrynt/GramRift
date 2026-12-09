@@ -25,6 +25,9 @@ func Open(path string)(*Store,error){
  "PRAGMA journal_mode=WAL","PRAGMA busy_timeout=5000",
  "CREATE TABLE IF NOT EXISTS cursors(account TEXT PRIMARY KEY, seq INTEGER NOT NULL, snapshot INTEGER NOT NULL)",
  "CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY, account TEXT NOT NULL, kind TEXT NOT NULL, created INTEGER NOT NULL, body TEXT NOT NULL, target TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next INTEGER NOT NULL DEFAULT 0, delivered INTEGER NOT NULL DEFAULT 0, dead INTEGER NOT NULL DEFAULT 0)",
+ "CREATE TABLE IF NOT EXISTS media_refs(account TEXT NOT NULL,id TEXT NOT NULL,kind TEXT NOT NULL,url TEXT NOT NULL,created INTEGER NOT NULL,incoming INTEGER NOT NULL,attempted INTEGER NOT NULL DEFAULT 0,hash TEXT NOT NULL DEFAULT '',PRIMARY KEY(account,id))",
+ "CREATE TABLE IF NOT EXISTS media_blobs(account TEXT NOT NULL,hash TEXT NOT NULL,mime TEXT NOT NULL,bytes BLOB NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(account,hash))",
+ "CREATE INDEX IF NOT EXISTS media_pending ON media_refs(account,incoming,attempted,created)",
  "CREATE INDEX IF NOT EXISTS events_delivery ON events(delivered,dead,next,created)",
  "CREATE INDEX IF NOT EXISTS events_message_alias ON events(account,json_extract(body,'$.data.message_id')) WHERE kind IN ('message.received','message.sent')",
  "CREATE INDEX IF NOT EXISTS events_item_alias ON events(account,json_extract(body,'$.data.item_id')) WHERE kind IN ('message.received','message.sent')",
@@ -49,11 +52,12 @@ func (s *Store) Save(ctx context.Context,account string,seq,snapshot int64,id,ki
   }}
  }
  if id!=""{
+  if m,ok:=data.(map[string]any);ok&&(kind=="message.received"||kind=="message.sent"){if e=resolveJournalReply(ctx,tx,account,m);e!=nil{return e}}
   b,e:=json.Marshal(map[string]any{"id":id,"event":kind,"account_id":account,"timestamp":time.Now().UTC().Format(time.RFC3339Nano),"data":data});if e!=nil{return e}
   res,e:=tx.ExecContext(ctx,"INSERT OR IGNORE INTO events(id,account,kind,created,body,target,next) VALUES(?,?,?,?,?,?,?)",id,account,kind,time.Now().UnixMilli(),string(b),"",time.Now().Unix());if e!=nil{return e}
   inserted,e:=res.RowsAffected();if e!=nil{return e}
   // Only snapshot destinations on the first observation of an event.
-  if inserted==1{for _,url:=range Targets(target){if _,e=tx.ExecContext(ctx,"INSERT INTO webhook_deliveries(event_id,target,next) VALUES(?,?,?)",id,url,time.Now().Unix());e!=nil{return e}}}
+  if inserted==1{if kind=="message.received"||kind=="message.sent"{if e=indexMedia(ctx,tx,account,string(b),kind=="message.received");e!=nil{return e}};for _,url:=range Targets(target){if _,e=tx.ExecContext(ctx,"INSERT INTO webhook_deliveries(event_id,target,next) VALUES(?,?,?)",id,url,time.Now().Unix());e!=nil{return e}}}
  }
  if seq>0{_,e=tx.ExecContext(ctx,"INSERT INTO cursors(account,seq,snapshot) VALUES(?,?,?) ON CONFLICT(account) DO UPDATE SET seq=excluded.seq,snapshot=excluded.snapshot WHERE excluded.seq>=cursors.seq",account,seq,snapshot);if e!=nil{return e}}
  return tx.Commit()

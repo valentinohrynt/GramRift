@@ -104,7 +104,7 @@ type profileContextKey struct{}
 
 func(p *profileManager) startWorker(v *runtimeProfile){
  ctx,cancel:=context.WithCancel(p.root);v.workerCancel=cancel;done:=make(chan struct{});v.workerDone=done
- go func(){defer close(done);webhook.RunDynamic(ctx,v.s,func()(string,string,webhook.Filter){c:=v.get();f,_:=webhook.NewFilter(c.Events,strconv.FormatBool(c.Outgoing));if c.Archived{return "",c.Secret,f};return c.URL,c.Secret,f})}()
+ go func(){defer close(done);webhook.RunDynamic(ctx,v.s,func()(string,string,webhook.Filter){c:=v.get();f,_:=webhook.NewFilter(c.Events,strconv.FormatBool(c.Outgoing));if c.Archived{return "",c.Secret,f};return c.URL,c.Secret,f},v.id)}()
 }
 func(p *profileManager) archive(id string,archive bool)error{
  if id=="default"||!profileID.MatchString(id){return errors.New("only additional profiles can be archived")}

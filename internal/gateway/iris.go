@@ -44,7 +44,7 @@ func(g *Gateway) runIris(ctx context.Context,c *instagram.Client,s instagram.Ses
       uid:=instagram.Str(raw["user_id"]);if uid==""{return instagram.ErrDrift}
       event="message.received";if uid==s.AccountID{event="message.sent"}
       mid:=instagram.Str(raw["message_id"]);if mid!=""{id=mid}
-      data=instagram.Object{"message_id":id,"item_id":match[2],"thread_fbid":thread,"thread_id":thread,"sender_id":uid,"text":instagram.Str(raw["text"]),"timestamp_ms":instagram.Int(raw["timestamp"])/1000,"content_type":instagram.Str(raw["item_type"]),"source":"iris"}
+      body:=map[string]any{"message_id":id,"item_id":match[2],"thread_fbid":thread,"thread_id":thread,"sender_id":uid,"text":instagram.Str(raw["text"]),"timestamp_ms":instagram.Int(raw["timestamp"])/1000,"content_type":instagram.Str(raw["item_type"]),"source":"iris"};instagram.NormalizeMessage(body,raw,s.AccountID);data=body
      }
     }
     eid:="";if event!=""{eid=s.AccountID+":"+event+":"+id}else if extra,body:=extendedIris(op);extra!=""{event=extra;data=body;eid=derivedID(s.AccountID,event,"iris",p.Seq,ordinal,body)}

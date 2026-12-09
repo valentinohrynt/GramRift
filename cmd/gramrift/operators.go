@@ -52,7 +52,7 @@ func(s *operatorStore) match(r *http.Request)(operatorAccount,bool){
 }
 func operatorAllowed(a operatorAccount,r *http.Request)bool{
  p:=r.URL.Path;if p!="/"&&(path.Clean(p)!=p||strings.Contains(p,"\\")){return false}
- if r.Method=="GET"{switch p{case "/","/logo.svg","/icon.webp","/app/access","/app/profiles","/app/status","/app/info","/app/events","/app/event-feed","/chats","/chats/page","/chats/requests","/app/deployment":return true}
+ if r.Method=="GET"{if strings.HasPrefix(p,"/media/")||strings.HasPrefix(p,"/messages/"){return true};switch p{case "/","/logo.svg","/icon.webp","/app/access","/app/profiles","/app/status","/app/info","/app/events","/app/event-feed","/chats","/chats/page","/chats/requests","/app/deployment":return true}
   // Restrict to exact conversation route shapes.
   parts:=strings.Split(strings.Trim(p,"/"),"/");if len(parts)==3&&parts[0]=="chat"{switch parts[2]{case "messages","history","receipts","reconcile":return true}}
   if a.Role=="operator"&&len(parts)==2&&parts[0]=="user"{return true}

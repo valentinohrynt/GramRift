@@ -41,7 +41,8 @@ func NewFilter(raw,outgoing string)(Filter,error){
 }
 func(f Filter) Events()[]string{out:=[]string{};for _,v:=range []string{"message","message.deleted","stream.resnapshot","message.reaction","message.edited","chat.typing","message.read","message.unread"}{if f.allowed[v]{out=append(out,v)}};return out}
 // Format converts durable internal events into the stable public envelope.
-func(f Filter) Format(body string)(string,bool,error){
+func(f Filter) Format(body string)(string,bool,error){return f.format(body,"default")}
+func(f Filter) format(body,profile string)(string,bool,error){
  var raw struct{ID string "json:\"id\"";Event string "json:\"event\"";Account string "json:\"account_id\"";Timestamp string "json:\"timestamp\"";Data map[string]any "json:\"data\""}
  d:=json.NewDecoder(strings.NewReader(body));d.UseNumber()
  if e:=d.Decode(&raw);e!=nil{return "",false,e}
@@ -51,11 +52,11 @@ func(f Filter) Format(body string)(string,bool,error){
  p:=raw.Data;if p==nil{p=map[string]any{}}
  if event=="message"||event=="message.deleted"||event=="message.reaction"||event=="message.edited"||event=="message.read"||event=="chat.typing"||event=="message.unread"{
   p["id"]=p["message_id"];p["chat_id"]=p["thread_fbid"]
-  if event=="message"{p["from"]=p["sender_id"];p["is_from_me"]=raw.Event=="message.sent";p["body"]=p["text"];p["timestamp"]=raw.Timestamp
+  if event=="message"{p["from"]=p["sender_id"];p["is_from_me"]=raw.Event=="message.sent";p["body"]=p["text"];p["timestamp"]=raw.Timestamp;if p["schema_version"]!=nil{p["platform"]="instagram"}
    if n,ok:=p["timestamp_ms"].(json.Number);ok{if ms,e:=n.Int64();e==nil&&ms>0{p["timestamp"]=time.UnixMilli(ms).UTC().Format(time.RFC3339Nano)}}
   }
  }
- b,e:=json.Marshal(map[string]any{"event":event,"device_id":raw.Account,"session_id":"default","event_id":raw.ID,"payload":p});return string(b),true,e
+ envelope:=map[string]any{"event":event,"device_id":raw.Account,"session_id":"default","event_id":raw.ID,"payload":p};if p["schema_version"]!=nil{envelope["profile_id"]=profile;envelope["platform"]="instagram"};b,e:=json.Marshal(envelope);return string(b),true,e
 }
 func httpClient()*http.Client{return &http.Client{Timeout:15*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}}
 func deliver(ctx context.Context,client *http.Client,target,secret,id,body string)error{
@@ -77,14 +78,15 @@ func Test(ctx context.Context,target,secret string)error{
 func Run(ctx context.Context,s *store.Store,target,secret string,filter Filter){
  RunDynamic(ctx,s,func()(string,string,Filter){return target,secret,filter})
 }
-func RunDynamic(ctx context.Context,s *store.Store,configuration func()(string,string,Filter)){
+func RunDynamic(ctx context.Context,s *store.Store,configuration func()(string,string,Filter),profiles ...string){
+ profile:="default";if len(profiles)>0&&profiles[0]!=""{profile=profiles[0]}
  client:=httpClient();t:=time.NewTicker(time.Second);defer t.Stop()
  for {select{case <-ctx.Done():return;case <-t.C:}
   target,secret,filter:=configuration();if target==""{continue}
   d,e:=s.Due(ctx);if e!=nil{if e!=sql.ErrNoRows{log.Print("webhook queue read error")};continue}
   // Never forward historical events to a different target.
   if !store.ContainsTarget(target,d.Target){if e=s.SkipDelivery(ctx,d);e!=nil{log.Print("webhook queue update error")};continue}
-  body,allowed,e:=filter.Format(d.Body)
+  body,allowed,e:=filter.format(d.Body,profile)
   if e==nil&&!allowed{if e=s.SkipDelivery(ctx,d);e!=nil{log.Print("webhook queue update error")};continue}
   ok:=e==nil&&deliver(ctx,client,d.Target,secret,d.ID,body)==nil
   if e=s.Complete(ctx,d,ok);e!=nil{log.Print("webhook queue update error")}

@@ -7,7 +7,7 @@ func(g *Gateway) SetRecovery(enabled bool)error{
  return os.WriteFile(path,[]byte("enabled\n"),0600)
 }
 // RecoverRecent is deliberately bounded. No messages are sent to Instagram.
-// Only explicit text messages with stable IDs and known ownership are journaled.
+// Only messages with stable IDs, known ownership and supported content are journaled.
 func(g *Gateway) recoverRecent(ctx context.Context,c *instagram.Client,account string,since time.Time)(int,error){
  ctx,cancel:=context.WithTimeout(ctx,35*time.Second);defer cancel()
  inbox,e:=c.Inbox(ctx);if e!=nil{return 0,e}
@@ -30,12 +30,13 @@ func(g *Gateway) recoverRecent(ctx context.Context,c *instagram.Client,account s
   for _,edge:=range edges{
    n:=instagram.Obj(instagram.Obj(edge)["node"]);id:=first(n["message_id"],n["id"]);item:=first(n["item_id"])
    ms:=instagram.Int(n["timestamp_ms"]);if id==""||ms<=0||time.UnixMilli(ms).Before(since)||time.UnixMilli(ms).After(time.Now().Add(time.Minute)){continue}
-   content:=instagram.Obj(n["content"]);text:=first(n["text_body"],content["text_body"]);if text==""{continue}
+   content:=instagram.Obj(n["content"]);text:=first(n["text_body"],content["text_body"])
    sender:=instagram.Obj(n["sender"]);uid:=first(sender["igid"],instagram.Obj(sender["user_dict"])["id"]);if uid==""{continue}
    own,known:=n["is_sent_by_viewer"].(bool);if !known{own=uid==account}
    kind:="message.received";if own{kind="message.sent"}
    observed,e:=g.store.ObservedMessage(ctx,account,id,item);if e!=nil{return count,e};if observed{continue}
-   data:=map[string]any{"message_id":id,"item_id":item,"thread_fbid":thread,"sender_id":uid,"text":text,"timestamp_ms":ms,"content_type":"text","source":"history_recovery","recovered":true}
+   data:=map[string]any{"message_id":id,"item_id":item,"thread_fbid":thread,"sender_id":uid,"text":text,"timestamp_ms":ms,"content_type":first(content["__typename"],n["item_type"]),"thread_key":key,"source":"history_recovery","recovered":true}
+   instagram.NormalizeMessage(data,n,account);if data["type"]=="unknown"||data["type"]=="ephemeral"{continue}
    if e=g.store.Save(ctx,account,0,0,account+":"+kind+":"+id,kind,data,g.Target());e!=nil{return count,e};count++
   }
   // Respect a modest pace and stop immediately on cancellation.

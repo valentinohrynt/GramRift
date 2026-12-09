@@ -20,6 +20,10 @@
       "basicAuth": {
         "type": "http",
         "scheme": "basic"
+      },
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
       }
     }
   },
@@ -1760,6 +1764,181 @@
           },
           "400": {
             "description": "Invalid cursor"
+          }
+        }
+      }
+    },
+    "/media/{id}": {
+      "get": {
+        "summary": "Download an observed attachment (profile-scoped)",
+        "description": "Cached or bounded on-demand fetch from an observed Instagram CDN URL. No arbitrary URL fetch.",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Binary attachment",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Attachment not found"
+          },
+          "409": {
+            "description": "Unavailable, expired, busy, quota reached or disabled"
+          }
+        }
+      }
+    },
+    "/messages/{id}": {
+      "get": {
+        "summary": "Look up an observed message or bounded thread history",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "thread_key",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Optional known thread key; searches latest 20 entries when not journaled"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Normalized message or legacy journal event"
+          },
+          "404": {
+            "description": "Not observed or not found"
+          },
+          "502": {
+            "description": "Upstream unavailable"
+          }
+        }
+      }
+    },
+    "/app/media/settings": {
+      "get": {
+        "summary": "Read selected profile media settings and cache usage (admin)",
+        "responses": {
+          "200": {
+            "description": "Media configuration and used bytes"
+          }
+        }
+      },
+      "put": {
+        "summary": "Update selected profile media settings (admin)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "auto_download",
+                  "types",
+                  "max_mb",
+                  "quota_mb",
+                  "retention_days"
+                ],
+                "properties": {
+                  "auto_download": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "types": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "image",
+                        "audio",
+                        "video",
+                        "gif",
+                        "sticker"
+                      ]
+                    },
+                    "uniqueItems": true
+                  },
+                  "max_mb": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50,
+                    "default": 25
+                  },
+                  "quota_mb": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2048,
+                    "default": 512
+                  },
+                  "retention_days": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 90,
+                    "default": 7
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved configuration"
+          },
+          "400": {
+            "description": "Invalid settings"
+          }
+        }
+      }
+    },
+    "/app/media/cache": {
+      "delete": {
+        "summary": "Clear selected profile binary cache (admin)",
+        "responses": {
+          "200": {
+            "description": "Cleared cache"
+          },
+          "409": {
+            "description": "Media worker busy"
           }
         }
       }

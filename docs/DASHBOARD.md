@@ -1,6 +1,6 @@
 # GramRift dashboard guide
 
-GramRift is a self-hosted, experimental Instagram Direct Messaging gateway. The dashboard manages authorized accounts and integrations; it is not an autonomous chatbot. All nine primary pages are in the black top navigation. The interface has a fixed light theme, with a compact gray workspace, white cards, and right-side detail panels on desktop. On mobile, navigation wraps and detail panels fill the viewport.
+GramRift is a self-hosted, experimental Instagram Direct Messaging gateway. The dashboard manages authorized accounts and integrations; it is not an autonomous chatbot. All ten primary pages are in the black top navigation. The interface has a fixed light theme, with a compact gray workspace, white cards, and right-side detail panels on desktop. On mobile, navigation wraps and detail panels fill the viewport.
 
 [Quick start](../README.md#quick-start) · [API reference](API.md) · [Configuration](CONFIGURATION.md) · [Troubleshooting](TROUBLESHOOTING.md)
 
@@ -206,3 +206,7 @@ Keys are encrypted in local storage; protect the data directory and its encrypti
 - Preserve the private data directory during source updates. Stop the running process before pulling and restarting. Never publish data, cookies, secrets or raw journals.
 
 Read [Troubleshooting](TROUBLESHOOTING.md), [Host maintenance](HOST-MAINTENANCE.md) and [Live acceptance](LIVE-ACCEPTANCE.md) before production use.
+
+## Incoming media
+
+Open **Media** directly from the top navigation, select the Instagram account, configure auto-download, media types, maximum file size, per-profile cache quota and retention, then Save media settings. Auto-download is off by default. Authorized integrations can request allowed attachments on demand. Clear media cache removes cached binaries, not message metadata or existing backups. See [API reference](API.md#incoming-media-and-normalized-message-context-schema-v2) for payloads, replies, links, lookup and authenticated download. No AI is run by the media gateway.

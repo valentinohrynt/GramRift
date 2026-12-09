@@ -66,3 +66,7 @@ The default profile uses the root data directory; additional profiles are stored
 Do not copy an active SQLite database as a full backup. Use the snapshot UI for journal data or stop the gateway and follow the encrypted host backup guide. Keep a separate secure copy of deployment configuration. Never share raw session or browser files, signing secrets, database dumps or private message data.
 
 For invalid saved server settings, stop the gateway, securely move `settings.json` aside, and restart with safe bootstrap configuration. Do not delete the session/database to fix a settings-only issue.
+
+## Incoming media configuration
+
+Configure per profile in the Media dashboard, or GET/PUT /app/media/settings. Persistent settings are stored in media-settings.json. Default: auto_download=false; types=image,audio,video,gif,sticker; max_mb=25; quota_mb=512; retention_days=7. No environment variables are required. Limits are in MiB; retention 0 disables time-based cleanup, not quota. See [API reference](API.md#incoming-media-and-normalized-message-context-schema-v2).
