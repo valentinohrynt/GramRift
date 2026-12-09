@@ -38,3 +38,7 @@ Verify comment callback challenge, HMAC rejection, account matching, replay dedu
 ### Commerce acceptance
 
 With an authorized professional test account, publish a test post, comment with a purchase enquiry from a consenting tester, verify signed comment.received and its context URL, fetch post and parent context, send one private reply, replay the webhook and repeat the API request (no second upstream send), verify Instagram DM receipt and subsequent permitted conversation. Test missing/expired comment, account mismatch, unknown mutation, multiple links, quoted post and restricted media. Personal-account comment-to-DM, native Story reply, public Story comments, personal automated publishing remain unverified and must not be described as working.
+
+### Web-only commerce acceptance
+
+Use own posts and consenting test users. Verify watcher activation, signed comment event, ownership, sender ID, media download, duplicate poll/restart behavior, explicit customer-request flag, confirmed recipient, ordinary DM receipt and refusal to replay interrupted sends. Verify polling pauses on upstream rejection. Latest-page coverage is limited; no native comment quote/private reply or complete history claim. Do not enable on live accounts until tested.

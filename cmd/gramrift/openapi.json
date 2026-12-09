@@ -2496,6 +2496,158 @@
           }
         }
       }
+    },
+    "/app/web-commerce/settings": {
+      "get": {
+        "summary": "Read web comment watcher configuration",
+        "security": [
+          {
+            "basicAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "State or configuration"
+          },
+          "409": {
+            "description": "Unavailable or unconfirmed"
+          }
+        }
+      },
+      "put": {
+        "summary": "Configure own-post watcher (admin)",
+        "security": [
+          {
+            "basicAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "State or configuration"
+          },
+          "409": {
+            "description": "Unavailable or unconfirmed"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "interval_seconds": {
+                    "type": "integer",
+                    "minimum": 120,
+                    "maximum": 3600
+                  },
+                  "posts": {
+                    "type": "array",
+                    "maxItems": 5,
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/social/web-commerce/comments/{id}": {
+      "get": {
+        "summary": "Read observed comment and post snapshot",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "State or configuration"
+          },
+          "409": {
+            "description": "Unavailable or unconfirmed"
+          }
+        }
+      }
+    },
+    "/social/web-commerce/comments/{id}/dm": {
+      "post": {
+        "summary": "One ordinary DM attempt to an observed commenter who requested contact",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "State or configuration"
+          },
+          "409": {
+            "description": "Unavailable or unconfirmed"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "text",
+                  "confirm",
+                  "customer_requested_dm"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "confirm": {
+                    "type": "boolean"
+                  },
+                  "customer_requested_dm": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

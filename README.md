@@ -217,3 +217,7 @@ The dashboard uses a profile-scoped cursor feed for incoming message, read, reac
 ### Social workspace (dev preview)
 
 Experimental social reads and actions, shared DM media resolver, optional official Meta adapter, scheduled professional publishing and comment moderation. See [API guide](docs/API.md#social-workspace-development-preview). Live compatibility and several consumer features remain outstanding.
+
+### Web-only commerce (dev)
+
+Opt-in own-post comment monitoring, signed context webhooks and ordinary DM delivery to verified commenters who request contact. No Meta Graph API token required. See [API guide](docs/API.md#web-only-commerce-experimental-no-meta-graph-api). Experimental, pending live acceptance.
