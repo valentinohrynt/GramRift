@@ -102,7 +102,7 @@ func(c *Client) queryReferer(ctx context.Context,id,name string,vars Object,refe
 func(c *Client) queryAtPath(ctx context.Context,id,name string,vars Object,referer,path string)(result Object,err error){
  c.mu.Lock();defer c.mu.Unlock()
  probe,_:=ctx.Value(adaptiveProbeKey{}).(bool)
- if !probe&&c.adaptive!=nil{id=c.adaptive.resolve(name,path,id);defer func(){c.adaptive.observe(name,path,id,err)}()}
+ if !probe&&c.adaptive!=nil{id=c.adaptive.resolve(name,path,id);defer func(){c.adaptive.observe(name,path,id,err);c.adaptive.rollbackOnDrift(name,path,id,err)}()}
  if e:=c.refreshTokens(ctx);e!=nil{return nil,e}
  s:=c.sessionLocked();t:=c.tokens;c.req++
  sum:=0;for _,r:=range t["fb_dtsg"]{sum+=int(r)}
