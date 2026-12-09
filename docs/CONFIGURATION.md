@@ -44,11 +44,11 @@ Use [the example configuration](../.env.example) as a native bootstrap template.
 | Chat preferences | Browser-local per profile/account, visible-chat auto-read and Iris auto-typing |
 | Protocol registry | Edit only while disconnected and only with validated protocol observations |
 
-Additional accounts are created under Accounts. Use the top-bar selector to operate on the correct account. The default webhook is global Settings; additional profiles use Accounts. Archive requires disconnecting, and permanent deletion requires an archived additional profile and exact UUID confirmation. Local session deletion is not upstream logout.
+Additional accounts are created under Accounts. Use the top-bar selector to operate on the correct account. Use the Webhooks page to configure the selected profile directly. The same settings remain available in Settings for the default account and Accounts for additional profiles. Archive requires disconnecting, and permanent deletion requires an archived additional profile and exact UUID confirmation. Local session deletion is not upstream logout.
 
 ## Operations
 
-Settings → Server operations exposes:
+The Operations page exposes:
 - Session validation every 15–1440 minutes (0 disables); no automatic login on failure.
 - Metadata-only audit retention of 1–168 hours, maximum 2,000 records, checkpointed once per minute.
 - Local connection alerts and a separate optional signed external webhook.

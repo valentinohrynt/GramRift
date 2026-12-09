@@ -4,7 +4,7 @@
   <h1>GramRift</h1>
   <p><strong>Self-hosted Instagram Direct Messaging gateway</strong></p>
   <p>Native Go engine · Web dashboard · REST API · Signed webhooks</p>
-  <p><a href="https://valentinohrynt.github.io/GramRift/"><strong>Documentation website</strong></a> · <a href="docs/DASHBOARD.md">Dashboard user guide (development preview)</a></p>
+  <p><a href="https://valentinohrynt.github.io/GramRift/"><strong>Documentation website</strong></a> · <a href="docs/DASHBOARD.md">Dashboard user guide</a></p>
 
   [![CI](https://github.com/valentinohrynt/GramRift/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/valentinohrynt/GramRift/actions/workflows/ci.yml)
   [![Container build](https://github.com/valentinohrynt/GramRift/actions/workflows/container.yml/badge.svg?branch=main)](https://github.com/valentinohrynt/GramRift/actions/workflows/container.yml)
@@ -121,7 +121,7 @@ Visit [GitHub Releases](https://github.com/valentinohrynt/GramRift/releases) for
 
 ## Dashboard
 
-All nine primary pages are accessible from the top navigation. See the [complete dashboard guide](docs/DASHBOARD.md) and [documentation website](https://valentinohrynt.github.io/GramRift/) (GitHub Pages deployment must be enabled).
+All nine primary pages are accessible from the top navigation. See the [complete dashboard guide](docs/DASHBOARD.md) and [documentation website](https://valentinohrynt.github.io/GramRift/).
 
 | Page | Purpose |
 | --- | --- |
@@ -155,7 +155,7 @@ curl http://127.0.0.1:18743/send/message \
 
 The example assumes the environment variable is already populated securely. Keys are bound to one profile. A 502 or timeout can mean the outcome is unknown; check Instagram before retrying any mutation.
 
-Configure the webhook receiver in Settings (default profile) or Accounts (additional profile). Verify `X-Hub-Signature-256` against the exact request body, deduplicate `X-GramRift-Event-ID`, persist the event before returning a 2xx, and process it asynchronously in your own application. See [API reference](docs/API.md#webhooks) for the envelope and event types.
+Configure the webhook receiver in the Webhooks page for the selected account. Verify `X-Hub-Signature-256` against the exact request body, deduplicate `X-GramRift-Event-ID`, persist the event before returning a 2xx, and process it asynchronously in your own application. See [API reference](docs/API.md#webhooks) for the envelope and event types.
 
 ## Configuration and data
 
@@ -167,12 +167,16 @@ Session export uses AES-256-GCM with a local key in the same private storage dir
 
 | Guide | Contents |
 | --- | --- |
+| [Dashboard guide](docs/DASHBOARD.md) | Complete guide to all dashboard pages and controls |
+| [Doctor AI](docs/DOCTOR.md) | Native diagnostics and optional OpenRouter BYOK |
 | [Configuration](docs/CONFIGURATION.md) | Environment variables, profile settings, auto-read, credentials and storage |
 | [REST API and webhooks](docs/API.md) | Authentication, identifiers, requests, payloads and endpoint reference |
 | [Host maintenance](docs/HOST-MAINTENANCE.md) | Linux HTTPS, encrypted full backup, staged restore, pinned update and rollback |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Login, session, media, webhook, inbox and VPS diagnostics |
 | [Protocol maintenance](docs/PROTOCOL.md) | Versioned schemas, transport behavior and fixture rules |
 | [Live acceptance](docs/LIVE-ACCEPTANCE.md) | Controlled test checklist and 24–72 hour observation |
+| [Documentation and publishing](docs/README.md) | Documentation build and GitHub Pages |
+| [Search indexing](docs/SEO.md) | Repository discoverability and sitemap |
 | [Third-party notices](THIRD_PARTY_NOTICES.md) | Upstream references, adapted protocol notices and vendored Swagger UI |
 
 ## Development
@@ -203,7 +207,7 @@ GOWA, created by [Aldino Kemal](https://github.com/aldinokemal), is an architect
 
 GramRift is an independent unofficial project and is not endorsed by Instagram, Meta, GOWA or the referenced projects.
 
-The dashboard uses a light lavender workspace, desktop sidebar, responsive mobile navigation, a conversation search shortcut, separate overview metric cards, and improved composer, dialog and settings spacing. Responsive fixtures cover five viewport sizes, recipient resolution, and attachment selection. The desktop/sidebar and mobile/dock layouts share the same existing messaging and administration controls.
+The dashboard uses a fixed light workspace with black top navigation, white outlined cards, responsive mobile navigation, a conversation search shortcut, live journal analytics and right-side detail panels on desktop. Responsive fixtures cover five viewport sizes, recipient resolution and attachment selection. All nine primary pages are directly accessible to administrators.
 
 For normalized JPEG and MP4 audio, the experimental uploader uses the observed Instagram raw web attachment service instead of Mercury. Other media retain the existing route. Live media acceptance remains required.
 
