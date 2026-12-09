@@ -3,6 +3,7 @@ package instagram
 import (
  "bytes"
  "context"
+ "fmt"
  "image"
  "io"
  "net/http"
@@ -25,21 +26,47 @@ func(c *Client) PublishPhotoWeb(ctx context.Context,kind,name,caption string,dat
  if time.Now().Before(c.rateUntil){return nil,mediaFailure("preparation","rate limited",false,ErrRate)}
  s:=c.sessionLocked();if !s.Valid(){return nil,mediaFailure("preparation","session unavailable",false,ErrAuth)}
  uploadID:=strconv.FormatInt(time.Now().UnixMilli(),10)
- headers:=map[string]string{"User-Agent":s.UserAgent,"Origin":Origin,"Referer":Origin+"/","Accept":"application/json","X-IG-App-ID":c.p.AppID,"X-ASBD-ID":"359341","X-IG-WWW-Claim":"0","X-CSRFToken":s.Cookies["csrftoken"],"X-Requested-With":"XMLHttpRequest"}
+ headers:=map[string]string{"User-Agent":s.UserAgent,"Origin":Origin,"Referer":Origin+"/","Accept":"*/*","Accept-Language":"en-US,en;q=0.9","Sec-Fetch-Site":"same-origin","Sec-Fetch-Mode":"cors","Sec-Fetch-Dest":"empty","X-IG-App-ID":c.p.AppID,"X-ASBD-ID":"359341","X-IG-WWW-Claim":"0","X-CSRFToken":s.Cookies["csrftoken"],"X-Requested-With":"XMLHttpRequest"}
  if e=c.uploadPublishPhotoLocked(ctx,uploadID,photo,Object{"media_type":1,"upload_id":uploadID,"upload_media_width":cfg.Width,"upload_media_height":cfg.Height},headers);e!=nil{return nil,e}
  fresh:=c.sessionLocked();if fresh.AccountID!=s.AccountID||fresh.Cookies["ds_user_id"]!=s.Cookies["ds_user_id"]||!fresh.Valid(){return nil,mediaFailure("preparation","account changed during upload",false,ErrAuth)}
  headers["X-CSRFToken"]=fresh.Cookies["csrftoken"];headers["Content-Type"]="application/x-www-form-urlencoded"
  path,form:=photoConfigure(kind,uploadID,caption)
  b,e:=c.request(ctx,http.MethodPost,path,form,headers)
  if e!=nil{return nil,mediaFailure("publish","publish not confirmed; inspect Instagram before any retry",true,e)}
- raw,e:=Decode(bytes.TrimSpace(bytes.TrimPrefix(bytes.TrimSpace(b),[]byte("for (;;);"))))
- if e!=nil{return nil,mediaFailure("publish","invalid publish response; inspect Instagram",true,ErrDrift)}
- return decodePhotoPublish(raw,s.AccountID)
+ return decodeWebPublishResponse(b,s.AccountID)
 }
 
 func photoConfigure(kind,uploadID,caption string)(string,url.Values){
  if kind=="story"{return "/api/v1/media/configure_to_story/",url.Values{"source_type":{"library"},"configure_mode":{"1"},"upload_id":{uploadID},"caption":{""}}}
  return "/api/v1/media/configure/",url.Values{"source_type":{"library"},"caption":{caption},"upload_id":{uploadID},"disable_comments":{"0"},"like_and_view_counts_disabled":{"0"},"igtv_share_preview_to_feed":{"1"},"is_unified_video":{"1"},"video_subtitles_enabled":{"0"},"is_meta_only_post":{"0"},"media_share_flow":{"creation_flow"},"share_to_threads":{"false"}}
+}
+// Classify non-JSON replies without logging private HTML or response text.
+// An unknown configure result must never be automatically retried.
+func decodeWebPublishResponse(b []byte,account string)(Object,error){
+ body:=bytes.TrimSpace(bytes.TrimPrefix(bytes.TrimSpace(b),[]byte{0xef,0xbb,0xbf}))
+ body=bytes.TrimSpace(bytes.TrimPrefix(body,[]byte("for (;;);")))
+ raw,e:=Decode(body)
+ if e!=nil{
+  category:="non-JSON"
+  if len(body)==0{category="empty"}else if body[0]=='<'{category="HTML";lower:=bytes.ToLower(body);if bytes.Contains(lower,[]byte("loginform")){category="login HTML"}else if bytes.Contains(lower,[]byte("checkpoint_required"))||bytes.Contains(lower,[]byte("challenge_required")){category="challenge HTML"}}
+  return nil,mediaFailure("publish",fmt.Sprintf("configure returned %s (%d bytes); inspect Instagram before retry",category,len(b)),true,ErrDrift)
+ }
+ // Some async web configure responses wrap the media in payload or a
+ // completed medias entry. Do not accept any wrapper carrying an error.
+ if raw["error"]!=nil&&Int(raw["error"])!=0||raw["errors"]!=nil||raw["challenge"]!=nil||raw["require_login"]==true{return nil,mediaFailure("publish","configure response contains an error; inspect Instagram",true,ErrDrift)}
+ if p:=Obj(raw["payload"]);p!=nil{
+  if Int(p["statusCode"])==202{return nil,mediaFailure("publish","Instagram is still processing; inspect before retry",true,ErrDrift)}
+  raw=p
+ }
+ if raw["error"]!=nil&&Int(raw["error"])!=0||raw["errors"]!=nil||raw["challenge"]!=nil||raw["require_login"]==true||strings.EqualFold(Str(raw["status"]),"fail")||strings.EqualFold(Str(raw["status"]),"error"){return nil,mediaFailure("publish","configure rejected or unconfirmed; inspect Instagram",true,ErrDrift)}
+ if Obj(raw["media"])==nil{
+  if rows,ok:=raw["medias"].([]any);ok&&len(rows)==1{
+   entry:=Obj(rows[0]);status:=strings.ToLower(Str(entry["status"]))
+   if status=="completed"||status=="success"||status=="ok"{if media:=Obj(entry["media_dict"]);media!=nil{raw=Object{"status":"ok","media":media}}}
+   if status=="pending"{return nil,mediaFailure("publish","Instagram is still processing; inspect before retry",true,ErrDrift)}
+  }
+ }
+ return decodePhotoPublish(raw,account)
 }
 func decodePhotoPublish(raw Object,account string)(Object,error){
  media:=Obj(raw["media"]);id:=messageString(media["pk"],media["id"])
@@ -99,7 +126,7 @@ func(c *Client) PublishPhotoCarouselWeb(ctx context.Context,caption string,asset
  c.mu.Lock();defer c.mu.Unlock()
  if time.Now().Before(c.rateUntil){return nil,mediaFailure("preparation","rate limited",false,ErrRate)}
  sess:=c.sessionLocked();if !sess.Valid(){return nil,mediaFailure("preparation","session unavailable",false,ErrAuth)}
- headers:=map[string]string{"User-Agent":sess.UserAgent,"Origin":Origin,"Referer":Origin+"/","Accept":"application/json","X-IG-App-ID":c.p.AppID,"X-ASBD-ID":"359341","X-IG-WWW-Claim":"0","X-CSRFToken":sess.Cookies["csrftoken"],"X-Requested-With":"XMLHttpRequest"}
+ headers:=map[string]string{"User-Agent":sess.UserAgent,"Origin":Origin,"Referer":Origin+"/","Accept":"*/*","Accept-Language":"en-US,en;q=0.9","Sec-Fetch-Site":"same-origin","Sec-Fetch-Mode":"cors","Sec-Fetch-Dest":"empty","X-IG-App-ID":c.p.AppID,"X-ASBD-ID":"359341","X-IG-WWW-Claim":"0","X-CSRFToken":sess.Cookies["csrftoken"],"X-Requested-With":"XMLHttpRequest"}
  base:=time.Now().UnixMilli();children:=make([]Object,0,len(items))
  for i,item:=range items{
   fresh:=c.sessionLocked();if !fresh.Valid()||fresh.AccountID!=sess.AccountID||fresh.Cookies["ds_user_id"]!=sess.Cookies["ds_user_id"]{return nil,mediaFailure("preparation","account changed during upload",false,ErrAuth)}
@@ -117,8 +144,7 @@ func(c *Client) PublishPhotoCarouselWeb(ctx context.Context,caption string,asset
  body:=carouselConfigure(children,strconv.FormatInt(base+int64(len(items)),10),caption)
  b,e:=c.requestBody(ctx,http.MethodPost,"/api/v1/media/configure_sidecar/",strings.NewReader(JSON(body)),headers)
  if e!=nil{return nil,mediaFailure("publish","carousel publication not confirmed; inspect Instagram before retry",true,e)}
- raw,e:=Decode(bytes.TrimSpace(bytes.TrimPrefix(bytes.TrimSpace(b),[]byte("for (;;);"))));if e!=nil{return nil,mediaFailure("publish","invalid carousel response",true,ErrDrift)}
- return decodePhotoPublish(raw,sess.AccountID)
+ return decodeWebPublishResponse(b,sess.AccountID)
 }
 func carouselConfigure(children []Object,id,caption string)Object{
  return Object{"archive_only":false,"caption":caption,"children_metadata":children,"client_sidecar_id":id,"disable_comments":"0","like_and_view_counts_disabled":false,"source_type":"library"}
