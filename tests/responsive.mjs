@@ -7,10 +7,11 @@ import assert from 'node:assert/strict';
 // Entirely synthetic fixture; no live Instagram session or external requests.
 const dir=resolve('cmd/gramrift');
 const now=Date.now();
-const thread={thread_id:'100000000000000000000000000000000000001',thread_fbid:'1000000000000001',thread_key:'10000000000000001',thread_title:'Synthetic conversation with a very long name for overflow testing',viewer_id:'1',users:[{pk:'1',username:'me'},{pk:'2',username:'friend'}],slide_messages:{edges:[{node:{message_id:'mid.2',timestamp_ms:String(now-1000),sender:{igid:'1'},text_body:'A test message with a long unbroken URL https://example.test/abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz'}},{node:{message_id:'mid.1',timestamp_ms:String(now-2000),sender:{igid:'2'},text_body:'Hello'}}]}};
+const thread={thread_id:'100000000000000000000000000000000000001',thread_fbid:'1000000000000001',thread_key:'10000000000000001',thread_title:'Synthetic conversation with a very long name for overflow testing',viewer_id:'1',users:[{pk:'1',username:'me'},{pk:'2',username:'friend'}],slide_messages:{edges:[{node:{message_id:'mid.2',timestamp_ms:String(now-1000),sender:{igid:'1'},text_body:'A test message with a long unbroken URL https://example.test/abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz'}},{node:{message_id:'mid.1',timestamp_ms:String(now-2000),sender:{igid:'2'},text_body:'Hello'}},{node:{message_id:'mid.shared',timestamp_ms:String(now-3000),sender:{igid:'2'},content:{__typename:'SlideMessageXMAContent'}}}]}};
 const status={state:'CONNECTED',active:true,account_id:'1',protocol:'fixture',iris_actions:true};
 const settings={host:'127.0.0.1',port:18743,ui_enabled:true,chrome:'',auto_reconnect:true,webhook_url:'https://example.test/webhook',webhook_events:['message'],include_outgoing:false,usernames:['fixture'],webhook_secret_set:true,running_address:'127.0.0.1:18743'};
 const fixtures={
+ '/social/web/user-stories':{source:'experimental_web',items:[{id:'456',username:'fixture-story',type:'image',context:'story',attachments:[],caption:'Synthetic active story'}]}, '/social/shared/mid.shared':{source:'message_preview',notice:'Full media unavailable; displaying the observed DM preview only.',items:[{id:'mid.shared',type:'shared preview',permalink:'https://www.instagram.com/reel/B/',attachments:[]}]},
  '/social/capabilities':{web_state:'CONNECTED',meta_enabled:false}, '/app/social/settings':{enabled:false,version:'v27.0',user_id:'',token_set:false}, '/social/publisher/jobs':[], '/social/web/stories':{source:'experimental_web',users:[{id:'123',username:'fixture-story'}],items:[]},
  '/app/doctor/config':{enabled:false,key_set:false,model:'openrouter/free',daily_limit:50,requests_24h:0},
  '/app/doctor/report':{checks:[{name:'Database',status:'ok',detail:'SQLite responsive'}],evidence:{connection:'CONNECTED'}},
@@ -93,7 +94,7 @@ try{
     assert.equal(await page.locator('#hookReaction').isChecked(),true);
     await page.screenshot({path:'test-screenshots/webhooks-'+width+'.png'});
    }
-   if(p==='socialPage'){await page.locator('#socialCapability').filter({hasText:'CONNECTED'}).waitFor();await page.locator('#socialItems').filter({hasText:'fixture-story'}).waitFor();await layout();await page.locator('[data-social-tab="3"]').click();await page.locator('#pubJobs').filter({hasText:'No publishing jobs'}).waitFor();await layout();await page.locator('[data-social-tab="7"]').click();await page.locator('#metaVersion').waitFor();await page.screenshot({path:'test-screenshots/social-'+width+'.png'});}
+   if(p==='socialPage'){await page.locator('#socialCapability').filter({hasText:'CONNECTED'}).waitFor();await page.locator('#socialItems').filter({hasText:'fixture-story'}).waitFor();await page.locator('#socialItems').getByRole('button',{name:'View stories'}).click();await page.locator('#socialItems').filter({hasText:'Synthetic active story'}).waitFor();await layout();await page.locator('[data-social-tab="3"]').click();await page.locator('#pubJobs').filter({hasText:'No publishing jobs'}).waitFor();await layout();await page.locator('[data-social-tab="7"]').click();await page.locator('#metaVersion').waitFor();await page.screenshot({path:'test-screenshots/social-'+width+'.png'});}
    if(p==='mediaPage'){await page.locator('#mediaSave:enabled').waitFor();assert.equal(await page.locator('#mediaMax').inputValue(),'25');assert.equal(await page.locator('#mediaTypeimage').isChecked(),true);await page.screenshot({path:'test-screenshots/media-'+width+'.png'});}
    if(p==='settings'){
     assert.equal(await page.locator('#accentColor').count(),0);
@@ -143,6 +144,10 @@ try{
   }
   await page.locator('#threadList .chatrow').first().click();
   await page.locator('#messageList .bubble').first().waitFor();
+  await page.locator('#messageList').getByRole('button',{name:'View shared content'}).click();
+  await page.locator('#sharedSocialItems .social-external-link').waitFor();
+  const sharedTitle=await page.locator('#sharedSocialItems .social-content-title').boundingBox(),sharedLink=await page.locator('#sharedSocialItems .social-external-link').boundingBox();assert.ok(sharedLink.y>=sharedTitle.y+sharedTitle.height+6,'shared link must not touch title');
+  await page.screenshot({path:'test-screenshots/shared-content-'+width+'.png'});await page.locator('#sharedSocialClose').click();
   await page.locator('#syncState').filter({hasText:'Live sync · active'}).waitFor({state:'attached'});
   const marker='Incoming live '+width;
   feed.push({cursor:String(feed.length+1),event:{id:'live-'+width,account_id:'1',event:'message.received',timestamp:new Date().toISOString(),data:{thread_fbid:thread.thread_fbid,message_id:'mid.live'+width,sender_id:'2',text:marker,timestamp_ms:Date.now(),content_type:'text'}}});

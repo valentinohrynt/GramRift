@@ -26,7 +26,7 @@ func(c *Client) SocialRead(ctx context.Context,kind,id,cursor string)(Object,err
  var path string
  switch kind{
  case "stories":path="/api/v1/feed/reels_tray/"
- case "user-stories":if !ValidThreadID(id){name,e:=SocialUsername(id);if e!=nil{return nil,e};u,e:=c.LookupUser(ctx,name);if e!=nil{return nil,e};id=Str(u["id"])};if !ValidThreadID(id){return nil,ErrRecipient};path="/api/v1/feed/user/"+id+"/story/"
+ case "user-stories":if !ValidThreadID(id){name,e:=SocialUsername(id);if e!=nil{return nil,e};u,e:=c.LookupUser(ctx,name);if e!=nil{return nil,e};id=Str(u["id"])};if !ValidThreadID(id){return nil,ErrRecipient};path=storyMediaPath(id);q=url.Values{}
  case "feed":path="/api/v1/feed/timeline/"
  case "profile":name,e:=SocialUsername(id);if e!=nil{return nil,e};u,e:=c.LookupUser(ctx,name);if e!=nil{return nil,e};return Object{"user":u},nil
  case "user-feed":if !ValidThreadID(id){name,e:=SocialUsername(id);if e!=nil{return nil,e};u,e:=c.LookupUser(ctx,name);if e!=nil{return nil,e};id=Str(u["id"])};if !ValidThreadID(id){return nil,ErrRecipient};q.Set("count","20");path="/api/v1/feed/user/"+id+"/"
@@ -36,7 +36,7 @@ func(c *Client) SocialRead(ctx context.Context,kind,id,cursor string)(Object,err
  case "notifications":path="/api/v1/news/inbox/"
  default:return nil,errors.New("unsupported social operation")
  }
- if len(q)>0{path+="?"+q.Encode()};return c.socialReadJSON(ctx,path,kind)
+ if len(q)>0{path+="?"+q.Encode()};raw,e:=c.socialReadJSON(ctx,path,kind);if e!=nil{return nil,e};if kind=="user-stories"{return selectStoryReel(raw,id)};return raw,nil
 }
 type SocialAction struct{
  Action string `json:"action"`
@@ -82,4 +82,27 @@ func SocialErrorCategory(e error)string{
  switch{case errors.Is(e,ErrRate):return "RATE_LIMITED";case errors.Is(e,ErrAuth):return "ACCESS_REJECTED";case errors.Is(e,ErrUsername)||errors.Is(e,ErrRecipient):return "INVALID_OR_UNCONFIRMED_USERNAME";case errors.Is(e,ErrDrift):return "PROTOCOL_INCOMPATIBLE"}
  var upstream *upstreamHTTPError;if errors.As(e,&upstream){return fmt.Sprintf("UPSTREAM_HTTP_%d",upstream.status)}
  return "REQUEST_FAILED"
+}
+
+func storyMediaPath(id string)string{return "/api/v1/feed/reels_media/?"+url.Values{"reel_ids":{id}}.Encode()}
+// Select only the requested owner's reel. Never return another user's stories.
+func selectStoryReel(raw Object,id string)(Object,error){
+ if !ValidThreadID(id){return nil,ErrRecipient}
+ var chosen Object
+ accept:=func(v Object,key string){
+  if v==nil||chosen!=nil{return}
+  u:=Obj(v["user"]);owner:=messageString(u["pk"],u["id"])
+  reel:=messageString(v["id"],v["pk"])
+  if owner!=""&&owner!=id{return}
+  if reel!=""&&reel!=id{return}
+  if owner==id||reel==id||key==id{chosen=v}
+ }
+ if m:=Obj(raw["reels"]);m!=nil{accept(Obj(m[id]),id)}
+ for _,k:=range []string{"reels_media","reels"}{if rows,ok:=raw[k].([]any);ok{for _,v:=range rows{accept(Obj(v),"")}}}
+ accept(Obj(raw["reel"]),"")
+ if chosen==nil{return Object{"items":[]any{}},nil}
+ items,ok:=chosen["items"].([]any);if !ok{return nil,fmt.Errorf("%w: story items unavailable",ErrDrift)}
+ owner:=Obj(chosen["user"]);out:=[]any{}
+ for _,v:=range items{m:=Obj(v);if m==nil{continue};u:=Obj(m["user"]);if uid:=messageString(u["pk"],u["id"]);uid!=""&&uid!=id{continue};if u==nil{m["user"]=Object{"pk":id,"username":Str(owner["username"])}};out=append(out,m)}
+ return Object{"items":out},nil
 }

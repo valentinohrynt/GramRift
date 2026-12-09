@@ -257,3 +257,7 @@ GET /social/shared/{id} accepts optional thread_key, thread_fbid and cursor (the
 ### Personal-account Social workspace
 
 Story tray loads when opening Stories. Search accepts @username or a profile link for profile/user stories/user feed, and post or Reel links for media/comments. Errors expose sanitized categories (ACCESS_REJECTED, RATE_LIMITED, PROTOCOL_INCOMPATIBLE, UPSTREAM_HTTP_n), without tokens or upstream bodies. Native post/Reel/carousel share uses the existing /send/native-share route and requires an acknowledged item ID; it remains experimental on web sessions. No automatic retries. Public Story comments and native comment cards are not implemented. Personal publishing is a manual Instagram browser handoff, not automated upload. Meta is optional for reads and DM sharing; scheduled automatic publishing still requires the configured professional-account adapter.
+
+### Story selection on web sessions
+
+Selecting a Story account uses GET /api/v1/feed/reels_media/?reel_ids=USER_ID rather than the mobile-style user story route. The response is restricted to the requested reel/owner; an absent reel means no visible active story, while upstream errors remain explicit. No alternate identity or access-denial retry. Shared-preview cards show a separate external link, not a playable media claim. Live compatibility remains experimental.
