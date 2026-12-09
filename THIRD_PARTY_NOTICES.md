@@ -33,3 +33,5 @@ Pending inbox endpoint names were consulted from [subzeroid/instagrapi](https://
 Swagger UI v5.17.14 (Apache-2.0), https://github.com/swagger-api/swagger-ui, official distribution files are vendored under cmd/gramrift/swagger/ with the upstream LICENSE.
 
 The Instagram raw-byte web attachment endpoint and protocol field names were consulted from the public mautrix/meta implementation (`pkg/messagix/httpclient/rupload.go` and endpoint definitions, AGPL). GramRift uses its independent implementation and existing session handling; no upstream source file or dependency is incorporated.
+
+Instagram Notes, selected conversation presence, and Reel composer protocol field names and observed operation IDs were consulted from [kota-zo/Mosaik](https://github.com/kota-zo/Mosaik) and [proyecto26/instagram-ai-plugin](https://github.com/proyecto26/instagram-ai-plugin). The Go implementations are independent; no source files or runtime dependencies from these projects are bundled.
