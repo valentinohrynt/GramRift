@@ -85,7 +85,7 @@ func(s *socialService) routes(mux *http.ServeMux,current func(*http.Request)*run
   if safeInput(r,&in)!=nil||!in.Confirm||in.Account==""||in.Account!=p.g.Account()||(in.Action!="create"&&in.Action!="delete"&&in.Action!="add-media"&&in.Action!="remove-media")||((in.Action=="add-media"||in.Action=="remove-media")&&!in.Experimental){fail(w,400,"confirmed action and matching connected account required");return}
   c,e:=p.g.Client();if e!=nil{fail(w,409,"web session unavailable");return}
   var out instagram.Object
-  if in.Action=="create"{out,e=c.CreateSavedCollection(r.Context(),strings.TrimSpace(in.Name))}else if in.Action=="delete"{out,e=c.DeleteSavedCollection(r.Context(),in.ID)}else{out,e=c.ChangeSavedMembership(r.Context(),in.ID,in.Media,in.Action=="add-media")}
+  if in.Action=="create"{out,e=c.CreateSavedCollection(r.Context(),strings.TrimSpace(in.Name))}else if in.Action=="delete"{out,e=c.DeleteSavedCollection(r.Context(),in.ID)}else{media,parseErr:=instagram.SocialMediaID(strings.TrimSpace(in.Media));if parseErr!=nil{fail(w,400,"valid saved post ID or Instagram link required");return};out,e=c.ChangeSavedMembership(r.Context(),in.ID,media,in.Action=="add-media")}
   if e!=nil{status:=502;if errors.Is(e,instagram.ErrRate){status=429};_,_,unknown:=instagram.ExplainMediaError(e);write(w,status,map[string]any{"error":instagram.SocialErrorCategory(e),"outcome_unknown":unknown});return};write(w,200,out)
  })
  mux.HandleFunc("POST /social/web/sticker-send",func(w http.ResponseWriter,r *http.Request){
