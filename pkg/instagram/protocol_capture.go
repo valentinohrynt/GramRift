@@ -15,7 +15,6 @@ import (
  "sync"
  "time"
 
- "github.com/chromedp/chromedp"
  "github.com/chromedp/cdproto/network"
 )
 
@@ -42,51 +41,7 @@ type protocolCapture struct{
 }
 var captureField=regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,79}$`)
 var captureOperation=regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,119}(Query|Mutation|Subscription)$`)
-var captureDocument=regexp.MustCompile(`^[0-9]{10,30}package instagram
-
-import (
- "context"
- "encoding/base64"
- "encoding/json"
- "fmt"
- "log"
- "net/url"
- "os"
- "path/filepath"
- "regexp"
- "sort"
- "strings"
- "sync"
- "time"
-
- "github.com/chromedp/chromedp"
- "github.com/chromedp/cdproto/network"
-)
-
-// Opt-in, short-lived diagnostic capture. Raw network data is never written
-// to disk or returned by the REST API. No requests are replayed.
-type captureRecord struct{
- AtMS int64 `json:"at_ms"`
- Method string `json:"method"`
- Endpoint string `json:"endpoint"`
- Operation string `json:"operation,omitempty"`
- Document string `json:"doc_id,omitempty"`
- Fields []string `json:"form_fields,omitempty"`
- Shape any `json:"payload_shape,omitempty"`
- HTTPStatus int `json:"http_status,omitempty"`
- Bytes int `json:"bytes,omitempty"`
- BodyMissing bool `json:"body_unavailable,omitempty"`
-}
-type protocolCapture struct{
- mu sync.Mutex
- started time.Time
- rows []captureRecord
- requests map[network.RequestID]int
- sockets map[network.RequestID]string
-}
-var captureField=regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,79}$`)
-var captureOperation=regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,119}(Query|Mutation|Subscription)$`)
-)
+var captureDocument=regexp.MustCompile(`^[0-9]{10,30}$`)
 // Known protocol field names only: arbitrary map keys may themselves be identifiers.
 var captureKeys=func()map[string]bool{out:=map[string]bool{};for _,k:=range strings.Fields("input data variables payload message text body message_text message_id client_context client_mutation_id offline_threading_id thread_id thread_fbid thread_key recipient_users recipient_user_ids recipient_id user_id actor_id media_id reel_id story_id story_media_id story_owner_id owner_id item_id replied_to_item_id replied_to_client_context reply_to_message_id reply_to_story_id reply_to_media_id reply_to_story story_reply story_share reel_share share_type media_type item_type action send_data send_type source module_name container_module context status success error errors code result response media share message_type attachments attachment text_content content type id mutation_id client_mutation_id target_id quoted_message replied_to_message story story_context reply_context reply_type reply reply_to broadcast broadcast_type signed_body fb_api_req_friendly_name friendly_name operationName doc_id fb_dtsg lsd jazoest __a __user __req __rev __hs __hsi __s __d __comet_req __spin_r __spin_b __spin_t __dyn __csr __ccg __crn __aaid server_timestamps av __pc __hsdp __hblp __sjsp __jsses __jscall sessionid csrftoken device_id uuid _uuid _uid _csrftoken navigation_chain is_story_reply is_forwarded is_reaction reaction sticker_id recipient_users thread_ids action_type attribution source_type link_context reply_to_item_id reply_to_client_context story_pk message_body messageText messageId threadId threadFbid recipientIds mediaId storyId clientContext offlineThreadingId clientMutationId actorId sendData"){out[k]=true};return out}()
 
