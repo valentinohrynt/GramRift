@@ -63,3 +63,7 @@ The same compiled catalog drives candidate discovery, validation, dashboard elig
 ### Read response framing
 
 Compiled adaptive read adapters share the recorder's bounded framing parser for single JSON, concatenated JSON and multipart JSON. Known incremental `data` and append-only `items` patches are assembled without overwriting conflicting observed identity fields. Incomplete streams, unknown patch envelopes and invalid paths fail closed. Mutation acknowledgement parsing is unchanged. This is support for tested fixture formats, not proof that every Instagram response uses those formats.
+
+### Profile posts read
+
+The retired REST user-feed route is replaced by the authenticated profile-grid GraphQL pagination contract reported in [OpenCLI issue #2456](https://github.com/jackwener/OpenCLI/issues/2456). Numeric targets first resolve a matching profile ID to a username through the existing profile reader. The decoder requires matching media ownership and recognized page information; no fallback to alternate identities or replay after authorization/rate failures. The compiled profile-grid contract can be updated from a matching capture after a nonempty own-feed validation. This external observation and fixture coverage do not establish live compatibility on every account.

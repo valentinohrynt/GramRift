@@ -205,7 +205,7 @@ func(c *Client) lookupHTMLProfile(ctx context.Context,username string)(Object,er
  if e!=nil{var status *upstreamHTTPError;if errors.As(e,&status)&&status.status==404{return nil,ErrRecipient};return nil,e}
  uid:="";for _,p:=range profileIDPatterns{m:=p.FindSubmatch(b);if len(m)>1{uid=string(m[1]);break}}
  if uid==""{return nil,fmt.Errorf("%w: profile not found or unsupported",ErrDrift)}
- raw,e:=c.queryReferer(ctx,c.p.UserProfile,"PolarisProfilePageContentQuery",Object{"enable_integrity_filters":true,"id":uid,"render_surface":"PROFILE","__relay_internal__pv__PolarisCannesGuardianExperienceEnabledrelayprovider":true,"__relay_internal__pv__PolarisCASB976ProfileEnabledrelayprovider":false,"__relay_internal__pv__PolarisWebSchoolsEnabledrelayprovider":false,"__relay_internal__pv__PolarisRepostsConsumptionEnabledrelayprovider":false,"__relay_internal__pv__PolarisShortDramaEnabledrelayprovider":false},Origin+"/"+username+"/")
+ raw,e:=c.queryReferer(ctx,c.p.UserProfile,"PolarisProfilePageContentQuery",profileContentVariables(uid),Origin+"/"+username+"/")
  if e!=nil{return nil,e};u:=Obj(Obj(raw["data"])["user"]);if u==nil{return nil,ErrRecipient}
  // The HTML candidate must agree with the authenticated profile response.
  v,e:=normalizeRecipient(u,username);if e!=nil{return nil,e};if Str(v["id"])!=uid{return nil,ErrRecipient};return v,nil
@@ -215,3 +215,5 @@ func(c *Client) SendNew(ctx context.Context,username,expectedID,text string)(Obj
  if uid==""||uid!=expectedID{return nil,ErrRecipient}
  return c.sendText(ctx,"",[]string{uid},text,"",nil,nil)
 }
+
+func profileContentVariables(uid string)Object{return Object{"enable_integrity_filters":true,"id":uid,"render_surface":"PROFILE","__relay_internal__pv__PolarisCannesGuardianExperienceEnabledrelayprovider":true,"__relay_internal__pv__PolarisCASB976ProfileEnabledrelayprovider":false,"__relay_internal__pv__PolarisWebSchoolsEnabledrelayprovider":false,"__relay_internal__pv__PolarisRepostsConsumptionEnabledrelayprovider":false,"__relay_internal__pv__PolarisShortDramaEnabledrelayprovider":false}}

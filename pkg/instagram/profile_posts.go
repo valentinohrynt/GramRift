@@ -1,0 +1,53 @@
+package instagram
+
+import (
+ "context"
+ "fmt"
+ "strings"
+)
+
+// Observed authenticated web profile-grid pagination contract, reported in
+// OpenCLI issue #2456 (2026-10-04). No alternate session or device identity.
+var profilePostsProfile=socialReadProfile{"29240983615539641","PolarisProfilePostsTabContentQuery_connection","/graphql/query"}
+
+func profilePostsVariables(username,cursor string)Object{
+ var after any;if cursor!=""{after=cursor}
+ return Object{"after":after,"before":nil,"data":Object{"count":12,"include_reel_media_seen_timestamp":true,"include_relationship_info":true,"latest_besties_reel_media":true,"latest_reel_media":true},"first":12,"include_multi_captions":true,"last":nil,"username":username,"__relay_internal__pv__PolarisMultiCaptionCarouselEnabledrelayprovider":true,"__relay_internal__pv__PolarisShortDramaEnabledrelayprovider":true,"__relay_internal__pv__PolarisReelsRecoDebugOverlayEnabledrelayprovider":false}
+}
+
+func(c *Client) profileUsername(ctx context.Context,id string)(string,error){
+ if !ValidThreadID(id){return "",ErrRecipient}
+ raw,e:=c.queryReferer(ctx,c.p.UserProfile,"PolarisProfilePageContentQuery",profileContentVariables(id),Origin+"/");if e!=nil{return "",e}
+ u:=Obj(Obj(raw["data"])["user"]);name:=Str(u["username"])
+ if !usernamePattern.MatchString(name)||messageString(u["id"],u["pk"])!=id||!storyOwnerMatches(u,id){return "",ErrRecipient}
+ return name,nil
+}
+func(c *Client) profilePosts(ctx context.Context,target,cursor string)(Object,error){
+ account:=c.Session().AccountID
+ if !ValidThreadID(account)||len(cursor)>2048{return nil,ErrDrift}
+ var username,owner string;var e error
+ if ValidThreadID(target){owner=target;username,e=c.profileUsername(ctx,owner)}else{username,e=SocialUsername(target)}
+ if e!=nil{return nil,e}
+ raw,e:=c.socialQuery(ctx,profilePostsProfile,profilePostsVariables(username,cursor),Origin+"/"+username+"/");if e!=nil{return nil,e}
+ if c.Session().AccountID!=account{return nil,ErrAuth}
+ out,e:=decodeProfilePosts(raw,username,owner,cursor);c.observeReadDecode(profilePostsProfile.Name,profilePostsProfile.Path,e);return out,e
+}
+
+func decodeProfilePosts(raw Object,username,owner,cursor string)(Object,error){
+ root:=Obj(Obj(raw["data"])["xdt_api__v1__feed__user_timeline_graphql_connection"])
+ edges,ok:=root["edges"].([]any);if !ok{return nil,fmt.Errorf("%w: profile posts connection missing",ErrDrift)}
+ page:=Obj(root["page_info"]);more,ok:=page["has_next_page"].(bool);if !ok{return nil,fmt.Errorf("%w: profile posts page info missing",ErrDrift)}
+ items:=[]any{};seen:=map[string]bool{}
+ if len(edges)>100{return nil,ErrDrift}
+ for _,edge:=range edges{
+  m:=Obj(Obj(edge)["node"]);if m==nil{return nil,ErrDrift};if mediaRestricted(m){continue}
+  u:=Obj(m["user"]);if u==nil{u=Obj(m["owner"])}
+  actual:=messageString(u["pk"],u["id"]);name:=Str(u["username"])
+  if !ValidThreadID(actual)||!storyOwnerMatches(u,actual)||!strings.EqualFold(name,username)||owner!=""&&actual!=owner{return nil,&socialProtocolError{"PROFILE_POST_OWNER_MISMATCH"}}
+  id:=messageString(m["pk"],m["id"]);if !ValidSocialID(id){return nil,ErrDrift}
+  p:=strings.Split(id,"_");if len(p)==2&&p[1]!=actual{return nil,ErrDrift}
+  if !seen[p[0]]{seen[p[0]]=true;items=append(items,m)}
+ }
+ next:="";if more{next=Str(page["end_cursor"]);if next==""||next==cursor||len(next)>2048||len(edges)==0{return nil,ErrDrift}}
+ return Object{"items":items,"next_max_id":next},nil
+}

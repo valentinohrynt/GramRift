@@ -61,6 +61,7 @@ func AdaptiveReadContracts()[]AdaptiveReadContract{
   {noteTrayProfile.Name,noteTrayProfile.Path,"Notes",false},
   {savedCollectionsProfile.Name,savedCollectionsProfile.Path,"Saved collections",false},
   {stickerTrayProfile.Name,stickerTrayProfile.Path,"Stickers",false},
+  {profilePostsProfile.Name,profilePostsProfile.Path,"Profile posts",false},
  }
 }
 func adaptiveAllowed(name,path string)bool{
@@ -129,7 +130,7 @@ func(a *AdaptiveRegistry) copyDisk()adaptiveDisk{
 func appendAdaptiveHistory(d *adaptiveDisk,v AdaptiveDocument){
  d.History=append(d.History,v);if len(d.History)>100{d.History=d.History[len(d.History)-100:]}
 }
-func adaptiveBaseline(name string)string{if name==postReadProfile.Name{return postReadProfile.Document};if name==modernStoryReadProfile.Name{return modernStoryReadProfile.Document};if name==noteTrayProfile.Name{return noteTrayProfile.Document};if name==savedCollectionsProfile.Name{return savedCollectionsProfile.Document};if name==stickerTrayProfile.Name{return stickerTrayProfile.Document};return ""}
+func adaptiveBaseline(name string)string{if name==postReadProfile.Name{return postReadProfile.Document};if name==modernStoryReadProfile.Name{return modernStoryReadProfile.Document};if name==noteTrayProfile.Name{return noteTrayProfile.Document};if name==savedCollectionsProfile.Name{return savedCollectionsProfile.Document};if name==stickerTrayProfile.Name{return stickerTrayProfile.Document};if name==profilePostsProfile.Name{return profilePostsProfile.Document};return ""}
 func(a *AdaptiveRegistry) activate(v AdaptiveDocument)error{
  a.mu.Lock();defer a.mu.Unlock();k:=adaptiveKey(v.Operation,v.Path)
  if old,ok:=a.data.Active[k];ok&&old.Document==v.Document{return nil}
@@ -182,6 +183,11 @@ func(c *Client) ValidateAdaptive(ctx context.Context,operation,path,doc,ownMedia
  case stickerTrayProfile.Name:
   raw,e:=c.queryAtPath(probe,doc,operation,Object{"search_query":""},InboxURL,path);if e!=nil{return e}
   if _,e=decodeStickerTray(raw);e!=nil{return e}
+ case profilePostsProfile.Name:
+  username,e:=c.profileUsername(ctx,account);if e!=nil{return e}
+  raw,e:=c.queryAtPath(probe,doc,operation,profilePostsVariables(username,""),Origin+"/"+username+"/",path);if e!=nil{return e}
+  decoded,e:=decodeProfilePosts(raw,username,account,"");if e!=nil{return e}
+  if len(decoded["items"].([]any))==0{return errors.New("owned media required to validate profile posts contract")}
  default:return ErrDrift
  }
  if c.Session().AccountID!=account{return ErrAuth}
