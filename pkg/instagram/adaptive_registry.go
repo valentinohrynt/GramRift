@@ -19,6 +19,7 @@ type AdaptiveDocument struct{
  Path string `json:"path"`
  Document string `json:"doc_id"`
  At time.Time `json:"at"`
+ Action string `json:"action,omitempty"`
 }
 type ProtocolHealth struct{
  Operation string `json:"operation"`
@@ -31,6 +32,7 @@ type ProtocolHealth struct{
 }
 type adaptiveDisk struct{
  Active map[string]AdaptiveDocument `json:"active"`
+ Previous map[string]AdaptiveDocument `json:"previous,omitempty"`
  History []AdaptiveDocument `json:"history"`
 }
 type AdaptiveRegistry struct{
@@ -48,8 +50,9 @@ func OpenAdaptiveRegistry(dir,account string)(*AdaptiveRegistry,error){
  a:=&AdaptiveRegistry{path:filepath.Join(dir,"adaptive-"+account+".json"),data:adaptiveDisk{Active:map[string]AdaptiveDocument{}},health:map[string]ProtocolHealth{}}
  f,e:=os.Open(a.path);if os.IsNotExist(e){return a,nil};if e!=nil{return nil,e};defer f.Close()
  info,e:=f.Stat();if e!=nil||info.Size()>256*1024{return nil,ErrDrift}
- var d adaptiveDisk;if json.NewDecoder(f).Decode(&d)!=nil||d.Active==nil||len(d.Active)>2||len(d.History)>100{return nil,ErrDrift}
+ var d adaptiveDisk;if json.NewDecoder(f).Decode(&d)!=nil||d.Active==nil||len(d.Active)>2||len(d.Previous)>2||len(d.History)>100{return nil,ErrDrift}
  for k,v:=range d.Active{if k!=adaptiveKey(v.Operation,v.Path)||!adaptiveAllowed(v.Operation,v.Path)||!docPattern.MatchString(v.Document){return nil,ErrDrift}}
+ for k,v:=range d.Previous{if k!=adaptiveKey(v.Operation,v.Path)||!adaptiveAllowed(v.Operation,v.Path)||!docPattern.MatchString(v.Document){return nil,ErrDrift}}
  for _,v:=range d.History{if !adaptiveAllowed(v.Operation,v.Path)||!docPattern.MatchString(v.Document){return nil,ErrDrift}}
  a.data=d;return a,nil
 }
@@ -82,19 +85,37 @@ func(a *AdaptiveRegistry) persist(next adaptiveDisk)error{
  if e=json.NewEncoder(f).Encode(next);e!=nil{f.Close();return e};if e=f.Sync();e!=nil{f.Close();return e};if e=f.Close();e!=nil{return e}
  if e=os.Rename(name,a.path);e!=nil{return e};a.data=next;return nil
 }
+func(a *AdaptiveRegistry) copyDisk()adaptiveDisk{
+ next:=adaptiveDisk{Active:map[string]AdaptiveDocument{},Previous:map[string]AdaptiveDocument{},History:append([]AdaptiveDocument{},a.data.History...)}
+ for k,v:=range a.data.Active{next.Active[k]=v};for k,v:=range a.data.Previous{next.Previous[k]=v};return next
+}
+func appendAdaptiveHistory(d *adaptiveDisk,v AdaptiveDocument){
+ d.History=append(d.History,v);if len(d.History)>100{d.History=d.History[len(d.History)-100:]}
+}
+func adaptiveBaseline(name string)string{if name==postReadProfile.Name{return postReadProfile.Document};if name==modernStoryReadProfile.Name{return modernStoryReadProfile.Document};return ""}
 func(a *AdaptiveRegistry) activate(v AdaptiveDocument)error{
- a.mu.Lock();defer a.mu.Unlock();next:=adaptiveDisk{Active:map[string]AdaptiveDocument{},History:append([]AdaptiveDocument{},a.data.History...)}
- for k,x:=range a.data.Active{next.Active[k]=x}
- next.Active[adaptiveKey(v.Operation,v.Path)]=v
- next.History=append(next.History,v);if len(next.History)>100{next.History=next.History[len(next.History)-100:]}
- return a.persist(next)
+ a.mu.Lock();defer a.mu.Unlock();k:=adaptiveKey(v.Operation,v.Path)
+ if old,ok:=a.data.Active[k];ok&&old.Document==v.Document{return nil}
+ if _,ok:=a.data.Active[k];!ok&&adaptiveBaseline(v.Operation)==v.Document{return nil}
+ next:=a.copyDisk()
+ if old,ok:=next.Active[k];ok{next.Previous[k]=old}else{delete(next.Previous,k)}
+ v.Action="activate";next.Active[k]=v;appendAdaptiveHistory(&next,v);return a.persist(next)
+}
+func(a *AdaptiveRegistry) rollbackLocked(name,path,expected string)error{
+ k:=adaptiveKey(name,path);old,ok:=a.data.Active[k];if !ok||expected!=""&&old.Document!=expected{return nil}
+ next:=a.copyDisk();target:=AdaptiveDocument{Operation:name,Path:path,Document:adaptiveBaseline(name),At:time.Now().UTC(),Action:"rollback"}
+ if prior,ok:=next.Previous[k];ok{target.Document=prior.Document;next.Active[k]=prior}else{delete(next.Active,k)}
+ delete(next.Previous,k);appendAdaptiveHistory(&next,target);return a.persist(next)
 }
 func(a *AdaptiveRegistry) Rollback(name,path string)error{
  if !adaptiveAllowed(name,path){return ErrDrift}
- a.mu.Lock();defer a.mu.Unlock();k:=adaptiveKey(name,path);next:=adaptiveDisk{Active:map[string]AdaptiveDocument{},History:append([]AdaptiveDocument{},a.data.History...)}
- for key,v:=range a.data.Active{if key!=k{next.Active[key]=v}}
- // Reset to compiled last-known baseline; no unvalidated prior ID is activated.
- return a.persist(next)
+ a.mu.Lock();defer a.mu.Unlock();return a.rollbackLocked(name,path,"")
+}
+// Only explicit schema mismatches trigger local rollback. No network retry,
+// mutation, session refresh or bypass of account restrictions is performed.
+func(a *AdaptiveRegistry) rollbackOnDrift(name,path,id string,e error){
+ if !adaptiveAllowed(name,path)||!storySchemaFallback(e){return}
+ a.mu.Lock();defer a.mu.Unlock();_ =a.rollbackLocked(name,path,id)
 }
 type adaptiveProbeKey struct{}
 func(c *Client) AdaptiveSnapshot()Object{if c.adaptive==nil{return Object{"available":false}};return c.adaptive.Snapshot()}
