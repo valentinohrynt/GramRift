@@ -1,0 +1,13 @@
+package instagram
+import "testing"
+
+func TestPublishedReadbackIdentity(t *testing.T){
+ raw:=Object{"items":[]any{Object{"pk":"123","media_type":1,"user":Object{"pk":"456","username":"fixture"}}}}
+ ok:=publishedReadback(raw,"story","123","456")
+ if ok["status"]!="verified"||ok["verification_required"]!=false||ok["permalink"]!=Origin+"/stories/fixture/123/"{t.Fatal(ok)}
+ for _,v:=range []Object{publishedReadback(raw,"story","124","456"),publishedReadback(raw,"story","123","999"),publishedReadback(raw,"reel","123","456")}{if v["status"]=="verified"||v["verification_required"]!=true{t.Fatal("unmatched media verified",v)}}
+}
+func TestStoryVideoPoster(t *testing.T){
+ raw:=Object{"items":[]any{Object{"pk":"123","media_type":2,"user":Object{"pk":"456","username":"fixture"},"video_versions":[]any{},"image_versions2":Object{"candidates":[]any{Object{"url":"https://scontent.cdninstagram.com/v/poster.jpg"}}}}}}
+ out:=SocialContent(raw,"456");if len(out)!=1||out[0]["preview_url"]!="https://scontent.cdninstagram.com/v/poster.jpg"{t.Fatal(out)}
+}
