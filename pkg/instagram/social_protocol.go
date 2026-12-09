@@ -14,8 +14,11 @@ import (
 type socialReadProfile struct{Document,Name,Path string}
 var storyReadProfile=socialReadProfile{"28449850404637481","PolarisStoriesV3ReelPageStandaloneQuery","/graphql/query"}
 var postReadProfile=socialReadProfile{"27128499623469141","PolarisPostRootQuery","/api/graphql"}
+// Observed in a browser capture. No built-in document ID: the alternative is
+// usable only after an account-owned read passes the existing semantic decoder.
+var postActionReadProfile=socialReadProfile{"","PolarisPostActionLoadPostQueryShortcodeQuery","/api/graphql"}
 
-func isSocialQuery(name string)bool{return name==storyReplyProfile.Name||name==noteTrayProfile.Name||name==noteCreateProfile.Name||name==noteDeleteProfile.Name||name==noteActorProfile.Name||name==stickerTrayProfile.Name||name==storeStickerProfile.Name||name==savedCollectionsProfile.Name||name==storyReadProfile.Name||name==postReadProfile.Name||name==storyLikeProfile.Name||name==storyUnlikeProfile.Name||name==postUnlikeProfile.Name||name==postSaveProfile.Name||name==postUnsaveProfile.Name||name==postCommentProfile.Name}
+func isSocialQuery(name string)bool{return name==storyReplyProfile.Name||name==noteTrayProfile.Name||name==noteCreateProfile.Name||name==noteDeleteProfile.Name||name==noteActorProfile.Name||name==stickerTrayProfile.Name||name==storeStickerProfile.Name||name==savedCollectionsProfile.Name||name==storyReadProfile.Name||name==postReadProfile.Name||name==postActionReadProfile.Name||name==storyLikeProfile.Name||name==storyUnlikeProfile.Name||name==postUnlikeProfile.Name||name==postSaveProfile.Name||name==postUnsaveProfile.Name||name==postCommentProfile.Name}
 func(c *Client) socialQuery(ctx context.Context,p socialReadProfile,vars Object,referer string)(Object,error){
  return c.queryAtPath(ctx,p.Document,p.Name,vars,referer,p.Path)
 }
@@ -42,9 +45,27 @@ func socialShortcode(id string)(string,error){
  for i,j:=0,len(digits)-1;i<j;i,j=i+1,j-1{digits[i],digits[j]=digits[j],digits[i]}
  return string(digits),nil
 }
+func postReadVariables(operation,code string)Object{
+ v:=Object{"shortcode":code}
+ if operation==postReadProfile.Name{v["__relay_internal__pv__PolarisAIGMMediaWebLabelEnabledrelayprovider"]=false}
+ return v
+}
 func(c *Client) postWeb(ctx context.Context,id string)(Object,error){
  code,e:=socialShortcode(id);if e!=nil{return nil,e}
- raw,e:=c.socialQuery(ctx,postReadProfile,Object{"shortcode":code,"__relay_internal__pv__PolarisAIGMMediaWebLabelEnabledrelayprovider":false},Origin+"/p/"+code+"/")
+ if c.adaptive!=nil{
+  if doc:=c.adaptive.activeDocument(postActionReadProfile.Name,postActionReadProfile.Path);doc!=""{
+   p:=postActionReadProfile;p.Document=doc
+   raw,e:=c.socialQuery(ctx,p,postReadVariables(p.Name,code),Origin+"/p/"+code+"/")
+   if e==nil{
+    out,decodeErr:=decodePostWeb(raw,id,code)
+    if decodeErr==nil{return out,nil}
+    // This is a read-only fallback. Absence or identity mismatch does not
+    // establish global drift and must not automatically disable a contract.
+   }else if !storySchemaFallback(e){return nil,e}
+   // Never fall back after auth, throttling, transport, or ambiguous writes.
+  }
+ }
+ raw,e:=c.socialQuery(ctx,postReadProfile,postReadVariables(postReadProfile.Name,code),Origin+"/p/"+code+"/")
  if e!=nil{return nil,e}
  return decodePostWeb(raw,id,code)
 }

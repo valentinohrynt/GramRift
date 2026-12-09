@@ -55,3 +55,19 @@ func TestAdaptiveHealthClassifiesFailures(t *testing.T){
  a.observe(op,"/api/graphql",postReadProfile.Document,errors.New("private error content"))
  raw,_:=json.Marshal(a.Snapshot());if strings.Contains(string(raw),"private error content"){t.Fatal("raw error leaked")}
 }
+
+func TestAlternativePostContractRequiresActivation(t *testing.T){
+ dir:=t.TempDir();a,e:=OpenAdaptiveRegistry(dir,"123");if e!=nil{t.Fatal(e)}
+ op,path:=postActionReadProfile.Name,postActionReadProfile.Path
+ if !adaptiveAllowed(op,path)||a.activeDocument(op,path)!=""{t.Fatal("alternative must start inactive")}
+ doc:="30469030499366397"
+ report:=WebCaptureReport{Complete:true,Records:[]captureRecord{{Operation:op,Endpoint:path,Document:doc,Method:"POST",HTTPStatus:200}}}
+ if report.UniqueDocument(op,path)!=doc{t.Fatal("alternative candidate missing")}
+ if e=a.activate(AdaptiveDocument{Operation:op,Path:path,Document:doc,At:time.Now()});e!=nil{t.Fatal(e)}
+ if a.activeDocument(op,path)!=doc{t.Fatal("activation missing")}
+ if e=a.Rollback(op,path);e!=nil{t.Fatal(e)}
+ b,e:=OpenAdaptiveRegistry(dir,"123");if e!=nil{t.Fatal(e)}
+ if b.activeDocument(op,path)!=""{t.Fatal("alternative not disabled")}
+ if b.activeDocument(postReadProfile.Name,path)!=""{t.Fatal("primary changed unexpectedly")}
+ if len(postReadVariables(op,"abc"))!=1{t.Fatal("unobserved variables injected")}
+}

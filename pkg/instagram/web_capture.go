@@ -65,8 +65,9 @@ func(v WebCaptureReport) DoctorEvidence()[]Object{
   raw:=Origin+r.Endpoint;if strings.HasPrefix(r.Endpoint,"i.instagram.com/")||strings.HasPrefix(r.Endpoint,"www.instagram.com/"){raw="https://"+r.Endpoint};if captureEndpoint(raw,false)!=r.Endpoint{continue}
   // Only accept endpoints re-derived from the fixed capture allowlist.
   // Browser-generated reports are local; do not accept imported arbitrary files.
-  if r.Method!="POST"&&r.Method!="GET"{continue}
+  if r.Method!="POST"&&r.Method!="GET"&&r.Method!="DELETE"&&r.Method!="PUT"&&r.Method!="PATCH"{continue}
   row:=Object{"operation":r.Operation,"endpoint":r.Endpoint,"doc_id":r.Document,"http_status":r.HTTPStatus,"body_unavailable":r.BodyMissing}
+  switch r.ResponseType{case "json","ndjson","multipart","html","text","other":row["response_type"]=r.ResponseType};switch r.ResponseIssue{case "capture_limit","body_unavailable","empty_body","unsupported_response":row["response_issue"]=r.ResponseIssue}
   fields:=[]string{};for _,k:=range r.Fields{if captureKeys[k]{fields=append(fields,k)}};row["form_fields"]=fields
   if r.Shape!=nil{row["payload_shape"]=captureShape(r.Shape,0)};if r.ResponseShape!=nil{row["response_shape"]=captureShape(r.ResponseShape,0)}
   if len(JSON(out))+len(JSON(row))>20000{break}

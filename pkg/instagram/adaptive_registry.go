@@ -11,8 +11,8 @@ import (
  "time"
 )
 
-// Adaptive registry is isolated by profile AND account. Only two explicitly
-// validated read contracts can be hot-reloaded. Mutations are never learned
+// Adaptive registry is isolated by profile AND account. Only explicitly
+// allowlisted and semantically validated read contracts can be hot-reloaded. Mutations are never learned
 // from untrusted capture files or replayed after a failure.
 type AdaptiveDocument struct{
  Operation string `json:"operation"`
@@ -43,14 +43,14 @@ type AdaptiveRegistry struct{
 }
 func adaptiveKey(name,path string)string{return name+"|"+path}
 func adaptiveAllowed(name,path string)bool{
- return path=="/api/graphql"&&(name==postReadProfile.Name||name==modernStoryReadProfile.Name)
+ return path=="/api/graphql"&&(name==postReadProfile.Name||name==postActionReadProfile.Name||name==modernStoryReadProfile.Name)
 }
 func OpenAdaptiveRegistry(dir,account string)(*AdaptiveRegistry,error){
  if !ValidThreadID(account){return nil,ErrAuth}
  a:=&AdaptiveRegistry{path:filepath.Join(dir,"adaptive-"+account+".json"),data:adaptiveDisk{Active:map[string]AdaptiveDocument{}},health:map[string]ProtocolHealth{}}
  f,e:=os.Open(a.path);if os.IsNotExist(e){return a,nil};if e!=nil{return nil,e};defer f.Close()
  info,e:=f.Stat();if e!=nil||info.Size()>256*1024{return nil,ErrDrift}
- var d adaptiveDisk;if json.NewDecoder(f).Decode(&d)!=nil||d.Active==nil||len(d.Active)>2||len(d.Previous)>2||len(d.History)>100{return nil,ErrDrift}
+ var d adaptiveDisk;if json.NewDecoder(f).Decode(&d)!=nil||d.Active==nil||len(d.Active)>3||len(d.Previous)>3||len(d.History)>100{return nil,ErrDrift}
  for k,v:=range d.Active{if k!=adaptiveKey(v.Operation,v.Path)||!adaptiveAllowed(v.Operation,v.Path)||!docPattern.MatchString(v.Document){return nil,ErrDrift}}
  for k,v:=range d.Previous{if k!=adaptiveKey(v.Operation,v.Path)||!adaptiveAllowed(v.Operation,v.Path)||!docPattern.MatchString(v.Document){return nil,ErrDrift}}
  for _,v:=range d.History{if !adaptiveAllowed(v.Operation,v.Path)||!docPattern.MatchString(v.Document){return nil,ErrDrift}}
@@ -59,6 +59,10 @@ func OpenAdaptiveRegistry(dir,account string)(*AdaptiveRegistry,error){
 func(a *AdaptiveRegistry) resolve(name,path,id string)string{
  if a==nil{return id};a.mu.Lock();defer a.mu.Unlock()
  if v,ok:=a.data.Active[adaptiveKey(name,path)];ok{return v.Document};return id
+}
+func(a *AdaptiveRegistry) activeDocument(name,path string)string{
+ if a==nil{return ""};a.mu.Lock();defer a.mu.Unlock()
+ return a.data.Active[adaptiveKey(name,path)].Document
 }
 func(a *AdaptiveRegistry) observe(name,path,id string,e error){
  if a==nil||!captureOperation.MatchString(name)||!docPattern.MatchString(id){return}
@@ -104,7 +108,7 @@ func(a *AdaptiveRegistry) activate(v AdaptiveDocument)error{
 func(a *AdaptiveRegistry) rollbackLocked(name,path,expected string)error{
  k:=adaptiveKey(name,path);old,ok:=a.data.Active[k];if !ok||expected!=""&&old.Document!=expected{return nil}
  next:=a.copyDisk();target:=AdaptiveDocument{Operation:name,Path:path,Document:adaptiveBaseline(name),At:time.Now().UTC(),Action:"rollback"}
- if prior,ok:=next.Previous[k];ok{target.Document=prior.Document;next.Active[k]=prior}else{delete(next.Active,k)}
+ if prior,ok:=next.Previous[k];ok{target.Document=prior.Document;next.Active[k]=prior}else{delete(next.Active,k);if target.Document==""{target.Document=old.Document;target.Action="disable"}}
  delete(next.Previous,k);appendAdaptiveHistory(&next,target);return a.persist(next)
 }
 func(a *AdaptiveRegistry) Rollback(name,path string)error{
@@ -128,10 +132,10 @@ func(c *Client) ValidateAdaptive(ctx context.Context,operation,path,doc,ownMedia
  case modernStoryReadProfile.Name:
   raw,e:=c.queryAtPath(probe,doc,operation,modernStoryVariables([]string{account}),Origin+"/",path);if e!=nil{return e}
   if _,e=decodeStoryBatch(raw,[]string{account});e!=nil{return e}
- case postReadProfile.Name:
+ case postReadProfile.Name,postActionReadProfile.Name:
   if !ValidThreadID(ownMedia){return errors.New("numeric ID of an owned post required")}
   id:=ownMedia+"_"+account;code,e:=socialShortcode(id);if e!=nil{return e}
-  raw,e:=c.queryAtPath(probe,doc,operation,Object{"shortcode":code,"__relay_internal__pv__PolarisAIGMMediaWebLabelEnabledrelayprovider":false},Origin+"/p/"+code+"/",path);if e!=nil{return e}
+  raw,e:=c.queryAtPath(probe,doc,operation,postReadVariables(operation,code),Origin+"/p/"+code+"/",path);if e!=nil{return e}
   if _,e=decodePostWeb(raw,id,code);e!=nil{return e}
  default:return ErrDrift
  }

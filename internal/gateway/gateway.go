@@ -208,8 +208,8 @@ func(g *Gateway) StartProtocolCapture(account,flow string,autoRead bool,ownMedia
    update="no_eligible_candidate"
    report,readErr:=instagram.ReadWebCapture(dir,account)
    if readErr==nil&&report.Complete{
-    for _,operation:=range []string{"PolarisStoriesV3ReelPageStandaloneQuery","PolarisPostRootQuery"}{
-     if operation=="PolarisPostRootQuery"&&!instagram.ValidThreadID(ownMedia){continue}
+    for _,operation:=range []string{"PolarisStoriesV3ReelPageStandaloneQuery","PolarisPostRootQuery","PolarisPostActionLoadPostQueryShortcodeQuery"}{
+     if operation!="PolarisStoriesV3ReelPageStandaloneQuery"&&!instagram.ValidThreadID(ownMedia){continue}
      doc:=report.UniqueDocument(operation,"/api/graphql");if doc==""{continue}
      g.mu.RLock();ok:=g.client==c&&g.account==account&&g.state=="CONNECTED"&&!g.retired;g.mu.RUnlock();if !ok{update="connection_changed";break}
      probe,done:=context.WithTimeout(g.root,20*time.Second)
