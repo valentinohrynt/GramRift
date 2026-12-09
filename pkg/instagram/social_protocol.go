@@ -15,7 +15,7 @@ type socialReadProfile struct{Document,Name,Path string}
 var storyReadProfile=socialReadProfile{"28449850404637481","PolarisStoriesV3ReelPageStandaloneQuery","/graphql/query"}
 var postReadProfile=socialReadProfile{"27128499623469141","PolarisPostRootQuery","/api/graphql"}
 
-func isSocialQuery(name string)bool{return name==storyReadProfile.Name||name==postReadProfile.Name||name==storyLikeProfile.Name||name==storyUnlikeProfile.Name||name==postSaveProfile.Name||name==postUnsaveProfile.Name||name==postCommentProfile.Name}
+func isSocialQuery(name string)bool{return name==savedCollectionsProfile.Name||name==storyReadProfile.Name||name==postReadProfile.Name||name==storyLikeProfile.Name||name==storyUnlikeProfile.Name||name==postSaveProfile.Name||name==postUnsaveProfile.Name||name==postCommentProfile.Name}
 func(c *Client) socialQuery(ctx context.Context,p socialReadProfile,vars Object,referer string)(Object,error){
  return c.queryAtPath(ctx,p.Document,p.Name,vars,referer,p.Path)
 }
