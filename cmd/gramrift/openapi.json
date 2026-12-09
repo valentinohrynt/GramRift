@@ -3216,6 +3216,134 @@
           }
         }
       }
+    },
+    "/social/web/call-browser": {
+      "get": {
+        "summary": "Check whether local native call browser remains open",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Browser lifetime, not call connection status"
+          }
+        }
+      },
+      "post": {
+        "summary": "Start an experimental native voice/video call in visible Chrome on the GramRift host",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "thread_key": {
+                    "type": "string"
+                  },
+                  "account_id": {
+                    "type": "string"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "voice",
+                      "video"
+                    ]
+                  },
+                  "confirm": {
+                    "type": "boolean"
+                  },
+                  "experimental": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "thread_key",
+                  "account_id",
+                  "mode",
+                  "confirm",
+                  "experimental"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Native control clicked, call establishment unverified; local media only"
+          },
+          "400": {
+            "description": "Invalid or unconfirmed request"
+          },
+          "409": {
+            "description": "Busy"
+          },
+          "502": {
+            "description": "Browser or native call operation unavailable"
+          }
+        }
+      }
+    },
+    "/social/web/call-browser/stop": {
+      "post": {
+        "summary": "Close the local native call browser",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "call_id": {
+                    "type": "string"
+                  },
+                  "account_id": {
+                    "type": "string"
+                  },
+                  "confirm": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "call_id",
+                  "account_id",
+                  "confirm"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Closing local browser"
+          },
+          "409": {
+            "description": "Matching browser call unavailable"
+          }
+        }
+      }
     }
   }
 }
