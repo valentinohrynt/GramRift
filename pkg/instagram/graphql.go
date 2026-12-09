@@ -92,6 +92,9 @@ func (c *Client) Query(ctx context.Context,id,name string,vars Object)(Object,er
  return c.queryReferer(ctx,id,name,vars,InboxURL)
 }
 func(c *Client) queryReferer(ctx context.Context,id,name string,vars Object,referer string)(Object,error){
+ return c.queryAtPath(ctx,id,name,vars,referer,"/api/graphql")
+}
+func(c *Client) queryAtPath(ctx context.Context,id,name string,vars Object,referer,path string)(Object,error){
  c.mu.Lock();defer c.mu.Unlock()
  if e:=c.refreshTokens(ctx);e!=nil{return nil,e}
  s:=c.sessionLocked();t:=c.tokens;c.req++
@@ -99,7 +102,7 @@ func(c *Client) queryReferer(ctx context.Context,id,name string,vars Object,refe
  form:=url.Values{"av":{viewer(s)},"__d":{"www"},"__user":{"0"},"__a":{"1"},"__req":{strconv.FormatUint(c.req,36)},"dpr":{"1"},"__ccg":{"MODERATE"},"__rev":{t["__spin_r"]},"__comet_req":{"7"},"fb_dtsg":{t["fb_dtsg"]},"jazoest":{"2"+strconv.Itoa(sum)},"lsd":{t["lsd"]},"fb_api_caller_class":{"RelayModern"},"fb_api_req_friendly_name":{name},"variables":{JSON(vars)},"doc_id":{id},"server_timestamps":{"true"}}
  for _,k:=range []string{"__hs","__spin_r","__spin_b","__spin_t"}{form.Set(k,t[k])}
  h:=map[string]string{"Content-Type":"application/x-www-form-urlencoded","Accept":"*/*","Origin":Origin,"Referer":referer,"X-IG-App-ID":c.p.AppID,"X-Requested-With":"XMLHttpRequest","X-CSRFToken":s.Cookies["csrftoken"],"X-IG-D":"www","X-WebDeviceId":s.Cookies["ig_did"],"X-FB-LSD":t["lsd"],"X-FB-Friendly-Name":name,"X-ASBD-ID":"359341","Sec-Fetch-Site":"same-origin","Sec-Fetch-Mode":"cors","Sec-Fetch-Dest":"empty"}
- b,e:=c.request(ctx,"POST","/api/graphql",form,h)
+ b,e:=c.request(ctx,"POST",path,form,h)
  if e!=nil{return nil,e} // Never automatically repeat an ambiguous mutation.
  b=bytes.TrimSpace(bytes.TrimPrefix(bytes.TrimSpace(b),[]byte("for (;;);")))
  m,e:=Decode(b);if e!=nil{return nil,e}

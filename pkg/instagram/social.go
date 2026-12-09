@@ -26,7 +26,7 @@ func(c *Client) SocialRead(ctx context.Context,kind,id,cursor string)(Object,err
  var path string
  switch kind{
  case "stories":path="/api/v1/feed/reels_tray/"
- case "user-stories":if !ValidThreadID(id){name,e:=SocialUsername(id);if e!=nil{return nil,e};u,e:=c.LookupUser(ctx,name);if e!=nil{return nil,e};id=Str(u["id"])};if !ValidThreadID(id){return nil,ErrRecipient};path=storyMediaPath(id);q=url.Values{}
+ case "user-stories":if !ValidThreadID(id){name,e:=SocialUsername(id);if e!=nil{return nil,e};u,e:=c.LookupUser(ctx,name);if e!=nil{return nil,e};id=Str(u["id"])};if !ValidThreadID(id){return nil,ErrRecipient};return c.storyWeb(ctx,id)
  case "feed":path="/api/v1/feed/timeline/"
  case "profile":name,e:=SocialUsername(id);if e!=nil{return nil,e};u,e:=c.LookupUser(ctx,name);if e!=nil{return nil,e};return Object{"user":u},nil
  case "user-feed":if !ValidThreadID(id){name,e:=SocialUsername(id);if e!=nil{return nil,e};u,e:=c.LookupUser(ctx,name);if e!=nil{return nil,e};id=Str(u["id"])};if !ValidThreadID(id){return nil,ErrRecipient};q.Set("count","20");path="/api/v1/feed/user/"+id+"/"
@@ -36,7 +36,7 @@ func(c *Client) SocialRead(ctx context.Context,kind,id,cursor string)(Object,err
  case "notifications":path="/api/v1/news/inbox/"
  default:return nil,errors.New("unsupported social operation")
  }
- if len(q)>0{path+="?"+q.Encode()};raw,e:=c.socialReadJSON(ctx,path,kind);if e!=nil{return nil,e};if kind=="user-stories"{return selectStoryReel(raw,id)};return raw,nil
+ if len(q)>0{path+="?"+q.Encode()};raw,e:=c.socialReadJSON(ctx,path,kind);if e!=nil{return nil,e};return raw,nil
 }
 type SocialAction struct{
  Action string `json:"action"`
@@ -84,7 +84,7 @@ func SocialErrorCategory(e error)string{
  return "REQUEST_FAILED"
 }
 
-func storyMediaPath(id string)string{return "/api/v1/feed/reels_media/?"+url.Values{"reel_ids":{id}}.Encode()}
+
 // Select only the requested owner's reel. Never return another user's stories.
 func selectStoryReel(raw Object,id string)(Object,error){
  if !ValidThreadID(id){return nil,ErrRecipient}
@@ -105,4 +105,21 @@ func selectStoryReel(raw Object,id string)(Object,error){
  owner:=Obj(chosen["user"]);out:=[]any{}
  for _,v:=range items{m:=Obj(v);if m==nil{continue};u:=Obj(m["user"]);if uid:=messageString(u["pk"],u["id"]);uid!=""&&uid!=id{continue};if u==nil{m["user"]=Object{"pk":id,"username":Str(owner["username"])}};out=append(out,m)}
  return Object{"items":out},nil
+}
+
+// Read-only Instagram web Story query, separate from DM query transport.
+// Observed web query profile (October 2026); document IDs can expire.
+const storyWebDocID="28449850404637481"
+const storyWebQueryName="PolarisStoriesV3ReelPageStandaloneQuery"
+func(c *Client) storyWeb(ctx context.Context,id string)(Object,error){
+ if !ValidThreadID(id){return nil,ErrRecipient}
+ raw,e:=c.queryAtPath(ctx,storyWebDocID,storyWebQueryName,Object{"media_id":nil,"reel_ids_arr":[]string{id},"__relay_internal__pv__PolarisCommunityNoteStoriesLabelEnabledrelayprovider":true},Origin+"/","/graphql/query")
+ if e!=nil{return nil,e}
+ return decodeStoryWeb(raw,id)
+}
+func decodeStoryWeb(raw Object,id string)(Object,error){
+ feed:=Obj(Obj(raw["data"])["xdt_api__v1__feed__reels_media"])
+ if feed==nil{return nil,fmt.Errorf("%w: Story GraphQL response missing",ErrDrift)}
+ if _,ok:=feed["reels_media"].([]any);!ok{return nil,fmt.Errorf("%w: Story GraphQL reel list missing",ErrDrift)}
+ return selectStoryReel(feed,id)
 }
