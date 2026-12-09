@@ -4,6 +4,8 @@ import(
  "context"
  "encoding/json"
  "errors"
+ "io/fs"
+ "log"
  "net/http"
  "os"
  "path/filepath"
@@ -36,6 +38,9 @@ type operations struct{
  logs []auditEntry
  health map[string]checkResult
  alerts map[string]auditEntry
+ storageAt time.Time
+ storageBytes int64
+ storagePartial bool
 }
 func atomicJSON(path string,value any)error{
  b,e:=json.MarshalIndent(value,"","  ");if e!=nil{return e}
@@ -47,6 +52,7 @@ func validOps(c opsConfig)bool{return (c.HealthMinutes==0||c.HealthMinutes>=15&&
 func openOperations(dir string)(*operations,error){
  o:=&operations{dir:dir,started:time.Now(),config:opsConfig{HealthMinutes:0,LogHours:24},health:map[string]checkResult{},alerts:map[string]auditEntry{}}
  b,e:=os.ReadFile(filepath.Join(dir,"operations.json"));if e==nil{if e=json.Unmarshal(b,&o.config);e!=nil||!validOps(o.config){return nil,errors.New("invalid operations settings")}}else if !os.IsNotExist(e){return nil,e}
+ if b,e:=os.ReadFile(filepath.Join(dir,"audit.json"));e==nil&&len(b)<=2<<20{if json.Unmarshal(b,&o.logs)!=nil{o.logs=nil};o.trim()}
  return o,nil
 }
 func(o *operations) get()opsConfig{o.mu.Lock();defer o.mu.Unlock();return o.config}
@@ -64,11 +70,11 @@ func(o *operations) record(profile,event,status string){o.mu.Lock();defer o.mu.U
 func(o *operations) recent()[]auditEntry{o.mu.Lock();defer o.mu.Unlock();o.trim();out:=make([]auditEntry,len(o.logs));for i:=range o.logs{out[len(out)-i-1]=o.logs[i]};return out}
 func(o *operations) checks()map[string]checkResult{o.mu.Lock();defer o.mu.Unlock();out:=map[string]checkResult{};for k,v:=range o.health{out[k]=v};return out}
 func(o *operations) monitor(ctx context.Context,p *profileManager){
- tick:=time.NewTicker(time.Minute);defer tick.Stop()
+ tick:=time.NewTicker(time.Minute);defer tick.Stop();defer o.flush()
  previous:=map[string]string{}
  last:=map[string]time.Time{}
  for{select{case <-ctx.Done():return;case <-tick.C:
-  cfg:=o.get()
+  o.flush();cfg:=o.get()
   for _,row:=range p.list(){
    if row["archived"]==true{continue};id,_:=row["id"].(string);v:=p.lookup(id);if v==nil{continue}
    state,_:=v.g.Status()["state"].(string)
@@ -87,7 +93,7 @@ func(o *operations) monitor(ctx context.Context,p *profileManager){
 func(o *operations) system()map[string]any{
  var m runtime.MemStats;runtime.ReadMemStats(&m)
  out:=map[string]any{"os":runtime.GOOS,"architecture":runtime.GOARCH,"logical_cpus":runtime.NumCPU(),"uptime_seconds":int64(time.Since(o.started).Seconds()),"go_heap_bytes":m.HeapAlloc,"go_runtime_bytes":m.Sys,"goroutines":runtime.NumGoroutine()}
- for k,v:=range platformMetrics(o.dir){out[k]=v};return out
+ for k,v:=range platformMetrics(o.dir){out[k]=v};size,partial:=o.storageUsage();out["data_directory_bytes"]=size;out["data_scan_partial"]=partial;return out
 }
 func(o *operations) audit(next http.Handler)http.Handler{return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
  // Store only bounded, predefined operation categories, never paths, query strings or bodies.
@@ -104,4 +110,19 @@ func(o *operations) activeAlerts(p *profileManager)[]auditEntry{
  // Filter deleted and archived profiles without holding both manager locks.
  o.mu.Lock();a:=[]auditEntry{};for _,v:=range o.alerts{a=append(a,v)};o.mu.Unlock()
  out:=[]auditEntry{};for _,v:=range a{if p.lookup(v.Profile)!=nil{out=append(out,v)}};return out
+}
+
+func(o *operations) flush(){
+ o.mu.Lock();defer o.mu.Unlock();o.trim()
+ if e:=atomicJSON(filepath.Join(o.dir,"audit.json"),o.logs);e!=nil{log.Print("could not persist operations audit")}
+}
+func(o *operations) storageUsage()(int64,bool){
+ o.mu.Lock();if time.Since(o.storageAt)<time.Minute{b,p:=o.storageBytes,o.storagePartial;o.mu.Unlock();return b,p};o.mu.Unlock()
+ var total int64;count:=0;partial:=false
+ err:=filepath.WalkDir(o.dir,func(path string,d fs.DirEntry,e error)error{
+  if e!=nil{partial=true;return nil};count++;if count>20000{partial=true;return fs.SkipAll}
+  if d.Type().IsRegular(){if info,e:=d.Info();e==nil{total+=info.Size()}else{partial=true}}
+  return nil
+ });if err!=nil{partial=true}
+ o.mu.Lock();defer o.mu.Unlock();o.storageAt=time.Now();o.storageBytes=total;o.storagePartial=partial;return total,partial
 }

@@ -11,6 +11,11 @@ const thread={thread_id:'100000000000000000000000000000000000001',thread_fbid:'1
 const status={state:'CONNECTED',active:true,account_id:'1',protocol:'fixture',iris_actions:true};
 const settings={host:'127.0.0.1',port:18743,ui_enabled:true,chrome:'',auto_reconnect:true,webhook_url:'https://example.test/webhook',webhook_events:['message'],include_outgoing:false,usernames:['fixture'],webhook_secret_set:true,running_address:'127.0.0.1:18743'};
 const fixtures={
+ '/app/operations':{system:{os:'linux',logical_cpus:2,go_heap_bytes:1048576},settings:{health_minutes:15,log_hours:24},profiles:[{id:'default',label:'Test profile',state:'CONNECTED'}],health:{}},
+ '/app/keys':[{id:'fixture',label:'Synthetic application',profile:'default',scope:'read'}],
+ '/app/audit':[{at:new Date(now).toISOString(),profile:'default',event:'session_state',status:'CONNECTED'}],
+ '/app/alerts':[],
+ '/app/statistics':{events:2,received:1,sent:1,delivered:2,pending:0,failed:0,skipped:0},
  '/app/status':status,
  '/app/info':{webhook_configured:true,webhook_events:['message']},
  '/app/profiles':[{id:'default',label:'Default account with a long label',state:'CONNECTED',account_id:'1',active:true}],
@@ -61,6 +66,16 @@ try{
    await page.locator('.navbtn[data-page="'+p+'"]').click();
    await page.locator('#'+p).waitFor({state:'visible'});
    await layout();
+   if(p==='settings'){
+    await page.locator('#openOps').click();
+    await page.locator('#opsPage').waitFor({state:'visible'});
+    await page.locator('#opsMetrics .diag-cell').first().waitFor();
+    await page.locator('#keyRows .eventrow').first().waitFor();
+    await layout();
+    await page.screenshot({path:'test-screenshots/operations-'+width+'.png'});
+    await page.locator('#opsDays').selectOption('30');
+    await page.locator('#opsStats .diag-cell').first().waitFor();
+   }
   }
   await page.locator('#threadList .chatrow').first().click();
   await page.locator('#messageList .bubble').first().waitFor();

@@ -10,3 +10,5 @@ func TestKeyScope(t *testing.T){
  if e=k.revoke(a.ID);e!=nil{t.Fatal(e)};if _,ok:=k.match(token);ok{t.Fatal("revoked token accepted")}
 }
 func TestOpsValidation(t *testing.T){o,e:=openOperations(t.TempDir());if e!=nil{t.Fatal(e)};if e=o.update(opsConfig{HealthMinutes:1,LogHours:24});e==nil{t.Fatal("too frequent health check accepted")};o.record("default","session_state","CONNECTED");if len(o.recent())!=1||strings.Contains(o.recent()[0].Event,"secret"){t.Fatal("audit")}}
+
+func TestAuditCheckpoint(t *testing.T){dir:=t.TempDir();o,e:=openOperations(dir);if e!=nil{t.Fatal(e)};o.record("default","session_state","CONNECTED");o.flush();reopened,e:=openOperations(dir);if e!=nil||len(reopened.recent())!=1{t.Fatal(e)};size,_:=reopened.storageUsage();if size<=0{t.Fatal("missing data usage")}}
