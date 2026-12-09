@@ -40,7 +40,7 @@ func(s *socialService) webPublishRoutes(mux *http.ServeMux,current func(*http.Re
    file,e:=h.Open();if e!=nil{fail(w,400,"photo unavailable");return}
    b,e:=io.ReadAll(io.LimitReader(file,int64(instagram.MaxMediaSize-total)+1));file.Close()
    if e!=nil||len(b)>instagram.MaxMediaSize-total{fail(w,400,"combined photos exceed 24 MiB");return}
-   typ,e:=instagram.MediaType(h.Filename,b,false);if e!=nil||(kind=="story-video"||kind=="reel")&&typ!="video/mp4"||kind!="story-video"&&kind!="reel"&&(typ!="image/jpeg"&&typ!="image/png"&&typ!="image/webp"){fail(w,400,"supported photo or MP4 video required");return}
+   typ,e:=instagram.MediaType(h.Filename,b,false);if e!=nil||(kind=="story-video"||kind=="reel")&&typ!="video/mp4"||kind!="story-video"&&kind!="reel"&&(typ!="image/jpeg"&&typ!="image/png"&&typ!="image/webp"&&!(kind=="carousel"&&typ=="video/mp4")){fail(w,400,"supported photo or MP4 video required");return}
    assets=append(assets,instagram.PublishPhotoAsset{Name:h.Filename,Data:b});total+=len(b)
   }
   var cover instagram.PublishPhotoAsset
