@@ -35,7 +35,7 @@ func mediaIdentity(raw Object)(MediaIdentity,error){
   if !validationPostToken.MatchString(s)||out.Code!=""&&out.Code!=s{return MediaIdentity{},ErrDrift};out.Code=s
  }
  out.Kind="feed"
- if Int(raw["media_type"])==8||raw["carousel_media"]!=nil{out.Kind="carousel"}
+ if mediaTypeCode(raw["media_type"])==8||raw["carousel_media"]!=nil{out.Kind="carousel"}
  product:=strings.ToLower(messageString(raw["product_type"],raw["media_product_type"]))
  if strings.Contains(product,"clip")||strings.Contains(product,"reel"){out.Kind="reel"}
  return out,nil
@@ -67,3 +67,5 @@ func(c *Client) findOwnProfileIdentity(ctx context.Context,account,pk,code strin
  }
  return MediaIdentity{},ErrValidationPostRequired
 }
+
+func mediaTypeCode(v any)int{switch n:=v.(type){case int:return n;case int64:if n>=0&&n<=100{return int(n)}};return Int(v)}

@@ -16,7 +16,7 @@ func SocialContent(raw Object,account string)[]Object{
    hasMedia:=v["image_versions2"]!=nil||v["video_versions"]!=nil||v["carousel_media"]!=nil||v["media_type"]!=nil||v["media_url"]!=nil
    if mediaRestricted(v){return}
    if ValidSocialID(id)&&hasMedia&&!seen[id]{
-    seen[id]=true;kind:="unknown";switch Int(v["media_type"]){case 1:kind="image";case 2:kind="video";case 8:kind="share"}
+    seen[id]=true;kind:="unknown";switch mediaTypeCode(v["media_type"]){case 1:kind="image";case 2:kind="video";case 8:kind="share"}
     if v["video_versions"]!=nil{kind="video"};if kind=="unknown"&&v["image_versions2"]!=nil{kind="image"}
     if kind=="unknown"{kind=normalizedType(Str(v["media_type"]))}
     n:=Object{"item_type":kind,"media":v}
@@ -24,6 +24,7 @@ func SocialContent(raw Object,account string)[]Object{
     data:=Object{"message_id":id,"text":messageString(Obj(v["caption"])["text"],v["caption"]),"content_type":kind}
     NormalizeMessage(data,n,account)
     if data["type"]=="ephemeral"{return}
+    if children,ok:=v["carousel_media"].([]any);ok&&len(children)>0{data["attachments"]=socialCarouselAttachments(children,account)}
     user:=Obj(v["user"]);if user==nil{user=Obj(v["owner"])}
     item:=Object{"id":id,"shortcode":code,"type":data["type"],"caption":data["text"],"attachments":data["attachments"],"username":messageString(user["username"],v["username"]),"user_id":messageString(user["pk"],user["id"]),"product_type":messageString(v["product_type"],v["media_product_type"])}
     if kind=="video"{
