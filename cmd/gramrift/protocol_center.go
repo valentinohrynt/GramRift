@@ -24,6 +24,16 @@ func protocolCenterRoutes(mux *http.ServeMux,current func(*http.Request)*runtime
   if safeInput(r,&in)!=nil||!in.Consent||!instagram.ValidThreadID(in.Account)||!instagram.ValidCaptureFlow(in.Flow)||in.Media!=""&&!instagram.ValidThreadID(in.Media){fail(w,400,"matching account, capture flow and consent required");return}
   if e:=current(r).g.StartProtocolCapture(in.Account,in.Flow,in.AutoRead,in.Media);e!=nil{fail(w,409,"capture unavailable; check connection or browser use");return};write(w,202,map[string]string{"status":"starting"})
  })
+ mux.HandleFunc("POST /app/protocol-center/delete-capture",func(w http.ResponseWriter,r *http.Request){
+  if !admin(w,r){return};p:=current(r)
+  var in struct{Account string `json:"account_id"`;Kind string `json:"kind"`;Media string `json:"media_id"`;Confirm bool `json:"confirm"`}
+  if safeInput(r,&in)!=nil||!in.Confirm||!instagram.ValidThreadID(in.Account)||in.Account!=p.g.Account()||!instagram.ValidSocialID(in.Media)||(in.Kind!="feed"&&in.Kind!="reel"&&in.Kind!="story"){fail(w,400,"confirmed exact own media and matching account required");return}
+  c,e:=p.g.Client();if e!=nil||c.Session().AccountID!=in.Account{fail(w,409,"connected account required");return}
+  target,e:=c.OwnedDeletionTarget(r.Context(),in.Kind,in.Media);if e!=nil{fail(w,409,"ownership or exact media not confirmed; use manual capture instead");return}
+  flow:=in.Kind+"-delete"
+  if e=p.g.StartProtocolCapture(in.Account,flow,false,"",target);e!=nil{fail(w,409,"browser capture unavailable");return}
+  write(w,202,map[string]string{"status":"manual_deletion_capture","flow":flow})
+ })
  mux.HandleFunc("POST /app/protocol-center/stop",func(w http.ResponseWriter,r *http.Request){
   if !admin(w,r){return};var in struct{Account string `json:"account_id"`}
   if safeInput(r,&in)!=nil||!instagram.ValidThreadID(in.Account){fail(w,400,"matching account required");return}

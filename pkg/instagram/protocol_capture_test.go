@@ -42,3 +42,18 @@ func TestCaptureResponseFormatsAndPrivacy(t *testing.T){
  _,s,_,_=captureResponse([]byte(`{"data":{"items":[{"pk":"123"}]}}`))
  if !reflect.DeepEqual(s,map[string]any{"data":map[string]any{"items":[]any{map[string]any{"pk":"string"}}}}){t.Fatal(s)}
 }
+
+func TestTargetedDeletionCaptureNavigation(t *testing.T){
+ for _,tc:=range []struct{flow,url string}{
+  {"feed-delete",Origin+"/p/B1LbfVPlwIA/"},
+  {"reel-delete",Origin+"/reel/B1LbfVPlwIA/"},
+  {"story-delete",Origin+"/stories/owner/123456/"},
+ }{
+  got,e:=captureNavigation(tc.flow,[]string{tc.url});if e!=nil||got!=tc.url{t.Fatal(got,e)}
+ }
+ for _,bad:=range []string{"https://example.com/p/B1LbfVPlwIA/",Origin+"/p/B1LbfVPlwIA/?secret=1",Origin+"/stories/owner/123/"}{
+  if _,e:=captureNavigation("feed-delete",[]string{bad});e==nil{t.Fatal("invalid target accepted")}
+ }
+ if _,e:=captureNavigation("messages",[]string{Origin+"/p/B1LbfVPlwIA/"});e==nil{t.Fatal("unexpected target")}
+ if !supportedWebCaptureSchema("gramrift.web-capture.v1")||!supportedWebCaptureSchema(webCaptureSchema)||supportedWebCaptureSchema("unknown"){t.Fatal("capture migration")}
+}

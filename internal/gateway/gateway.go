@@ -192,7 +192,7 @@ func(g *Gateway) StopBrowserCall(account,id string)error{
  if !ok{return errors.New("matching browser call unavailable")};call.Close();return nil
 }
 
-func(g *Gateway) StartProtocolCapture(account,flow string,autoRead bool,ownMedia string)error{
+func(g *Gateway) StartProtocolCapture(account,flow string,autoRead bool,ownMedia string,targets ...string)error{
  if !instagram.ValidCaptureFlow(flow)||!instagram.ValidThreadID(account){return instagram.ErrDrift}
  if !g.browserMu.TryLock(){return errors.New("browser already in use")}
  c,e:=g.Client();if e!=nil{g.browserMu.Unlock();return e}
@@ -202,7 +202,7 @@ func(g *Gateway) StartProtocolCapture(account,flow string,autoRead bool,ownMedia
  ctx,cancel:=context.WithCancel(g.root);g.captureCancel=cancel;g.captureAccount=account;g.captureFlow=flow;g.captureState="running";g.captureUpdate="";dir,browser:=g.dir,g.browser;g.mu.Unlock()
  go func(){
   defer g.browserMu.Unlock();defer cancel()
-  e:=instagram.CaptureWebProtocol(ctx,dir,browser,sess,flow)
+  e:=instagram.CaptureWebProtocol(ctx,dir,browser,sess,flow,targets...)
   update:=""
   if e==nil&&autoRead{
    update="no_eligible_candidate"

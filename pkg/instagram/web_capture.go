@@ -4,6 +4,7 @@ import (
  "context"
  "encoding/json"
  "errors"
+ "net/url"
  "os"
  "path/filepath"
  "time"
@@ -24,6 +25,8 @@ type WebCaptureReport struct{
  Records []captureRecord `json:"records"`
  ID string `json:"id,omitempty"`
 }
+const webCaptureSchema="gramrift.web-capture"
+func supportedWebCaptureSchema(s string)bool{return s==webCaptureSchema||s=="gramrift.web-capture.v1"}
 var webCaptureFlows=[]string{"all","inbox","messages","message-actions","groups","requests","stories","story-reply","story-comments","story-delete","feed","feed-delete","publisher","reels","reel-delete","carousel","notes","collections","stickers","presence","people","notifications","calls","realtime","commerce"}
 func WebCaptureFlows()[]string{return append([]string{},webCaptureFlows...)}
 func ValidCaptureFlow(flow string)bool{for _,v:=range webCaptureFlows{if v==flow{return true}};return false}
@@ -32,13 +35,14 @@ func ReadWebCapture(dir,account string)(WebCaptureReport,error){
  var v WebCaptureReport;if !ValidThreadID(account){return v,ErrAuth}
  f,e:=os.Open(webCaptureFile(dir,account));if e!=nil{return v,e};defer f.Close()
  info,e:=f.Stat();if e!=nil||info.Size()>4<<20{return v,ErrDrift}
- if e=json.NewDecoder(f).Decode(&v);e!=nil||v.Schema!="gramrift.web-capture.v1"||!ValidCaptureFlow(v.Flow)||len(v.Records)>240{return WebCaptureReport{},ErrDrift}
+ if e=json.NewDecoder(f).Decode(&v);e!=nil||!supportedWebCaptureSchema(v.Schema)||!ValidCaptureFlow(v.Flow)||len(v.Records)>240{return WebCaptureReport{},ErrDrift}
  return v,nil
 }
 func(c *protocolCapture) writeWebCapture(dir,account,flow string,complete bool)error{
+ if complete{c.finishResponses()}
  c.mu.Lock();rows:=append([]captureRecord{},c.rows...);c.mu.Unlock()
  f,e:=os.CreateTemp(dir,".capture-*");if e!=nil{return e};name:=f.Name();defer os.Remove(name)
- v:=WebCaptureReport{Schema:"gramrift.web-capture.v1",Flow:flow,At:c.started.UTC(),Complete:complete,Records:rows,ID:strconv.FormatInt(c.started.UnixMilli(),10)}
+ v:=WebCaptureReport{Schema:webCaptureSchema,Flow:flow,At:c.started.UTC(),Complete:complete,Records:rows,ID:strconv.FormatInt(c.started.UnixMilli(),10)}
  if e=json.NewEncoder(f).Encode(v);e!=nil{f.Close();return e};if e=f.Sync();e!=nil{f.Close();return e};if e=f.Close();e!=nil{return e}
  if e=os.Rename(name,webCaptureFile(dir,account));e!=nil{return e}
  if complete{
@@ -77,8 +81,23 @@ func(v WebCaptureReport) DoctorEvidence()[]Object{
 }
 // Visible, user-operated browser capture. No navigation to arbitrary caller
 // URLs, no automated actions, no credentials or raw response bodies in reports.
-func CaptureWebProtocol(ctx context.Context,dir,executable string,s Session,flow string)error{
+func captureNavigation(flow string,targets []string)(string,error){
+ if len(targets)==0{return Origin+"/",nil}
+ if len(targets)!=1{return "",ErrDrift}
+ u,e:=url.Parse(targets[0]);if e!=nil||u.Scheme!="https"||u.Host!="www.instagram.com"||u.User!=nil||u.RawQuery!=""||u.Fragment!=""{return "",ErrDrift}
+ p:=strings.Split(strings.Trim(u.Path,"/"),"/")
+ switch flow{
+ case "story-delete":if len(p)!=3||p[0]!="stories"||!usernamePattern.MatchString(p[1])||!ValidThreadID(p[2]){return "",ErrDrift}
+ case "feed-delete","reel-delete":
+  expected:="p";if flow=="reel-delete"{expected="reel"}
+  if len(p)!=2||p[0]!=expected||len(p[1])>12{return "",ErrDrift};if _,e:=shortcodeNumber(p[1]);e!=nil{return "",ErrDrift}
+ default:return "",ErrDrift
+ }
+ return Origin+"/"+strings.Join(p,"/")+"/",nil
+}
+func CaptureWebProtocol(ctx context.Context,dir,executable string,s Session,flow string,targets ...string)error{
  if !ValidCaptureFlow(flow)||!s.Valid()||!ValidThreadID(s.AccountID){return ErrAuth}
+ target,e:=captureNavigation(flow,targets);if e!=nil{return e}
  work,cancel:=context.WithTimeout(ctx,3*time.Minute);defer cancel()
  opts:=append([]chromedp.ExecAllocatorOption{},chromedp.DefaultExecAllocatorOptions[:]...)
  opts=append(opts,chromedp.UserDataDir(filepath.Join(dir,"browser-profile")),chromedp.Flag("headless",false),chromedp.WindowSize(1440,900))
@@ -94,7 +113,7 @@ func CaptureWebProtocol(ctx context.Context,dir,executable string,s Session,flow
   return network.GetResponseBody(id).Do(cdp.WithExecutor(bounded,target))
  }
  chromedp.ListenTarget(browser,recorder.listen)
- if e:=chromedp.Run(browser,network.Enable().WithMaxPostDataSize(65536),chromedp.Navigate(Origin+"/"));e!=nil{return errors.New("capture browser could not open Instagram")}
+ if e:=chromedp.Run(browser,network.Enable().WithMaxPostDataSize(65536),chromedp.Navigate(target));e!=nil{return errors.New("capture browser could not open Instagram")}
  if e:=verifyBrowserAccount(browser,s.AccountID);e!=nil{return e}
  ticker:=time.NewTicker(2*time.Second);defer ticker.Stop()
  verify:=time.NewTicker(10*time.Second);defer verify.Stop()
@@ -121,7 +140,7 @@ func WebCaptureHistory(dir,account string)[]Object{
  out:=[]Object{}
  for _,n:=range webCaptureHistoryNames(dir,account){if len(out)>=12{break};f,e:=os.Open(filepath.Join(dir,n));if e!=nil{continue}
   info,e:=f.Stat();if e!=nil||info.Size()>4<<20{f.Close();continue};var v WebCaptureReport;e=json.NewDecoder(f).Decode(&v);f.Close()
-  if e==nil&&v.Schema=="gramrift.web-capture.v1"&&v.Complete&&ValidCaptureFlow(v.Flow){out=append(out,Object{"id":v.ID,"flow":v.Flow,"at":v.At,"records":len(v.Records)})}
+  if e==nil&&supportedWebCaptureSchema(v.Schema)&&v.Complete&&ValidCaptureFlow(v.Flow){out=append(out,Object{"id":v.ID,"flow":v.Flow,"at":v.At,"records":len(v.Records)})}
  }
  return out
 }
@@ -129,7 +148,7 @@ func ReadHistoricalWebCapture(dir,account,id string)(WebCaptureReport,error){
  var v WebCaptureReport;if !ValidThreadID(account)||len(id)!=13{return v,ErrDrift};if _,e:=strconv.ParseInt(id,10,64);e!=nil||strings.HasPrefix(id,"-"){return v,ErrDrift}
  f,e:=os.Open(filepath.Join(dir,"capture-history-"+account+"-"+id+".json"));if e!=nil{return v,e};defer f.Close()
  info,e:=f.Stat();if e!=nil||info.Size()>4<<20{return v,ErrDrift}
- if e=json.NewDecoder(f).Decode(&v);e!=nil||v.Schema!="gramrift.web-capture.v1"||!v.Complete||v.ID!=id||!ValidCaptureFlow(v.Flow)||len(v.Records)>240{return WebCaptureReport{},ErrDrift};return v,nil
+ if e=json.NewDecoder(f).Decode(&v);e!=nil||!supportedWebCaptureSchema(v.Schema)||!v.Complete||v.ID!=id||!ValidCaptureFlow(v.Flow)||len(v.Records)>240{return WebCaptureReport{},ErrDrift};return v,nil
 }
 func(v WebCaptureReport) UniqueDocument(operation,path string)string{
  if !v.Complete||!adaptiveAllowed(operation,path){return ""}

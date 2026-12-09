@@ -48,6 +48,8 @@ type protocolCapture struct{
  loadResponse func(network.RequestID)([]byte,error)
  responseReads int
  wsCount int
+ closed bool
+ pendingResponses sync.WaitGroup
 }
 var captureField=regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,79}$`)
 var captureOperation=regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,119}(Query|Mutation|Subscription)$`)
@@ -129,6 +131,7 @@ func(c *protocolCapture) add(r captureRecord)int{
 }
 func(c *protocolCapture) listen(ev any){
  c.mu.Lock();defer c.mu.Unlock()
+ if c.closed{return}
  switch v:=ev.(type){
  case *network.EventRequestWillBeSent:
   if v.Request==nil||(v.Request.Method!="POST"&&v.Request.Method!="GET"&&v.Request.Method!="DELETE"&&v.Request.Method!="PUT"&&v.Request.Method!="PATCH"){return}
@@ -152,7 +155,9 @@ func(c *protocolCapture) listen(ev any){
   if c.loadResponse==nil{return}
   if v.EncodedDataLength>256*1024||c.responseReads>=40{c.rows[i].ResponseIssue="capture_limit";return}
   c.responseReads++;load,id:=c.loadResponse,v.RequestID
+  c.rows[i].ResponseIssue="body_pending";c.pendingResponses.Add(1)
   go func(){
+   defer c.pendingResponses.Done()
    b,e:=load(id)
    format,status,issue:="","","body_unavailable";var shape any
    if e==nil{format,shape,status,issue=captureResponse(b)}
@@ -176,11 +181,12 @@ func(c *protocolCapture) listen(ev any){
  }
 }
 func(c *protocolCapture) save(profile string)(string,int,error){
+ c.finishResponses()
  c.mu.Lock();rows:=append([]captureRecord{},c.rows...);c.mu.Unlock()
  // The report is private local filesystem data, not a served web resource.
  f,e:=os.CreateTemp(filepath.Dir(profile),"protocol-capture-*.json");if e!=nil{return "",0,e}
  name:=f.Name();enc:=json.NewEncoder(f);enc.SetIndent("","  ")
- e=enc.Encode(map[string]any{"schema":"gramrift.protocol-capture.v1","scope":"manual Story diagnostic","records":rows,"limits":"HTTP metadata and outgoing WS shapes only; no binary payload, raw values, headers or response bodies"})
+ e=enc.Encode(map[string]any{"schema":"gramrift.protocol-capture","scope":"manual Story diagnostic","records":rows,"limits":"HTTP metadata and outgoing WS shapes only; no binary payload, raw values, headers or response bodies"})
  closeErr:=f.Close();if e==nil{e=closeErr};if e!=nil{_ =os.Remove(name);return "",0,e}
  return name,len(rows),nil
 }
@@ -234,4 +240,13 @@ func captureResponse(body []byte)(format string,shape any,status,issue string){
  if len(chunks)==1{return format,captureShape(chunks[0],0),status,""}
  shapes:=make([]any,0,len(chunks));for _,chunk:=range chunks{shapes=append(shapes,captureShape(chunk,0))}
  return format,shapes,status,""
+}
+
+func(c *protocolCapture) finishResponses(){
+ c.mu.Lock();c.closed=true;c.mu.Unlock()
+ done:=make(chan struct{})
+ go func(){c.pendingResponses.Wait();close(done)}()
+ select{case <-done:case <-time.After(3500*time.Millisecond):}
+ c.mu.Lock();defer c.mu.Unlock()
+ for i:=range c.rows{if c.rows[i].ResponseIssue=="body_pending"{c.rows[i].ResponseIssue="body_unavailable"}}
 }

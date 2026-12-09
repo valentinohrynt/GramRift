@@ -18,8 +18,15 @@ func(c *Client) VerifyPublishedWeb(ctx context.Context,kind,id string)(Object,er
  default:return nil,ErrDrift
  }
  if c.Session().AccountID!=account{return nil,ErrAuth}
- if e!=nil{return pendingPublication(kind,pk,account,SocialErrorCategory(e)),nil}
- return publishedReadback(raw,kind,pk,account),nil
+ var result Object
+ if e!=nil{result=pendingPublication(kind,pk,account,SocialErrorCategory(e))}else{result=publishedReadback(raw,kind,pk,account)}
+ // A bounded read of the own feed can establish exact identity, never absence.
+ if kind!="story"&&kind!="story-video"&&result["status"]!="verified"&&(e==nil||SocialErrorCategory(e)=="POST_UNAVAILABLE_OR_ID_MISMATCH"){
+  own,readErr:=c.SocialRead(ctx,"user-feed",account,"")
+  if c.Session().AccountID!=account{return nil,ErrAuth}
+  if readErr==nil{if match:=publishedReadback(own,kind,pk,account);match["status"]=="verified"{return match,nil}}
+ }
+ return result,nil
 }
 func pendingPublication(kind,pk,account,reason string)Object{
  return Object{"status":"acknowledged","verification_required":true,"media_id":pk,"account_id":account,"kind":kind,"verification_reason":reason}
@@ -32,8 +39,18 @@ func publishedReadback(raw Object,kind,pk,account string)Object{
   result["status"]="verified";result["verification_required"]=false;delete(result,"verification_reason")
   if kind=="story"||kind=="story-video"{
    if name:=Str(v["username"]);usernamePattern.MatchString(name){result["permalink"]=Origin+"/stories/"+name+"/"+pk+"/"}
-  }else if link:=Str(v["permalink"]);link!=""{result["permalink"]=link}
+  }else if code,e:=socialShortcode(pk);e==nil{
+   path:="p";if kind=="reel"{path="reel"};result["permalink"]=Origin+"/"+path+"/"+code+"/"
+  }
   break
  }
  return result
+}
+
+// OwnedDeletionTarget resolves exact readable owned media. No mutation is sent.
+func(c *Client) OwnedDeletionTarget(ctx context.Context,kind,id string)(string,error){
+ switch kind{case "feed","reel","story":default:return "",ErrDrift}
+ out,e:=c.VerifyPublishedWeb(ctx,kind,id);if e!=nil{return "",e}
+ if Str(out["status"])!="verified"||Str(out["permalink"])==""{return "",ErrRecipient}
+ return Str(out["permalink"]),nil
 }
