@@ -59,3 +59,7 @@ Targeted deletion capture is available on owned Story, Feed/Carousel and Reel ca
 ### Shared read contract catalog
 
 The same compiled catalog drives candidate discovery, validation, dashboard eligibility and opt-in activation for Inbox, Stories, primary and alternative Post readback, Notes tray, Saved collections and Sticker tray. Each candidate executes its existing authenticated read builder and decoder before activation. The health display distinguishes transport response counts from semantic decoder checks where wired. Ambiguous observations require manual validation. Other flows remain monitored, not hot-reloadable; changes to request parameters, response decoders, writes and transports still require reviewed code. The external upstream operation names and existing persisted data compatibility markers are not renamed.
+
+### Read response framing
+
+Compiled adaptive read adapters share the recorder's bounded framing parser for single JSON, concatenated JSON and multipart JSON. Known incremental `data` and append-only `items` patches are assembled without overwriting conflicting observed identity fields. Incomplete streams, unknown patch envelopes and invalid paths fail closed. Mutation acknowledgement parsing is unchanged. This is support for tested fixture formats, not proof that every Instagram response uses those formats.
