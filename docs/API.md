@@ -305,3 +305,28 @@ A Story item can contain a partial user object with numeric ID but no username. 
 ### Batch Story reads (December 2026)
 
 `GET /social/web/user-stories-batch?id=123,456` accepts 1–25 distinct numeric Instagram owner IDs, with the same authenticated web session and profile scope as individual Story reads. No cursor is supported. Example response: `{"source":"experimental_web","owners":[{"owner_id":"123","items":[]},{"owner_id":"456","items":[]}]}`. Groups preserve request order; empty items mean no visible active items in the returned response. Returned media are indexed through the existing profile-scoped media resolver. Duplicate IDs, malformed IDs, unexpected owners and ambiguous reel ownership are rejected. No automatic request replay, mobile API or alternate identity is used for batch reads. The single-owner reader retains its established profile, with a single read-only fallback only for explicitly classified required-variable/field incompatibility; it does not retry auth, rate, generic rejection or network errors. The modern query contract references [instagrapi's web Story reader](https://github.com/subzeroid/instagrapi/blob/master/instagrapi/mixins/story.py) and [GraphQL transport](https://github.com/subzeroid/instagrapi/blob/master/instagrapi/mixins/graphql.py). Live compatibility is unverified. Native Story reply remains unsupported; no DM substitute is sent. 
+
+### Native web photo publishing, saved collections, and sticker tray
+
+These experimental routes use the existing connected web account, without requiring a Meta Developer token. Publish and sticker mutations require the social scope or administrator authorization. Do not automatically retry ambiguous mutations.
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| GET | /social/web/saved-collections | Observed saved collection list |
+| GET | /social/web/saved-posts?id=all&cursor=... | One page of saved media; alternatively use an observed collection ID |
+| GET | /social/web/story-comments?id=MEDIA_OWNER | Embedded comments on an accessible active Story; complete=false |
+| GET | /social/web/stickers?id=SEARCH | First-party sticker packs and optional search (max 100 characters) |
+| POST | /social/web/sticker-send | Send a known native sticker to a selected thread IGID |
+| POST | /social/web/publish-photo | Multipart immediate photo Feed or Story publish |
+| GET | /social/web/publish-pending | Inspect unresolved publish for the connected account |
+| POST | /social/web/publish-resolve | Explicitly resolve pending state after manually checking Instagram |
+
+Sticker send JSON: `{"thread_id":"123","pack_id":"PACK","sticker_id":"STICKER","reply_to_message_id":"","confirm":true}`. The exact sticker and pack must occur in the current account's unfiltered native tray. Response acknowledgement requires a message ID; it is not a delivery receipt. No automatic retry or conversion to an image.
+
+Photo publish multipart fields: `request_id` (unique 8–80 ASCII alphanumeric/underscore/hyphen characters), `account_id` (must equal connected account), `kind=feed|story`, `caption` (feed only, up to 2200 code points), `file` (JPEG/PNG/WebP, up to 24 MiB), `confirm=true`, `experimental=true`. The account-scoped pending journal is written before the operation; a successful acknowledgement stores a receipt and retires that request ID. Any ambiguous configure result blocks subsequent publication until resolved. Resolution JSON: `{"request_id":"REQUEST","account_id":"ACCOUNT","confirm":true,"checked_instagram":true}`. Resolution never republishes and does not certify the remote outcome. The endpoint does not yet schedule posts or support video/carousel. The existing optional official publisher remains separate.
+
+The web publishing, saved collection, and sticker operations have offline contract tests but require live acceptance on the account. References: [proyecto26/instagram-ai-plugin endpoint contracts](https://github.com/proyecto26/instagram-ai-plugin/blob/main/skills/instagram/references/endpoints.md), [igrapiweb story helper](https://github.com/ashsawtech/igrapiweb/blob/main/igrapiweb/handlers/stories.py), [kept web client](https://github.com/shakibbinkabir/kept/blob/main/src/igapi.js), and [mautrix/meta web GraphQL operation registry](https://github.com/mautrix/meta/blob/main/pkg/messagix/graphql/docs.go). No third-party runtime introduced.
+
+Persistent message alias bridging records newly observed exact item/message IDs when a duplicate event arrives. Existing journal and webhook envelopes are not rewritten or re-emitted. Aliases are isolated by account. Ambiguous collisions do not merge previously distinct event roots; this does not guarantee deduplication for events without overlapping IDs.
+
+Still unsupported via verified web protocol: native Story reply, public Story comment creation and full retrieval, Instagram Notes, active-now/last-seen presence, voice/video calls. Native browser handoff is not equivalent to gateway implementation. Saved collection create/delete and video/carousel publishing remain outstanding.
