@@ -56,6 +56,8 @@ type AdaptiveReadContract struct{
 }
 func AdaptiveReadContracts()[]AdaptiveReadContract{
  return []AdaptiveReadContract{
+  {profileInitialPostsProfile.Name,profileInitialPostsProfile.Path,"Profile posts initial page",false},
+  {profilePostsProfile.Name,profilePostsProfile.Path,"Profile posts pagination",false},
   {modernStoryReadProfile.Name,modernStoryReadProfile.Path,"Stories",false},
   {postReadProfile.Name,postReadProfile.Path,"Post readback",true},
   {postActionReadProfile.Name,postActionReadProfile.Path,"Post readback alternative",true},
@@ -63,8 +65,6 @@ func AdaptiveReadContracts()[]AdaptiveReadContract{
   {noteTrayProfile.Name,noteTrayProfile.Path,"Notes",false},
   {savedCollectionsProfile.Name,savedCollectionsProfile.Path,"Saved collections",false},
   {stickerTrayProfile.Name,stickerTrayProfile.Path,"Stickers",false},
-  {profilePostsProfile.Name,profilePostsProfile.Path,"Profile posts pagination",false},
-  {profileInitialPostsProfile.Name,profileInitialPostsProfile.Path,"Profile posts initial page",false},
  }
 }
 func adaptiveAllowed(name,path string)bool{

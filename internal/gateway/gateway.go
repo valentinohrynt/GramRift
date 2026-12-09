@@ -17,6 +17,7 @@ type Gateway struct{
  browserCallID,browserCallAccount string
  captureCancel context.CancelFunc
  captureAccount,captureFlow,captureState,captureUpdate string
+ captureResults []instagram.Object
  root context.Context
  dir,browser,target string
  state,account,reason string
@@ -199,38 +200,44 @@ func(g *Gateway) StartProtocolCapture(account,flow string,autoRead bool,ownMedia
  sess:=c.Session()
  g.mu.Lock()
  if g.client!=c||g.state!="CONNECTED"||g.account!=account||sess.AccountID!=account||g.retired{g.mu.Unlock();g.browserMu.Unlock();return instagram.ErrAuth}
- ctx,cancel:=context.WithCancel(g.root);g.captureCancel=cancel;g.captureAccount=account;g.captureFlow=flow;g.captureState="running";g.captureUpdate="";dir,browser:=g.dir,g.browser;g.mu.Unlock()
+ ctx,cancel:=context.WithCancel(g.root);g.captureCancel=cancel;g.captureAccount=account;g.captureFlow=flow;g.captureState="running";g.captureUpdate="";g.captureResults=nil;dir,browser:=g.dir,g.browser;g.mu.Unlock()
  go func(){
   defer g.browserMu.Unlock();defer cancel()
   e:=instagram.CaptureWebProtocol(ctx,dir,browser,sess,flow,targets...)
-  update:=""
+  update:="";results:=[]instagram.Object{}
   if e==nil&&autoRead{
-   update="no_eligible_candidate"
+   update="no_eligible_candidate";activated,pending:=0,0;halted:=false
    report,readErr:=instagram.ReadWebCapture(dir,account)
    if readErr==nil&&report.Complete{
     for _,contract:=range instagram.AdaptiveReadContracts(){
      operation:=contract.Operation
      doc:=report.UniqueDocument(operation,contract.Path);if doc==""{continue}
-     g.mu.RLock();ok:=g.client==c&&g.account==account&&g.state=="CONNECTED"&&!g.retired;g.mu.RUnlock();if !ok{update="connection_changed";break}
+     g.mu.RLock();ok:=g.client==c&&g.account==account&&g.state=="CONNECTED"&&!g.retired;g.mu.RUnlock();if !ok{update="connection_changed";halted=true;break}
      probe,done:=context.WithTimeout(g.root,20*time.Second)
      err:=c.ValidateAdaptive(probe,operation,contract.Path,doc,ownMedia,report.ObservedReadFlags(operation,contract.Path,doc));done()
-     if errors.Is(err,instagram.ErrValidationPostRequired){update="awaiting_owned_post";continue}
-     if err!=nil{update="candidate_rejected";break};update="validated_read_activated"
+     result:=instagram.Object{"operation":operation,"doc_id":doc,"feature":contract.Feature}
+     if err==nil{result["state"]="validated";activated++;results=append(results,result);continue}
+     result["state"]="pending";result["reason"]=instagram.SocialErrorCategory(err)
+     if errors.Is(err,instagram.ErrValidationPostRequired){result["reason"]="OWNED_POST_REQUIRED"}
+     results=append(results,result);pending++
+     if stopAutoValidation(err){update="validation_stopped";halted=true;break}
     }
+    if !halted{switch{case activated>0&&pending>0:update="validated_with_pending";case activated>0:update="validated_read_activated";case pending>0:update="candidates_pending"}}
    }
   }
-  g.mu.Lock();g.captureCancel=nil;g.captureUpdate=update;g.captureState="complete";if e!=nil{g.captureState="failed"};g.mu.Unlock()
+  g.mu.Lock();g.captureCancel=nil;g.captureUpdate=update;g.captureResults=results;g.captureState="complete";if e!=nil{g.captureState="failed"};g.mu.Unlock()
  }()
  return nil
 }
+
 func(g *Gateway) StopProtocolCapture(account string)error{
  g.mu.RLock();cancel:=g.captureCancel;ok:=g.captureAccount==account&&g.account==account;g.mu.RUnlock()
  if !ok||cancel==nil{return errors.New("matching capture is not running")};cancel();return nil
 }
 func(g *Gateway) ProtocolCaptureStatus()instagram.Object{
- g.mu.RLock();account,dir,flow,state,owner,update:=g.account,g.dir,g.captureFlow,g.captureState,g.captureAccount,g.captureUpdate;g.mu.RUnlock()
- if owner!=account{flow="";state="";update=""}
- out:=instagram.Object{"state":state,"flow":flow,"flows":instagram.WebCaptureFlows(),"auto_update":update,"contracts":instagram.AdaptiveReadContracts(),"candidates":[]instagram.Object{}}
+ g.mu.RLock();account,dir,flow,state,owner,update:=g.account,g.dir,g.captureFlow,g.captureState,g.captureAccount,g.captureUpdate;results:=append([]instagram.Object{},g.captureResults...);g.mu.RUnlock()
+ if owner!=account{flow="";state="";update="";results=nil}
+ out:=instagram.Object{"state":state,"flow":flow,"flows":instagram.WebCaptureFlows(),"auto_update":update,"auto_validation_results":results,"contracts":instagram.AdaptiveReadContracts(),"candidates":[]instagram.Object{}}
  if instagram.ValidThreadID(account){if v,e:=instagram.ReadWebCapture(dir,account);e==nil{out["report"]=v};out["candidates"]=instagram.RetainedReadCandidates(dir,account);out["history"]=instagram.WebCaptureHistory(dir,account)}
  return out
 }
@@ -245,3 +252,11 @@ func(g *Gateway) ActivateCapturedDocument(ctx context.Context,account,operation,
 }
 
 func(g *Gateway) HistoricalProtocolCapture(id string)(instagram.WebCaptureReport,error){return instagram.ReadHistoricalWebCapture(g.dir,g.Account(),id)}
+
+// Continue only for known contract/target mismatch errors. Never continue
+// after rate limits, authentication failures, transport or unknown errors.
+func stopAutoValidation(e error)bool{
+ if e==nil{return false}
+ if errors.Is(e,instagram.ErrRate)||errors.Is(e,instagram.ErrAuth){return true}
+ return !(errors.Is(e,instagram.ErrDrift)||errors.Is(e,instagram.ErrValidationPostRequired)||errors.Is(e,instagram.ErrValidationPostReference)||errors.Is(e,instagram.ErrRecipient))
+}
