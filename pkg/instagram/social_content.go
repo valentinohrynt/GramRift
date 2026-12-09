@@ -39,7 +39,7 @@ func SocialComments(raw Object)[]Object{
 }
 func SocialUsers(raw Object)[]Object{
  rows,_:=raw["users"].([]any);if rows==nil{rows,_=raw["tray"].([]any)}
- out:=[]Object{};for _,v:=range rows{if len(out)>=100{break};m:=Obj(v);if u:=Obj(m["user"]);u!=nil{m=u};id:=messageString(m["pk"],m["id"]);if !ValidSocialID(id){continue};out=append(out,Object{"id":id,"username":Str(m["username"]),"full_name":Str(m["full_name"])})};return out
+ out:=[]Object{};for _,v:=range rows{if len(out)>=100{break};m:=Obj(v);if u:=Obj(m["user"]);u!=nil{m=u};id:=messageString(m["pk"],m["id"]);if !ValidSocialID(id){continue};row:=Object{"id":id,"username":Str(m["username"]),"full_name":Str(m["full_name"])};if u:=Str(m["profile_pic_url"]);CDNURL(u){row["avatar"]=u};out=append(out,row)};return out
 }
 func SocialNotifications(raw Object)[]Object{
  out:=[]Object{};for _,key:=range []string{"new_stories","old_stories"}{rows,_:=raw[key].([]any);for _,v:=range rows{if len(out)>=100{return out};m:=Obj(v);a:=Obj(m["args"]);out=append(out,Object{"type":Str(m["story_type"]),"text":Str(a["text"]),"timestamp":Str(a["timestamp"])})}};return out

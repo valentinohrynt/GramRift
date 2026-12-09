@@ -3,6 +3,7 @@ package instagram
 import (
  "context"
  "errors"
+ "fmt"
  "net/url"
  "regexp"
  "strings"
@@ -21,21 +22,21 @@ func SocialMediaID(raw string)(string,error){
 // endpoints are experimental and must be confirmed live on each account.
 func(c *Client) SocialRead(ctx context.Context,kind,id,cursor string)(Object,error){
  if len(cursor)>2048{return nil,errors.New("invalid cursor")}
- q:=url.Values{"count":{"20"}};if cursor!=""{q.Set("max_id",cursor)}
+ q:=url.Values{};if cursor!=""{q.Set("max_id",cursor)}
  var path string
  switch kind{
  case "stories":path="/api/v1/feed/reels_tray/"
- case "user-stories":if !ValidThreadID(id){return nil,errors.New("numeric user ID required")};path="/api/v1/feed/user/"+id+"/story/"
+ case "user-stories":if !ValidThreadID(id){name,e:=SocialUsername(id);if e!=nil{return nil,e};u,e:=c.LookupUser(ctx,name);if e!=nil{return nil,e};id=Str(u["id"])};if !ValidThreadID(id){return nil,ErrRecipient};path="/api/v1/feed/user/"+id+"/story/"
  case "feed":path="/api/v1/feed/timeline/"
- case "profile":if !usernamePattern.MatchString(id){return nil,ErrUsername};path="/api/v1/users/web_profile_info/";q.Set("username",id)
- case "user-feed":if !ValidThreadID(id){return nil,errors.New("numeric user ID required")};path="/api/v1/feed/user/"+id+"/"
+ case "profile":name,e:=SocialUsername(id);if e!=nil{return nil,e};u,e:=c.LookupUser(ctx,name);if e!=nil{return nil,e};return Object{"user":u},nil
+ case "user-feed":if !ValidThreadID(id){name,e:=SocialUsername(id);if e!=nil{return nil,e};u,e:=c.LookupUser(ctx,name);if e!=nil{return nil,e};id=Str(u["id"])};if !ValidThreadID(id){return nil,ErrRecipient};q.Set("count","20");path="/api/v1/feed/user/"+id+"/"
  case "media":if !ValidSocialID(id){return nil,errors.New("media ID required")};path="/api/v1/media/"+id+"/info/"
  case "comments":if !ValidSocialID(id){return nil,errors.New("media ID required")};path="/api/v1/media/"+id+"/comments/"
  case "viewers":if !ValidSocialID(id){return nil,errors.New("story ID required")};path="/api/v1/media/"+id+"/list_reel_media_viewer/"
  case "notifications":path="/api/v1/news/inbox/"
  default:return nil,errors.New("unsupported social operation")
  }
- return c.webDirect(ctx,"GET",path+"?"+q.Encode(),nil)
+ if len(q)>0{path+="?"+q.Encode()};return c.socialReadJSON(ctx,path,kind)
 }
 type SocialAction struct{
  Action string `json:"action"`
@@ -55,4 +56,30 @@ func(c *Client) SocialMutate(ctx context.Context,a SocialAction)(Object,error){
  }
  raw,e:=c.webDirect(ctx,"POST",path,v);if e!=nil{return nil,e}
  return Object{"status":"acknowledged","verification_required":true,"comment_id":Str(Obj(raw["comment"])["pk"])},nil
+}
+
+func SocialUsername(raw string)(string,error){
+ raw=strings.TrimSpace(raw);raw=strings.TrimPrefix(raw,"@")
+ if strings.Contains(raw,"://"){u,e:=url.Parse(raw);if e!=nil||u.Scheme!="https"||u.User!=nil||u.Port()!=""||(u.Hostname()!="instagram.com"&&u.Hostname()!="www.instagram.com"){return "",ErrUsername};raw=strings.Trim(u.Path,"/")}
+ if !usernamePattern.MatchString(raw){return "",ErrUsername}
+ switch strings.ToLower(raw){case "p","reel","reels","stories","direct","explore","accounts":return "",ErrUsername}
+ return raw,nil
+}
+// Read only known authenticated web endpoints. Some valid web JSON responses
+// omit the mobile API status field. Require a recognized response shape.
+func(c *Client) socialReadJSON(ctx context.Context,path,kind string)(Object,error){
+ c.mu.Lock();defer c.mu.Unlock();sess:=c.sessionLocked()
+ h:=map[string]string{"Accept":"application/json, */*","Referer":Origin+"/","X-IG-App-ID":c.p.AppID,"X-ASBD-ID":"359341","X-Requested-With":"XMLHttpRequest","X-CSRFToken":sess.Cookies["csrftoken"],"X-IG-D":"www","X-WebDeviceId":sess.Cookies["ig_did"],"Accept-Language":"en-US,en;q=0.9","Sec-Fetch-Site":"same-origin","Sec-Fetch-Mode":"cors","Sec-Fetch-Dest":"empty"}
+ b,e:=c.request(ctx,"GET",path,nil,h);if e!=nil{return nil,e};v,e:=Decode(b);if e!=nil{return nil,ErrDrift}
+ if status:=Str(v["status"]);status!=""&&status!="ok"{return nil,ErrDrift}
+ if v["error"]!=nil||v["errors"]!=nil||v["challenge"]!=nil{return nil,ErrDrift}
+ var fields []string
+ switch kind{case "stories":fields=[]string{"tray","reels","reels_media"};case "user-stories":fields=[]string{"reel","reels","reels_media","items"};case "feed","user-feed","media":fields=[]string{"items","feed_items","media"};case "comments":fields=[]string{"comments"};case "viewers":fields=[]string{"users"};case "notifications":fields=[]string{"new_stories","old_stories"}}
+ for _,k:=range fields{if _,ok:=v[k];ok{return v,nil}}
+ return nil,fmt.Errorf("%w: unexpected social response shape",ErrDrift)
+}
+func SocialErrorCategory(e error)string{
+ switch{case errors.Is(e,ErrRate):return "RATE_LIMITED";case errors.Is(e,ErrAuth):return "ACCESS_REJECTED";case errors.Is(e,ErrUsername)||errors.Is(e,ErrRecipient):return "INVALID_OR_UNCONFIRMED_USERNAME";case errors.Is(e,ErrDrift):return "PROTOCOL_INCOMPATIBLE"}
+ var upstream *upstreamHTTPError;if errors.As(e,&upstream){return fmt.Sprintf("UPSTREAM_HTTP_%d",upstream.status)}
+ return "REQUEST_FAILED"
 }

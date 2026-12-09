@@ -214,3 +214,7 @@ Open **Media** directly from the top navigation, select the Instagram account, c
 ## Social workspace (development preview)
 
 Open Social from the top navigation. Tabs cover Stories, Feed, Reels, Publisher, Comments, Notifications, Profiles and Meta settings. Load manually; use exact username, numeric IDs or supported permalink as appropriate. Inbox shared-content buttons resolve journaled shares. Configure a professional Meta token for publishing, then create a draft or approve and queue a scheduled job. See [API reference](API.md#social-workspace-development-preview) for limits and setup.
+
+### Compact Social and alerts
+
+Stories loads the available tray automatically, with username cards. Feed/Reels accepts a username or content permalink. Profile results have direct post/story shortcuts. Native shares select a loaded DM conversation. Meta settings are optional; the personal publisher opens Instagram for manual creation. Alert filters are compact with green Active, blue Resolved and neutral All; error/warning severity remains independently colored.

@@ -253,3 +253,7 @@ Configure optional app_secret and verify_token together through Social → Meta 
 ### Resolving older shared messages
 
 GET /social/shared/{id} accepts optional thread_key, thread_fbid and cursor (the cursor used to load the selected message's history page). If the local event lacks resolvable media metadata, GramRift checks the selected thread and up to three bounded history pages. No inbox-wide scan, no historical webhook replay, and no bypass of Instagram access restrictions. XMA metadata can supply an explicit Instagram permalink or media ID. A response with source=message_preview contains only observed preview metadata, not a verified playable Reel. The Inbox automatically supplies the selected thread and page cursor.
+
+### Personal-account Social workspace
+
+Story tray loads when opening Stories. Search accepts @username or a profile link for profile/user stories/user feed, and post or Reel links for media/comments. Errors expose sanitized categories (ACCESS_REJECTED, RATE_LIMITED, PROTOCOL_INCOMPATIBLE, UPSTREAM_HTTP_n), without tokens or upstream bodies. Native post/Reel/carousel share uses the existing /send/native-share route and requires an acknowledged item ID; it remains experimental on web sessions. No automatic retries. Public Story comments and native comment cards are not implemented. Personal publishing is a manual Instagram browser handoff, not automated upload. Meta is optional for reads and DM sharing; scheduled automatic publishing still requires the configured professional-account adapter.

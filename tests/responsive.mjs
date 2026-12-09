@@ -93,7 +93,7 @@ try{
     assert.equal(await page.locator('#hookReaction').isChecked(),true);
     await page.screenshot({path:'test-screenshots/webhooks-'+width+'.png'});
    }
-   if(p==='socialPage'){await page.locator('#socialCapability').filter({hasText:'CONNECTED'}).waitFor();await page.locator('#socialTray').click();await page.locator('#socialItems').filter({hasText:'fixture-story'}).waitFor();await layout();await page.locator('[data-social-tab="3"]').click();await page.locator('#pubJobs').filter({hasText:'No publishing jobs'}).waitFor();await layout();await page.locator('[data-social-tab="7"]').click();await page.locator('#metaVersion').waitFor();await page.screenshot({path:'test-screenshots/social-'+width+'.png'});}
+   if(p==='socialPage'){await page.locator('#socialCapability').filter({hasText:'CONNECTED'}).waitFor();await page.locator('#socialItems').filter({hasText:'fixture-story'}).waitFor();await layout();await page.locator('[data-social-tab="3"]').click();await page.locator('#pubJobs').filter({hasText:'No publishing jobs'}).waitFor();await layout();await page.locator('[data-social-tab="7"]').click();await page.locator('#metaVersion').waitFor();await page.screenshot({path:'test-screenshots/social-'+width+'.png'});}
    if(p==='mediaPage'){await page.locator('#mediaSave:enabled').waitFor();assert.equal(await page.locator('#mediaMax').inputValue(),'25');assert.equal(await page.locator('#mediaTypeimage').isChecked(),true);await page.screenshot({path:'test-screenshots/media-'+width+'.png'});}
    if(p==='settings'){
     assert.equal(await page.locator('#accentColor').count(),0);
@@ -126,7 +126,7 @@ try{
     await page.locator('#opsOpenAlerts').click();
     await page.locator('#alertsDialog').waitFor({state:'visible'});
     await page.locator('#alertResult').filter({hasText:'1 observed incident'}).waitFor();
-    await page.locator('#alertResolved').click();
+    await page.locator('#alertResolved').click();assert.equal(await page.locator('#alertResolved').getAttribute('aria-pressed'),'true');assert.equal(await page.locator('#alertsDialog .alert-filter').evaluate(e=>getComputedStyle(e).justifyContent),'flex-start');
     await page.locator('#alertHistory').filter({hasText:'Protocol incompatibility'}).waitFor();
     await page.locator('#alertHistory summary').click();
     await page.locator('#alertHistory pre').filter({hasText:'DGW'}).waitFor();
