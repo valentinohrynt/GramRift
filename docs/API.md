@@ -366,3 +366,11 @@ Choose a future timestamp within the accepted window. `GET /social/web/publish-s
 Dashboard navigation now separates Stories, Feed, Reels, Publisher, Comments, Notifications, Profiles, Saved, Stickers, Notes, Activity and optional Meta adapter. Activity uses on-demand selected one-to-one chat status; no tracking history. Publisher has its own queue; optional official publisher and manual browser options are collapsed separately.
 
 Story Like retains the user-tested generic web route. Unlike now uses the Story-specific web operation `usePolarisStoriesV4LikeMutationUnlikeMutation` (doc 26510485515280697), with observed media PK and confirmed own messaging actor from the profile query. Reference: [Mosaik Story operations](https://github.com/kota-zo/Mosaik/blob/main/rust/omnicore/src/ig.rs) and [request construction](https://github.com/kota-zo/Mosaik/blob/main/rust/omnicore/src/engine_ig.rs). Like and Unlike both verify the target state via the Story readback; the Unlike change still needs live acceptance. Native Story reply remains unsupported; no ordinary DM is substituted. Public Story comment creation, voice/video calls, mixed-media carousel and collection membership mutation are still outstanding.
+
+### Compact navigation and mixed-media carousel
+
+Main navigation now displays Overview, Inbox, Stories, Notes, Publisher and Settings. More opens a grouped feature chooser with separate views for remaining Instagram and gateway features. Navigation is kept within the viewport; header and workspace use explicitly separate grid rows. There is no second row of duplicated Social tabs.
+
+The web carousel publisher accepts 2–10 ordered JPEG/PNG/WebP photos and/or MP4 videos (3–60 seconds per video), up to 24 MiB combined. Use repeated multipart `file` fields with `kind=carousel`. Video slides request upstream cover extraction; no local FFmpeg dependency. The existing publication journal and scheduled execution apply. This is experimental; actual acceptance of automatic covers and mixed media needs live verification.
+
+Feed Unlike continues using its original generic media mutation, independently of the newer Story-specific Unlike operation.
