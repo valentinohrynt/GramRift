@@ -49,12 +49,18 @@ func(c *Client) SocialMutate(ctx context.Context,a SocialAction)(Object,error){
  switch a.Action{
  case "like":path="/api/v1/web/likes/"+strings.Split(a.MediaID,"_")[0]+"/like/"
  case "unlike":path="/api/v1/web/likes/"+strings.Split(a.MediaID,"_")[0]+"/unlike/"
- case "story-like","story-unlike":verb:="like";if a.Action=="story-unlike"{verb="unlike"};path="/api/v1/story_interactions/"+verb+"/";v.Set("media_id",a.MediaID)
+ case "story-like","story-unlike":if len(strings.Split(a.MediaID,"_"))!=2{return nil,ErrRecipient};verb:="like";if a.Action=="story-unlike"{verb="unlike"};path="/api/v1/story_interactions/"+verb+"/";v.Set("media_id",a.MediaID)
  case "story-reply":if strings.TrimSpace(a.Text)==""||len(a.Text)>2200{return nil,errors.New("reply text required")};parts:=strings.Split(a.MediaID,"_");if len(parts)!=2{return nil,errors.New("story media ID with owner suffix required")};path="/api/v1/direct_v2/threads/broadcast/reel_share/";v.Set("text",a.Text);v.Set("media_id",a.MediaID);v.Set("reel_id",parts[1]);v.Set("recipient_users","[["+parts[1]+"]]");v.Set("client_context",ID())
  case "comment":if strings.TrimSpace(a.Text)==""||len(a.Text)>2200{return nil,errors.New("comment required (max 2200 bytes)")};path="/api/v1/web/comments/"+strings.Split(a.MediaID,"_")[0]+"/add/";v.Set("comment_text",a.Text)
  default:return nil,errors.New("unsupported web mutation")
  }
  raw,e:=c.webDirect(ctx,"POST",path,v);if e!=nil{return nil,e}
+ if a.Action=="story-like"||a.Action=="story-unlike"{
+  parts:=strings.Split(a.MediaID,"_")
+  if len(parts)!=2{return Object{"status":"unverified","verification_required":true},nil}
+  fresh,e:=c.storyWeb(ctx,parts[1]);if e!=nil{return Object{"status":"unverified","verification_required":true,"verification_reason":SocialErrorCategory(e)},nil}
+  return verifyStoryLike(fresh,parts[0],a.Action=="story-like"),nil
+ }
  return Object{"status":"acknowledged","verification_required":true,"comment_id":Str(Obj(raw["comment"])["pk"])},nil
 }
 
@@ -121,4 +127,10 @@ func decodeStoryWeb(raw Object,id string)(Object,error){
  if feed==nil{return nil,fmt.Errorf("%w: Story GraphQL response missing",ErrDrift)}
  if _,ok:=feed["reels_media"].([]any);!ok{return nil,fmt.Errorf("%w: Story GraphQL reel list missing",ErrDrift)}
  return selectStoryReel(feed,id)
+}
+
+func verifyStoryLike(raw Object,pk string,want bool)Object{
+ rows,_:=raw["items"].([]any)
+ for _,v:=range rows{m:=Obj(v);if strings.Split(messageString(m["pk"],m["id"]),"_")[0]!=pk{continue};if liked,ok:=m["has_liked"].(bool);ok{status:="not_confirmed";if liked==want{status="verified"};return Object{"status":status,"has_liked":liked,"verification_required":status!="verified"}}}
+ return Object{"status":"unverified","verification_required":true,"verification_reason":"STORY_LIKE_STATE_UNAVAILABLE"}
 }
