@@ -30,9 +30,9 @@ func(c *Client) PublishPhotoWeb(ctx context.Context,kind,name,caption string,dat
  fresh:=c.sessionLocked();if fresh.AccountID!=s.AccountID||fresh.Cookies["ds_user_id"]!=s.Cookies["ds_user_id"]||!fresh.Valid(){return nil,mediaFailure("preparation","account changed during upload",false,ErrAuth)}
  headers["X-CSRFToken"]=fresh.Cookies["csrftoken"];headers["Content-Type"]="application/x-www-form-urlencoded"
  path,form:=photoConfigure(kind,uploadID,caption)
- b,e=c.request(ctx,http.MethodPost,path,form,headers)
+ b,e:=c.request(ctx,http.MethodPost,path,form,headers)
  if e!=nil{return nil,mediaFailure("publish","publish not confirmed; inspect Instagram before any retry",true,e)}
- raw,e=Decode(bytes.TrimSpace(bytes.TrimPrefix(bytes.TrimSpace(b),[]byte("for (;;);"))))
+ raw,e:=Decode(bytes.TrimSpace(bytes.TrimPrefix(bytes.TrimSpace(b),[]byte("for (;;);"))))
  if e!=nil{return nil,mediaFailure("publish","invalid publish response; inspect Instagram",true,ErrDrift)}
  return decodePhotoPublish(raw,s.AccountID)
 }
