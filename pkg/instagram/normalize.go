@@ -133,6 +133,10 @@ func normalizeMessage(data map[string]any,n Object,account string,quote bool) {
  if m:=shareMetadata(n,kind);m!=nil&&kind!="ephemeral"{data["share"]=m}
  if kind=="ephemeral"{data["media_unavailable_reason"]="ephemeral_or_view_once";return}
  if !quote{return}
+ // Observed Iris client_context and DGW offline_threading_id are the same
+ // logical send identifier. Conflicting values are not used as aliases.
+ x,y:=Str(n["client_context"]),Str(n["offline_threading_id"])
+ if (x==""||y==""||x==y){v:=messageString(x,y);if len(v)>0&&len(v)<=128&&!strings.ContainsAny(v,"\r\n\x00"){data["client_context"]=v}}
  var q Object
  for _,root:=range []Object{n,c}{for _,k:=range []string{"replied_to_message","reply_to_message","replied_to_item","quoted_message","reply_to"}{if q=Obj(root[k]);q!=nil{break}};if q!=nil{break}}
  id:=messageString(n["reply_to_message_id"],n["replied_to_message_id"],n["replied_to_item_id"],c["reply_to_message_id"],q["message_id"],q["item_id"],q["id"],n["reply_to_item_id"],c["replied_to_message_id"])
