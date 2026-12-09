@@ -67,6 +67,10 @@ try{
    assert.ok(b.active.scroll<=b.active.client+2,'horizontal content overflow '+width);
   }
   await layout();
+  const material=await page.locator('.toolbar').evaluate(e=>{const s=getComputedStyle(e);return {filter:s.backdropFilter,background:s.backgroundImage,radius:parseFloat(s.borderTopLeftRadius),shadow:s.boxShadow}});
+  assert.ok(material.filter.includes('blur('),'toolbar must use real backdrop blur');
+  assert.ok(material.background.includes('gradient'),'glass must have layered optical fill');
+  assert.ok(material.radius>=20&&material.shadow!=='none','glass rim and depth must remain visible');
   await page.screenshot({path:'test-screenshots/overview-'+width+'.png'});
   await page.locator('#overviewCompose').click();
   await page.locator('#newDialog').waitFor({state:'visible'});
