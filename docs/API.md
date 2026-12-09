@@ -448,3 +448,17 @@ Feed, carousel and Story configure response parsing now recognizes explicit comp
 A native GraphQL Story reply acknowledged with a valid message ID displays a successful send toast. Delivery/read state is distinct. Unverified browser clicks and uncertain publication responses remain warnings.
 
 Single-file upload slots (Feed, Story photo/video, Reel video and Reel cover) replace their empty dropzone with the selected preview and disable further selection until removal. Only carousel accepts multiple files and retains an add-media dropzone. The API enforces the same counts. Older queued Story jobs ignore their legacy cover attachment; new Story requests must omit `cover`. Upstream Story video acceptance without a separate cover remains subject to live testing.
+
+
+### Windows publisher protocol capture automation
+
+The standalone scripts `scripts/publisher-capture.ps1` and `scripts/publisher-capture.cjs` automate a single authorized Instagram Web publishing experiment using visible, installed Google Chrome and Playwright Core (Node.js/npm required). The default specimen directory is `%USERPROFILE%\Downloads\speciment`. Feed uses `Mail.png`, Reel uses exactly one `LOADING*.mp4`, and Carousel uses both in that order. Override the directory with `-SpecimenDir`. The script does not depend on the running GramRift gateway or its pending journal.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\publisher-capture.ps1 -Mode Feed -Publish
+```
+
+Log in manually in the opened, isolated Chrome context and complete any verification yourself. The script attempts to select the media, proceed through the native composer, enter a fixed test caption, and click Share once. The `-Publish` flag explicitly authorizes one real publication; without it, the script stops before Share. Use `-Mode Reel` or `-Mode Carousel` in separate runs if desired. The native web UI may not expose a compatible composer, particularly for mixed media. The script stops on unavailable/ambiguous controls, never bypasses challenges, and never automatically retries or deletes a post. Story creation is not included because native desktop composer availability has not been established.
+
+Reports are written under `speciment\capture-results\publisher-<mode>-<random>.json`. They include bounded request/response metadata, static endpoint families, allowlisted operation names/document IDs, field shapes, status codes, and limited non-sensitive flags. They do not contain login credentials, cookies, actual caption contents, media bytes, raw URLs/query strings, HAR, or raw response bodies. Response bodies are analyzed only when their declared size is bounded and their content type is JSON; absent response shape is not evidence of failure. `ui_shared_confirmed` is an observed UI success signal, not proof of independent account readback; `share_clicked_unverified` requires checking Instagram before any further attempt. Review the JSON before sharing. This is a diagnostic utility, not a production publisher or a verified direct protocol implementation.
+
