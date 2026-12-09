@@ -47,9 +47,12 @@ func (c *Client) Session() Session {c.mu.Lock();defer c.mu.Unlock();return c.ses
 type upstreamHTTPError struct{status int}
 func(e *upstreamHTTPError) Error()string{return fmt.Sprintf("Instagram HTTP %d",e.status)}
 func (c *Client) request(ctx context.Context,method,path string,form url.Values,headers map[string]string)([]byte,error){
- if time.Now().Before(c.rateUntil){return nil,ErrRate}
  var body io.Reader
  if form!=nil {body=strings.NewReader(form.Encode())}
+ return c.requestBody(ctx,method,path,body,headers)
+}
+func (c *Client) requestBody(ctx context.Context,method,path string,body io.Reader,headers map[string]string)([]byte,error){
+ if time.Now().Before(c.rateUntil){return nil,ErrRate}
  r,e:=http.NewRequestWithContext(ctx,method,Origin+path,body);if e!=nil{return nil,e}
  r.Header.Set("User-Agent",c.s.UserAgent)
  for k,v:=range headers {if v!=""{r.Header.Set(k,v)}}
