@@ -201,3 +201,5 @@ GramRift is an independent unofficial project and is not endorsed by Instagram, 
 The dashboard uses a light lavender workspace, desktop sidebar, responsive mobile navigation, a conversation search shortcut, separate overview metric cards, and improved composer, dialog and settings spacing. Responsive fixtures cover five viewport sizes, recipient resolution, and attachment selection. The desktop/sidebar and mobile/dock layouts share the same existing messaging and administration controls.
 
 For normalized JPEG and MP4 audio, the experimental uploader uses the observed Instagram raw web attachment service instead of Mercury. Other media retain the existing route. Live media acceptance remains required.
+
+The dashboard uses a profile-scoped cursor feed for incoming message, read, reaction and edit updates, with periodic visible inbox/history reconciliation and backoff. The composer supports attachment plus accompanying text in one click (two consecutive Instagram messages; native single-message captions remain unsupported). Partial failures preserve the unsent text without re-uploading the acknowledged attachment.

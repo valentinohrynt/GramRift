@@ -1740,6 +1740,29 @@
           }
         }
       }
+    },
+    "/app/event-feed": {
+      "get": {
+        "summary": "Read ordered local journal events after a cursor",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Omit to get the current cursor; otherwise returns up to 100 subsequent events."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Profile-scoped event feed with account_id, cursor, events and reset"
+          },
+          "400": {
+            "description": "Invalid cursor"
+          }
+        }
+      }
     }
   }
 }

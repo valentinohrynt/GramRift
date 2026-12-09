@@ -87,6 +87,7 @@ func main(){
   w.Header().Set("Content-Type",mime);w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'");_,_=w.Write(b)
  })
  mux.HandleFunc("GET /openapi.json",func(w http.ResponseWriter,r *http.Request){b,_:=web.ReadFile("openapi.json");w.Header().Set("Content-Type","application/json");_,_=w.Write(b)})
+ mux.HandleFunc("GET /app/event-feed",func(w http.ResponseWriter,r *http.Request){p:=current(r);eventFeed(w,r,p.s,p.g.Account())})
  mux.HandleFunc("GET /ws/events",func(w http.ResponseWriter,r *http.Request){p:=current(r);liveEvents(ctx,p.g,p.s)(w,r)})
  mux.HandleFunc("GET /health",func(w http.ResponseWriter,r *http.Request){write(w,200,map[string]string{"status":"ok"})})
  api:=http.NewServeMux()
