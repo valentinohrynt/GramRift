@@ -79,6 +79,5 @@ func(c *Client) publishVideoWeb(ctx context.Context,kind,caption string,data []b
  if kind=="reel"{return c.configureReelLocked(ctx,pc,sid,id,caption,sess.AccountID,headers)}
  path,form:=photoConfigure("story",id,"")
  b,e:=c.request(ctx,http.MethodPost,path,form,headers);if e!=nil{return nil,mediaFailure("publish","video Story not confirmed; inspect Instagram",true,e)}
- raw,e:=Decode(bytes.TrimSpace(bytes.TrimPrefix(bytes.TrimSpace(b),[]byte("for (;;);"))));if e!=nil{return nil,mediaFailure("publish","invalid Story response",true,ErrDrift)}
- return decodePhotoPublish(raw,sess.AccountID)
+ return decodeWebPublishResponse(b,sess.AccountID)
 }
