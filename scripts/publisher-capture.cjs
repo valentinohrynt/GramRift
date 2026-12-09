@@ -72,8 +72,8 @@ function attach(page){
  page.on('request',req=>{if(!active||records.length>=300)return;try{const row=requestShape(req);if(row){records.push(row);requests.set(req,row)}}catch{}});
  page.on('response',res=>{const row=requests.get(res.request());if(!row)return;requests.delete(res.request());row.http_status=res.status();const h=res.headers();const type=(h['content-type']||'').split(';')[0];row.response_type=/json/i.test(type)?'json':/html/i.test(type)?'html':'other';
  const size=Number(h['content-length']);if(Number.isSafeInteger(size)&&size>=0)row.response_bytes=size;
- // Bounded known-length bodies only. Never persist raw response text or IDs.
- if(row.response_type==='json'&&Number.isSafeInteger(size)&&size>0&&size<=262144){const task=(async()=>{try{const b=await res.body();if(b.length>262144)return;const j=parseJSON(b.toString('utf8'));if(j&&typeof j==='object'){row.response_shape=shape(j);const p=j.payload||j;const st=String(p.status||'').toLowerCase();if(safeEnum.has(st))row.response_status=st;row.has_media_identity=Boolean(p.media?.pk||p.media?.id||p.medias?.some?.(m=>m.media_dict?.pk||m.media_dict?.id));}}catch{}})();responseTasks.add(task);task.finally(()=>responseTasks.delete(task));}
+ // Known-length JSON, plus configure JSON without Content-Length. Retain only bounded shape, never raw response text or IDs.
+ if(row.response_type==='json'&&((Number.isSafeInteger(size)&&size>0&&size<=262144)||(!Number.isFinite(size)&&/\/api\/v1\/media\/configure/.test(row.endpoint)))){const task=(async()=>{try{const b=await res.body();if(b.length>262144)return;row.response_bytes=b.length;const j=parseJSON(b.toString('utf8'));if(j&&typeof j==='object'){row.response_shape=shape(j);const p=j.payload||j;const st=String(p.status||'').toLowerCase();if(safeEnum.has(st))row.response_status=st;row.has_media_identity=Boolean(p.media?.pk||p.media?.id||p.medias?.some?.(m=>m.media_dict?.pk||m.media_dict?.id));}}catch{}})();responseTasks.add(task);task.finally(()=>responseTasks.delete(task));}
  });
 }
 async function unique(locators,timeout=15000){
