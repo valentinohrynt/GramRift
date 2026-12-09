@@ -11,6 +11,7 @@ const thread={thread_id:'100000000000000000000000000000000000001',thread_fbid:'1
 const status={state:'CONNECTED',active:true,account_id:'1',protocol:'fixture',iris_actions:true};
 const settings={host:'127.0.0.1',port:18743,ui_enabled:true,chrome:'',auto_reconnect:true,webhook_url:'https://example.test/webhook',webhook_events:['message'],include_outgoing:false,usernames:['fixture'],webhook_secret_set:true,running_address:'127.0.0.1:18743'};
 const fixtures={
+ '/app/hosting':{public_url:'',listen:'127.0.0.1:18743'},
  '/app/access':{role:'admin'},'/app/operators':[], '/app/maintenance':{alert_url:'',backup_hours:24,keep:3},'/app/maintenance/backups':[],
  '/app/operations':{system:{os:'linux',logical_cpus:2,go_heap_bytes:1048576},settings:{health_minutes:15,log_hours:24},profiles:[{id:'default',label:'Test profile',state:'CONNECTED'}],health:{}},
  '/app/keys':[{id:'fixture',label:'Synthetic application',profile:'default',scope:'read'}],

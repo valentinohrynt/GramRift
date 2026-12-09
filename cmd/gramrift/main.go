@@ -276,6 +276,7 @@ func main(){
  mux.HandleFunc("POST /app/profile/webhook-secret",func(w http.ResponseWriter,r *http.Request){
   p:=current(r);if p.id=="default"{fail(w,409,"use gateway Settings");return};write(w,200,map[string]string{"secret":p.get().Secret})
  })
+ mux.HandleFunc("GET /app/hosting",func(w http.ResponseWriter,r *http.Request){write(w,200,map[string]any{"public_url":os.Getenv("APP_PUBLIC_URL"),"listen":addr,"remote_browser":os.Getenv("GRAMRIFT_REMOTE_BROWSER")=="true","proxy_mode":"loopback only; optional trusted HTTPS hostname"})})
  mux.HandleFunc("GET /app/maintenance",func(w http.ResponseWriter,r *http.Request){write(w,200,maint.public())})
  mux.HandleFunc("PUT /app/maintenance",func(w http.ResponseWriter,r *http.Request){var in maintenanceConfig;if safeInput(r,&in)!=nil{fail(w,400,"invalid maintenance settings");return};if e:=maint.update(in);e!=nil{fail(w,400,e.Error());return};write(w,200,maint.public())})
  mux.HandleFunc("POST /app/maintenance/alert-secret",func(w http.ResponseWriter,r *http.Request){write(w,200,map[string]string{"secret":maint.get().AlertSecret})})
@@ -335,8 +336,7 @@ func main(){
  })
  handler:=http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   // Protect local browser endpoints from cross-origin form submissions and DNS rebinding.
-  host:=r.Host;if h,_,e:=net.SplitHostPort(host);e==nil{host=h}
-  if host!="localhost"&&host!="127.0.0.1"&&host!="[::1]"&&host!="::1"{fail(w,403,"local host required");return}
+  if !permittedHost(r){fail(w,403,"untrusted host");return}
   w.Header().Set("Cache-Control","no-store");w.Header().Set("X-Content-Type-Options","nosniff");w.Header().Set("X-Frame-Options","DENY");w.Header().Set("Referrer-Policy","no-referrer");w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' https://*.cdninstagram.com https://*.fbcdn.net; media-src 'self' blob: https://*.cdninstagram.com https://*.fbcdn.net; frame-ancestors 'none'")
   accounts,_:=parseAuth(settings.Get().Auth)
   dispatch:=ops.audit(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){

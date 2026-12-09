@@ -55,7 +55,7 @@ func sameOrigin(r *http.Request)bool{
  if r.Method=="GET"||r.Method=="HEAD"||r.Method=="OPTIONS"{return true}
  if r.Header.Get("Sec-Fetch-Site")=="cross-site"{return false}
  if origin:=r.Header.Get("Origin");origin!=""{
-  u,e:=url.Parse(origin);if e!=nil||u.Scheme!="http"||!strings.EqualFold(u.Host,r.Host){return false}
+  scheme:="http";if trustedProxyRequest(r){scheme="https"};u,e:=url.Parse(origin);if e!=nil||u.Scheme!=scheme||!strings.EqualFold(u.Host,r.Host){return false}
  }
  return true
 }
