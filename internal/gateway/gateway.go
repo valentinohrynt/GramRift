@@ -103,6 +103,7 @@ func (g *Gateway) failure(e error){
 func (g *Gateway) run(ctx context.Context,s instagram.Session){
  registry,e:=g.ProtocolRegistry();if e!=nil{g.failure(instagram.ErrDrift);return};protocol,e:=registry.Profile();if e!=nil{g.failure(instagram.ErrDrift);return}
  c,e:=instagram.NewClient(s,protocol);if e!=nil{g.failure(e);return}
+ _=c.EnableAdaptiveRegistry(g.dir)
  g.mu.Lock();g.client=c;g.mu.Unlock()
  g.status("VALIDATING_SESSION","")
  inbox,e:=c.Inbox(ctx);if e!=nil{g.failure(e);return}
