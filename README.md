@@ -4,6 +4,7 @@
   <h1>GramRift</h1>
   <p><strong>Self-hosted Instagram Direct Messaging gateway</strong></p>
   <p>Native Go engine · Web dashboard · REST API · Signed webhooks</p>
+  <p><a href="https://valentinohrynt.github.io/GramRift/"><strong>Documentation website</strong></a> · <a href="docs/DASHBOARD.md">Dashboard user guide (development preview)</a></p>
 
   [![CI](https://github.com/valentinohrynt/GramRift/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/valentinohrynt/GramRift/actions/workflows/ci.yml)
   [![Container build](https://github.com/valentinohrynt/GramRift/actions/workflows/container.yml/badge.svg?branch=main)](https://github.com/valentinohrynt/GramRift/actions/workflows/container.yml)
@@ -15,7 +16,7 @@
 
 ---
 
-GramRift connects authorized Instagram accounts to local applications, customer-service tools and chatbots. Inspired by the self-hosted gateway architecture of [GOWA](https://github.com/aldinokemal/go-whatsapp-web-multidevice), it implements its own Instagram messaging engine in Go rather than wrapping WhatsApp or a Python Instagram gateway.
+**GramRift** is a self-hosted, open-source Instagram DM gateway written in Go. It provides an experimental Instagram Direct Messaging REST API, signed webhooks, real-time messaging events, multi-account session management, and a web inbox for developers integrating authorized Instagram accounts with their own applications, customer-service tools and chatbots. Inspired by the self-hosted gateway architecture of [GOWA](https://github.com/aldinokemal/go-whatsapp-web-multidevice), it implements its own Instagram messaging engine in Go rather than wrapping WhatsApp or a Python Instagram gateway.
 
 > **Experimental / pre-alpha.** GramRift uses unofficial Instagram web protocols that may change without notice. Automated tests do not certify every operation against Instagram, and formal 24–72 hour live acceptance remains outstanding. Use only accounts you control and authorized conversations. GramRift is not affiliated with Instagram or Meta.
 
