@@ -52,7 +52,8 @@ func (c *Client) request(ctx context.Context,method,path string,form url.Values,
  if form!=nil {body=strings.NewReader(form.Encode())}
  return c.requestBody(ctx,method,path,body,headers)
 }
-func (c *Client) requestBody(ctx context.Context,method,path string,body io.Reader,headers map[string]string)([]byte,error){
+func (c *Client) requestBody(ctx context.Context,method,path string,body io.Reader,headers map[string]string)(result []byte,err error){
+ if c.adaptive!=nil{ep:=captureEndpoint(Origin+path,false);if ep!=""&&ep!="/api/graphql"&&ep!="/graphql/query"&&ep!="/api/v1/web/graphql"{defer func(){c.adaptive.observeHTTP(method,ep,err)}()}}
  if time.Now().Before(c.rateUntil){return nil,ErrRate}
  r,e:=http.NewRequestWithContext(ctx,method,Origin+path,body);if e!=nil{return nil,e}
  r.Header.Set("User-Agent",c.s.UserAgent)
