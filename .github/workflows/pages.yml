@@ -20,7 +20,12 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install markdown==3.7
+      - name: Resolve configured Pages URL
+        id: pages
+        uses: actions/configure-pages@v5
       - run: python scripts/build-docs.py
+        env:
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
