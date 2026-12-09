@@ -19,3 +19,5 @@ func(s *Store) ClaimPrivateReply(ctx context.Context,account,professional,id str
 func(s *Store) CompletePrivateReply(ctx context.Context,account,professional,id,state,mid string)error{
  _,e:=s.DB.ExecContext(ctx,"UPDATE private_replies SET state=?,message_id=?,updated=? WHERE account=? AND professional=? AND comment=? AND state='sending'",state,mid,time.Now().Unix(),account,professional,id);return e
 }
+
+func(s *Store) ObservedWebComment(ctx context.Context,account,id string)(map[string]any,error){var b string;e:=s.DB.QueryRowContext(ctx,"SELECT body FROM events WHERE account=? AND kind='comment.received' AND json_extract(body,'$.data.comment_id')=? AND json_extract(body,'$.data.source')='experimental_web' ORDER BY created DESC LIMIT 1",account,id).Scan(&b);if e!=nil{return nil,e};var v struct{Data map[string]any `json:"data"`};e=json.Unmarshal([]byte(b),&v);return v.Data,e}

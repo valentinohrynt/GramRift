@@ -72,7 +72,7 @@ func main(){
  doc:=openDoctor(dir)
  doc.routes(mux,current,ops)
  incomingMedia:=newIncomingMedia();incomingMedia.routes(mux,current);go incomingMedia.run(ctx,profiles)
- social:=newSocial();social.routes(mux,current);go social.run(ctx,profiles)
+ social:=newSocial();social.routes(mux,current);go social.run(ctx,profiles);go social.webWatchRun(ctx,profiles)
  mux.HandleFunc("GET /{$}",func(w http.ResponseWriter,r *http.Request){if !uiEnabled{http.NotFound(w,r);return};b,_:=web.ReadFile("index.html");w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b)})
  mux.HandleFunc("GET /logo.svg",func(w http.ResponseWriter,r *http.Request){b,_:=web.ReadFile("logo.svg");w.Header().Set("Content-Type","image/svg+xml");_,_=w.Write(b)})
  mux.HandleFunc("GET /icon.webp",func(w http.ResponseWriter,r *http.Request){b,_:=web.ReadFile("icon.webp");w.Header().Set("Content-Type","image/webp");_,_=w.Write(b)})

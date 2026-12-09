@@ -31,7 +31,7 @@ func(c *Client) SocialRead(ctx context.Context,kind,id,cursor string)(Object,err
  case "profile":name,e:=SocialUsername(id);if e!=nil{return nil,e};u,e:=c.LookupUser(ctx,name);if e!=nil{return nil,e};return Object{"user":u},nil
  case "user-feed":if !ValidThreadID(id){name,e:=SocialUsername(id);if e!=nil{return nil,e};u,e:=c.LookupUser(ctx,name);if e!=nil{return nil,e};id=Str(u["id"])};if !ValidThreadID(id){return nil,ErrRecipient};q.Set("count","20");path="/api/v1/feed/user/"+id+"/"
  case "media":return c.postWeb(ctx,id)
- case "comments":if !ValidSocialID(id){return nil,errors.New("media ID required")};path="/api/v1/media/"+id+"/comments/"
+ case "comments":if !ValidSocialID(id){return nil,errors.New("media ID required")};path="/api/v1/media/"+strings.Split(id,"_")[0]+"/comments/";q.Set("count","20")
  case "viewers":if !ValidSocialID(id){return nil,errors.New("story ID required")};path="/api/v1/media/"+id+"/list_reel_media_viewer/"
  case "notifications":path="/api/v1/news/inbox/"
  default:return nil,errors.New("unsupported social operation")

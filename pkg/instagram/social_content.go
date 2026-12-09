@@ -41,7 +41,7 @@ func SocialContent(raw Object,account string)[]Object{
 }
 func SocialComments(raw Object)[]Object{
  rows,_:=raw["comments"].([]any);if rows==nil{rows,_=raw["data"].([]any)}
- out:=[]Object{};for _,v:=range rows{if len(out)>=100{break};m:=Obj(v);id:=messageString(m["pk"],m["id"]);if !ValidSocialID(id){continue};out=append(out,Object{"id":id,"text":Str(m["text"]),"username":messageString(Obj(m["user"])["username"],m["username"]),"timestamp":messageString(m["created_at"],m["timestamp"])})};return out
+ out:=[]Object{};for _,v:=range rows{if len(out)>=100{break};m:=Obj(v);id:=messageString(m["pk"],m["id"]);if !ValidSocialID(id){continue};out=append(out,Object{"id":id,"text":Str(m["text"]),"username":messageString(Obj(m["user"])["username"],m["username"]),"sender_id":messageString(Obj(m["user"])["pk"],Obj(m["user"])["id"],m["user_id"]),"parent_id":messageString(m["parent_comment_id"],m["parent_id"]),"timestamp":messageString(m["created_at"],m["timestamp"])})};return out
 }
 func SocialUsers(raw Object)[]Object{
  rows,_:=raw["users"].([]any);if rows==nil{rows,_=raw["tray"].([]any)}
