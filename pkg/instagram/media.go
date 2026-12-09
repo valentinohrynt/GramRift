@@ -60,6 +60,10 @@ func MediaType(name string,data []byte,voice bool)(string,error){
 // The upload and send are separate operations. Never repeat an ambiguous send.
 func(c *Client) upload(ctx context.Context,name string,data []byte,voice bool)(string,error){
  name,data,typ,e:=prepareMedia(name,data,voice);if e!=nil{return "",mediaFailure("preparation",e.Error(),false,e)}
+ // The observed Instagram raw web uploader is the primary route for
+ // normalized photos and MP4 audio. Keep the existing route for other media.
+ if typ=="image/jpeg"||typ=="audio/mp4"{return c.uploadRawWeb(ctx,typ,data,voice)}
+
  c.mu.Lock();defer c.mu.Unlock()
  if time.Now().Before(c.rateUntil){return "",mediaFailure("preparation","Instagram rate limit is active",false,ErrRate)}
  // Media upload is a separate web service; acquire current page tokens for

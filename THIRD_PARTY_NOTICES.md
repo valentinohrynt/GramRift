@@ -31,3 +31,5 @@ Additional observed GraphQL operation identifiers and request field names were c
 Pending inbox endpoint names were consulted from [subzeroid/instagrapi](https://github.com/subzeroid/instagrapi). No source or mobile authentication implementation is incorporated.
 
 Swagger UI v5.17.14 (Apache-2.0), https://github.com/swagger-api/swagger-ui, official distribution files are vendored under cmd/gramrift/swagger/ with the upstream LICENSE.
+
+The Instagram raw-byte web attachment endpoint and protocol field names were consulted from the public mautrix/meta implementation (`pkg/messagix/httpclient/rupload.go` and endpoint definitions, AGPL). GramRift uses its independent implementation and existing session handling; no upstream source file or dependency is incorporated.

@@ -199,3 +199,5 @@ GOWA, created by [Aldino Kemal](https://github.com/aldinokemal), is an architect
 GramRift is an independent unofficial project and is not endorsed by Instagram, Meta, GOWA or the referenced projects.
 
 The dashboard uses a light lavender workspace, desktop sidebar, responsive mobile navigation, a conversation search shortcut, separate overview metric cards, and improved composer, dialog and settings spacing. Responsive fixtures cover five viewport sizes, recipient resolution, and attachment selection. The desktop/sidebar and mobile/dock layouts share the same existing messaging and administration controls.
+
+For normalized JPEG and MP4 audio, the experimental uploader uses the observed Instagram raw web attachment service instead of Mercury. Other media retain the existing route. Live media acceptance remains required.
