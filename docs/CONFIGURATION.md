@@ -74,3 +74,5 @@ Configure per profile in the Media dashboard, or GET/PUT /app/media/settings. Pe
 ## Meta adapter (development preview)
 
 Configure per selected profile under Social → Meta settings. Credentials are encrypted in meta.enc with local meta.key. Jobs are stored in publisher.json. Keep these files private. No environment edits required. See [API reference](API.md#social-workspace-development-preview).
+
+Optional Meta app_secret and verify_token are stored in the same encrypted configuration. Enable comment.received in Webhooks only after the Meta callback is configured.

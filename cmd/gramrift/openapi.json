@@ -2325,6 +2325,52 @@
           }
         }
       }
+    },
+    "/meta/webhook/{profile}": {
+      "get": {
+        "summary": "Verify Meta callback",
+        "security": [],
+        "parameters": [
+          {
+            "name": "profile",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Challenge"
+          },
+          "403": {
+            "description": "Verification failed"
+          }
+        }
+      },
+      "post": {
+        "summary": "Receive HMAC-verified Meta comment events",
+        "security": [],
+        "parameters": [
+          {
+            "name": "profile",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Accepted"
+          },
+          "403": {
+            "description": "Invalid signature"
+          }
+        }
+      }
     }
   }
 }

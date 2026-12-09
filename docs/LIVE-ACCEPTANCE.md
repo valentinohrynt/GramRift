@@ -32,3 +32,5 @@ Install jq and curl, then run `bash scripts/live-check.sh 24` on the VPS with an
 ### Social dev acceptance
 
 With authorized test accounts verify every web read/action, shared media, own story viewers, token account binding, professional publishing permissions, photo/Story/Reel/carousel creation, scheduling, draft approval, cancellation and interrupted mutation handling. Verify unsupported functions are not presented as available. No consumer account bypass. Do not merge until accepted or explicitly scoped out.
+
+Verify comment callback challenge, HMAC rejection, account matching, replay deduplication, comment.received filter, delivery and token revocation using an authorized Meta test application.

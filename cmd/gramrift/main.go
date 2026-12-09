@@ -346,6 +346,7 @@ func main(){
   // Protect local browser endpoints from cross-origin form submissions and DNS rebinding.
   if !permittedHost(r){fail(w,403,"untrusted host");return}
   w.Header().Set("Cache-Control","no-store");w.Header().Set("X-Content-Type-Options","nosniff");w.Header().Set("X-Frame-Options","DENY");w.Header().Set("Referrer-Policy","no-referrer");w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' https://*.cdninstagram.com https://*.fbcdn.net; media-src 'self' blob: https://*.cdninstagram.com https://*.fbcdn.net; frame-ancestors 'none'")
+  if strings.HasPrefix(r.URL.Path,"/meta/webhook/"){social.callback(w,r,profiles);return}
   accounts,_:=parseAuth(settings.Get().Auth)
   dispatch:=ops.audit(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
    id:=r.Header.Get("X-GramRift-Profile")

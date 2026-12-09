@@ -36,10 +36,10 @@ func NewFilter(raw,outgoing string)(Filter,error){
  b,e:=strconv.ParseBool(outgoing);if e!=nil{return Filter{},errors.New("INSTAGRAM_WEBHOOK_INCLUDE_OUTGOING must be true or false")}
  f:=Filter{map[string]bool{},b}
  if strings.TrimSpace(raw)==""{raw="message,message.deleted,stream.resnapshot"}
- for _,v:=range strings.Split(raw,","){v=strings.ToLower(strings.TrimSpace(v));switch v{case "message","message.deleted","stream.resnapshot","message.reaction","message.edited","chat.typing","message.read","message.unread":f.allowed[v]=true;default:return Filter{},fmt.Errorf("unsupported webhook event %q",v)}}
+ for _,v:=range strings.Split(raw,","){v=strings.ToLower(strings.TrimSpace(v));switch v{case "message","message.deleted","stream.resnapshot","message.reaction","message.edited","chat.typing","message.read","message.unread","comment.received":f.allowed[v]=true;default:return Filter{},fmt.Errorf("unsupported webhook event %q",v)}}
  return f,nil
 }
-func(f Filter) Events()[]string{out:=[]string{};for _,v:=range []string{"message","message.deleted","stream.resnapshot","message.reaction","message.edited","chat.typing","message.read","message.unread"}{if f.allowed[v]{out=append(out,v)}};return out}
+func(f Filter) Events()[]string{out:=[]string{};for _,v:=range []string{"message","message.deleted","stream.resnapshot","message.reaction","message.edited","chat.typing","message.read","message.unread","comment.received"}{if f.allowed[v]{out=append(out,v)}};return out}
 // Format converts durable internal events into the stable public envelope.
 func(f Filter) Format(body string)(string,bool,error){return f.format(body,"default")}
 func(f Filter) format(body,profile string)(string,bool,error){

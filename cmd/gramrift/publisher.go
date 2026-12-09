@@ -60,7 +60,7 @@ func(s *socialService) advance(ctx context.Context,p *runtimeProfile,c metaConfi
  finish:=func(state,detail string){j.State=state;j.Detail=detail;j.Updated=now;_ =saveJobs(p,rows)}
  // A crash while a mutation was in flight must never cause automatic replay.
  if j.State=="creating"||j.State=="publishing"{finish("unknown","Interrupted mutation; verify Instagram before retry");return}
- if c.UserID!=j.UserID{finish("failed","Configured Meta account changed");return}
+ if c.UserID!=j.UserID||(c.WebAccount!=""&&p.g.Account()!=c.WebAccount){finish("failed","Configured Meta account changed");return}
  if j.State!="queued"&&j.State!="processing"{return}
  if now.Before(j.Next){return}
  if now.Sub(j.Created)>31*24*time.Hour{finish("failed","Job expired");return}

@@ -24,11 +24,14 @@ type metaConfig struct{
  Version string `json:"version"`
  UserID string `json:"user_id"`
  Token string `json:"token"`
+ AppSecret string `json:"app_secret"`
+ VerifyToken string `json:"verify_token"`
+ WebAccount string `json:"web_account"`
 }
-type metaInput struct{metaConfig;RemoveToken bool `json:"remove_token"`}
+type metaInput struct{metaConfig;RemoveToken bool `json:"remove_token"`;RemoveWebhook bool `json:"remove_webhook"`}
 var metaVersion=regexp.MustCompile("^v[0-9]{1,2}\\.0$")
 func defaultMeta()metaConfig{return metaConfig{Version:"v27.0"}}
-func validMeta(c metaConfig)bool{return metaVersion.MatchString(c.Version)&&len(c.Token)<=4096&&!strings.ContainsAny(c.Token," \r\n\t\x00")&&(!c.Enabled||(c.Token!=""&&instagram.ValidThreadID(c.UserID)))&&(c.UserID==""||instagram.ValidThreadID(c.UserID))}
+func validMeta(c metaConfig)bool{return len(c.AppSecret)<=512&&len(c.VerifyToken)<=512&&((c.AppSecret=="")== (c.VerifyToken==""))&&metaVersion.MatchString(c.Version)&&len(c.Token)<=4096&&!strings.ContainsAny(c.Token," \r\n\t\x00")&&(!c.Enabled||(c.Token!=""&&instagram.ValidThreadID(c.UserID)))&&(c.UserID==""||instagram.ValidThreadID(c.UserID))}
 func metaCipher(dir string,create bool)(cipher.AEAD,error){
  path:=filepath.Join(dir,"meta.key");key,e:=os.ReadFile(path)
  if os.IsNotExist(e)&&create{key=make([]byte,32);if _,e=rand.Read(key);e!=nil{return nil,e};f,e:=os.OpenFile(path,os.O_CREATE|os.O_EXCL|os.O_WRONLY,0600);if e!=nil{return nil,e};_,e=f.Write(key);if e==nil{e=f.Sync()};closeErr:=f.Close();if e!=nil{return nil,e};if closeErr!=nil{return nil,closeErr}}else if e!=nil{return nil,e}
@@ -42,7 +45,7 @@ func loadMeta(dir string)(metaConfig,error){
 func saveMeta(dir string,c metaConfig)error{
  a,e:=metaCipher(dir,true);if e!=nil{return e};b,e:=json.Marshal(c);if e!=nil{return e};n:=make([]byte,a.NonceSize());if _,e=rand.Read(n);e!=nil{return e};return atomicJSON(filepath.Join(dir,"meta.enc"),a.Seal(n,n,b,[]byte("GramRift Meta v1")))
 }
-func publicMeta(c metaConfig)map[string]any{return map[string]any{"enabled":c.Enabled,"version":c.Version,"user_id":c.UserID,"token_set":c.Token!=""}}
+func publicMeta(c metaConfig)map[string]any{return map[string]any{"enabled":c.Enabled,"version":c.Version,"user_id":c.UserID,"token_set":c.Token!="","webhook_configured":c.AppSecret!=""&&c.VerifyToken!="","web_account":c.WebAccount}}
 type socialService struct{
  mu sync.Mutex
  client *http.Client
