@@ -30,9 +30,9 @@ All rows describe implemented capabilities, not a guarantee of live compatibilit
 | Accounts | Independent profiles, profile selection, archive/restore, deletion of additional archived profiles | Default profile is the storage anchor; do not connect one account to multiple profiles |
 | Inbox | Cursor pagination, infinite scroll, bounded search, conversation history | Not exhaustive global search; Primary/General folders unsupported |
 | Messaging | Text, reply, emoji, recipient lookup, new DM, edit, unsend, reaction | Upstream mutation confirmation varies |
-| Media | Image, GIF, video, audio, M4A voice notes, supported attachment forwarding | No captions, native sticker catalog or automatic media download |
+| Media | Image, GIF, video, audio, M4A voice notes, supported attachment forwarding | Native single-message captions unsupported; sticker tray/send experimental |
 | Sharing | Text forwarding, known attachment IDs, known story/cutout sticker IDs, post/reel sharing with Iris | Experimental; not a full Story or Reels client |
-| Read & typing | Mark read, exact-ID Seen badges, live read/reaction/edit updates, opt-in auto-read, Iris typing | Online/last-active presence unsupported; no native mark-unread mutation |
+| Read & typing | Mark read, exact-ID Seen badges, live read/reaction/edit updates, opt-in auto-read, Iris typing | Selected-thread activity snapshot experimental; no native mark-unread mutation |
 | Group chats | Create, rename, add/remove members, promote/demote, nicknames and nickname permissions | Requires correct upstream identifiers and permissions |
 | Requests | Pending inbox, approve and decline | Availability depends on web session |
 | Realtime | DGW (default), Iris/MQTT (experimental), bounded fallback, authenticated WebSocket event stream | Transport-specific event coverage; no gap-free guarantee |
@@ -198,7 +198,7 @@ Use Node.js 22 for dashboard tests. Linux environments may also need Playwright 
 
 ## Roadmap
 
-Open work includes native user presence (Active now / Last active), complete realtime coverage, global message search, professional inbox folders, native sticker catalog, automatic permitted-media download, more chat/group controls, call support, and fuller recovery. Story creation, Notes, Feed and Reels publishing are outside the current DM gateway scope. Track [acceptance issue #2](https://github.com/valentinohrynt/GramRift/issues/2). No unsupported private API operation is considered implemented simply because a UI exists.
+Open work includes persistent presence subscriptions, complete realtime coverage, global message search, professional inbox folders, more chat/group controls, native Story replies, public Story comment writes and full listing, voice/video calls, mixed-media carousels, collection membership updates, web scheduling, and fuller recovery. The development branch now includes experimental web Story/Feed/Reel publishing, Notes, selected-thread presence, native sticker tray/send and saved collection management. These operations require live acceptance. Track [acceptance issue #2](https://github.com/valentinohrynt/GramRift/issues/2). No unsupported private API operation is considered implemented simply because a UI exists.
 
 ## Credits
 
