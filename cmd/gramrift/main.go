@@ -71,6 +71,7 @@ func main(){
  mux:=http.NewServeMux()
  doc:=openDoctor(dir)
  doc.routes(mux,current,ops)
+ protocolCenterRoutes(mux,current,doc)
  incomingMedia:=newIncomingMedia();incomingMedia.routes(mux,current);go incomingMedia.run(ctx,profiles)
  social:=newSocial();social.routes(mux,current);go social.run(ctx,profiles);go social.webWatchRun(ctx,profiles);go social.webScheduleRun(ctx,profiles)
  mux.HandleFunc("GET /{$}",func(w http.ResponseWriter,r *http.Request){if !uiEnabled{http.NotFound(w,r);return};b,_:=web.ReadFile("index.html");w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b)})
