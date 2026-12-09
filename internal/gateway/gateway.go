@@ -12,6 +12,9 @@ import (
 type Gateway struct{
  mu sync.RWMutex
  vaultMu sync.Mutex
+ browserMu sync.Mutex
+ browserCall *instagram.LocalBrowserCall
+ browserCallID,browserCallAccount string
  root context.Context
  dir,browser,target string
  state,account,reason string
@@ -66,6 +69,7 @@ func (g *Gateway) Validate(ctx context.Context)error{
  g.mu.RLock();defer g.mu.RUnlock();if g.client!=c||!g.active{return errors.New("session changed during validation")};return g.save(c.Session())
 }
 func (g *Gateway) Forget()error{
+ if !g.browserMu.TryLock(){return errors.New("browser in use; close native browser first")};defer g.browserMu.Unlock()
  g.mu.Lock();defer g.mu.Unlock()
  if g.active{return errors.New("disconnect before removing the local session")}
  g.vaultMu.Lock();defer g.vaultMu.Unlock()
@@ -75,11 +79,12 @@ func (g *Gateway) Forget()error{
 }
 func (g *Gateway) Start(login bool)error{
  g.mu.Lock();if g.retired{g.mu.Unlock();return errors.New("profile archived")};if g.active{g.mu.Unlock();return errors.New("session operation already active")}
+ if login&&!g.browserMu.TryLock(){g.mu.Unlock();return errors.New("browser in use; close native browser first")}
  browser:=g.browser;ctx,cancel:=context.WithCancel(g.root);g.active=true;g.cancel=cancel;g.state="STARTING";g.reason="";g.transport="DGW";g.lastReady=time.Time{};g.lastDelta=time.Time{};g.cursor=0;g.deltaCount=0;g.unknownCount=0;g.reconnectCount=0;g.mu.Unlock()
  go func(){
   defer func(){g.mu.Lock();g.active=false;g.client=nil;g.cancel=nil;if ctx.Err()!=nil{g.state="DISCONNECTED";g.reason=""};g.mu.Unlock();cancel()}()
   var session instagram.Session;var e error
-  if login{session,e=instagram.BrowserLogin(ctx,filepath.Join(g.dir,"browser-profile"),browser,func(s string){g.status(s,"")})}else{
+  if login{session,e=instagram.BrowserLogin(ctx,filepath.Join(g.dir,"browser-profile"),browser,func(s string){g.status(s,"")});g.browserMu.Unlock()}else{
    g.vaultMu.Lock();session,e=unseal(g.dir);g.vaultMu.Unlock()
    if e!=nil{if os.IsNotExist(e){g.status("DISCONNECTED","No saved session")}else{g.status("FAILED","Saved session cannot be read; login or recover local storage")};return}
   }
@@ -91,7 +96,7 @@ func (g *Gateway) Start(login bool)error{
  }()
  return nil
 }
-func (g *Gateway) Stop(){g.mu.RLock();cancel:=g.cancel;g.mu.RUnlock();if cancel!=nil{cancel()}}
+func (g *Gateway) Stop(){g.mu.RLock();cancel:=g.cancel;call:=g.browserCall;g.mu.RUnlock();if call!=nil{call.Close()};if cancel!=nil{cancel()}}
 func (g *Gateway) failure(e error){
  switch{case errors.Is(e,instagram.ErrAuth):g.status("SESSION_EXPIRED","Login again in the browser");case errors.Is(e,instagram.ErrRate):g.status("RATE_LIMITED","Instagram restricted requests; do not retry repeatedly");case errors.Is(e,instagram.ErrDrift):g.status("PROTOCOL_INCOMPATIBLE","The upstream protocol response does not match this profile");case errors.Is(e,instagram.ErrRejected):g.status("RELOGIN_REQUIRED","Stream rejected after one resnapshot; manual login required");default:g.status("FAILED","Connection or local storage failed")}
 }
@@ -152,10 +157,34 @@ func (g *Gateway) run(ctx context.Context,s instagram.Session){
 }
 
 func(g *Gateway) BrowserStory(ctx context.Context,account,id,action,text string)(instagram.Object,error){
+ if !g.browserMu.TryLock(){return nil,errors.New("browser already in use")};defer g.browserMu.Unlock()
  c,e:=g.Client();if e!=nil{return nil,e}
  if c.Session().AccountID!=account{return nil,instagram.ErrAuth}
  target,e:=c.StoryActionURL(ctx,id,action,text);if e!=nil{return nil,e}
  g.mu.RLock();browser,dir:=g.browser,g.dir;ok:=g.client==c&&g.state=="CONNECTED"&&!g.retired&&g.account==account;g.mu.RUnlock()
  if !ok{return nil,instagram.ErrAuth}
  return instagram.BrowserStoryAction(ctx,filepath.Join(dir,"browser-profile"),browser,account,target,action,text)
+}
+
+func(g *Gateway) StartBrowserCall(ctx context.Context,account,key,mode string)(instagram.Object,error){
+ if !g.browserMu.TryLock(){return nil,errors.New("browser already in use")}
+ release:=true;defer func(){if release{g.browserMu.Unlock()}}()
+ c,e:=g.Client();if e!=nil{return nil,e};if c.Session().AccountID!=account{return nil,instagram.ErrAuth}
+ thread,e:=c.BrowserCallThread(ctx,key);if e!=nil{return nil,e}
+ g.mu.RLock();browser,dir:=g.browser,g.dir;ok:=g.client==c&&g.state=="CONNECTED"&&!g.retired&&g.account==account;g.mu.RUnlock();if !ok{return nil,instagram.ErrAuth}
+ call,e:=instagram.StartLocalBrowserCall(g.root,ctx,filepath.Join(dir,"browser-profile"),browser,account,thread,mode);if e!=nil{return nil,e}
+ id:=instagram.ID()
+ g.mu.Lock();if g.client!=c||g.state!="CONNECTED"||g.account!=account||g.retired{g.mu.Unlock();call.Close();<-call.Done;return nil,errors.New("account changed; inspect native call before retry")}
+ g.browserCall=call;g.browserCallID=id;g.browserCallAccount=account;g.mu.Unlock()
+ release=false
+ go func(){<-call.Done;g.mu.Lock();if g.browserCall==call{g.browserCall=nil;g.browserCallID="";g.browserCallAccount=""};g.mu.Unlock();g.browserMu.Unlock()}()
+ return instagram.Object{"status":"submitted_unverified","call_id":id,"mode":mode,"transport":"local_native_browser","media_in_gateway":false},nil
+}
+func(g *Gateway) BrowserCallStatus(account string)instagram.Object{
+ g.mu.RLock();defer g.mu.RUnlock();if g.browserCall==nil||g.browserCallAccount!=account{return instagram.Object{"active":false}}
+ return instagram.Object{"active":true,"call_id":g.browserCallID,"status":"browser_open","transport":"local_native_browser","media_in_gateway":false}
+}
+func(g *Gateway) StopBrowserCall(account,id string)error{
+ g.mu.RLock();call:=g.browserCall;ok:=call!=nil&&g.browserCallID==id&&g.browserCallAccount==account;g.mu.RUnlock()
+ if !ok{return errors.New("matching browser call unavailable")};call.Close();return nil
 }
