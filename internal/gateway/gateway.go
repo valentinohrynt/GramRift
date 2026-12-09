@@ -163,7 +163,7 @@ func(g *Gateway) BrowserStory(ctx context.Context,account,id,action,text string)
  target,e:=c.StoryActionURL(ctx,id,action,text);if e!=nil{return nil,e}
  g.mu.RLock();browser,dir:=g.browser,g.dir;ok:=g.client==c&&g.state=="CONNECTED"&&!g.retired&&g.account==account;g.mu.RUnlock()
  if !ok{return nil,instagram.ErrAuth}
- return instagram.BrowserStoryAction(ctx,filepath.Join(dir,"browser-profile"),browser,account,target,action,text)
+ return instagram.BrowserStoryAction(ctx,filepath.Join(dir,"browser-profile"),browser,c.Session(),target,action,text)
 }
 
 func(g *Gateway) StartBrowserCall(ctx context.Context,account,key,mode string)(instagram.Object,error){
@@ -172,7 +172,7 @@ func(g *Gateway) StartBrowserCall(ctx context.Context,account,key,mode string)(i
  c,e:=g.Client();if e!=nil{return nil,e};if c.Session().AccountID!=account{return nil,instagram.ErrAuth}
  thread,e:=c.BrowserCallThread(ctx,key);if e!=nil{return nil,e}
  g.mu.RLock();browser,dir:=g.browser,g.dir;ok:=g.client==c&&g.state=="CONNECTED"&&!g.retired&&g.account==account;g.mu.RUnlock();if !ok{return nil,instagram.ErrAuth}
- call,e:=instagram.StartLocalBrowserCall(g.root,ctx,filepath.Join(dir,"browser-profile"),browser,account,thread,mode);if e!=nil{return nil,e}
+ call,e:=instagram.StartLocalBrowserCall(g.root,ctx,filepath.Join(dir,"browser-profile"),browser,c.Session(),thread,mode);if e!=nil{return nil,e}
  id:=instagram.ID()
  g.mu.Lock();if g.client!=c||g.state!="CONNECTED"||g.account!=account||g.retired{g.mu.Unlock();call.Close();<-call.Done;return nil,errors.New("account changed; inspect native call before retry")}
  g.browserCall=call;g.browserCallID=id;g.browserCallAccount=account;g.mu.Unlock()
