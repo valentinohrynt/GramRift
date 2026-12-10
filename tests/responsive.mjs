@@ -149,6 +149,10 @@ try{
     await layout();
     await page.screenshot({path:'test-screenshots/protocol-center-'+width+'.png'});
     await navigate('settings');
+    const hostField=page.locator('#setHost');
+    await hostField.waitFor({state:'visible'});
+    const hostStyle=await hostField.evaluate(e=>{const s=getComputedStyle(e);return {appearance:s.appearance,display:s.display,align:s.alignItems,height:e.getBoundingClientRect().height,arrow:s.appearance==='base-select'?getComputedStyle(e,'::picker-icon').width:null}});
+    if(hostStyle.appearance==='base-select'){assert.equal(hostStyle.display,'flex');assert.equal(hostStyle.align,'center');assert.equal(hostStyle.arrow,'16px');assert.ok(hostStyle.height<=48,'Host dropdown should fit one row');}
     await navigate('opsPage');
     await page.locator('#opsPage').waitFor({state:'visible'});
     await page.locator('#opsMetrics .diag-cell').first().waitFor();

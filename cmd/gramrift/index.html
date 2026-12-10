@@ -550,8 +550,8 @@ select option{background:var(--pane);color:var(--fg)}
 /* The popup lives in the browser top layer, so it is not clipped by the header or dialogs. */
 @supports (appearance:base-select) and selector(::picker(select)){
  select:not([multiple]):not([size]),select:not([multiple]):not([size])::picker(select){appearance:base-select}
- select:not([multiple]):not([size]){background-image:none;padding-right:12px;align-items:center;gap:8px}
- select:not([multiple]):not([size])::picker-icon{color:var(--field-placeholder);margin-inline-start:auto;flex:none;transition:rotate .16s}
+ select:not([multiple]):not([size]){display:flex;flex-flow:row nowrap;justify-content:space-between;background-image:none;padding-right:12px;align-items:center;gap:8px}
+ select:not([multiple]):not([size])::picker-icon{content:"";display:block;width:16px;height:16px;color:var(--field-placeholder);background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;margin-inline-start:auto;flex:0 0 16px;transition:rotate .16s}
  select:not([multiple]):not([size]):open::picker-icon{rotate:180deg}
  select:not([multiple]):not([size])::picker(select){box-sizing:border-box;margin-block:6px;border:1px solid var(--field-line);border-radius:12px;padding:5px;background:var(--field-bg);color:var(--picker-ink);box-shadow:var(--picker-shadow);max-inline-size:calc(100vw - 24px);max-block-size:min(320px,55dvh);overflow:auto}
  select:not([multiple]):not([size]) option{display:flex;align-items:center;gap:10px;min-height:36px;padding:8px 11px;margin:0;border-radius:7px;white-space:normal;overflow-wrap:anywhere;background:transparent;color:var(--picker-ink);font-size:13px;line-height:1.4;cursor:pointer}
@@ -568,7 +568,7 @@ select option{background:var(--pane);color:var(--fg)}
 }
 @media(max-width:680px){
  .toolbar #profileSelect{width:88px;min-height:30px;font-size:10px;padding:4px 23px 4px 8px;background-position:right 6px center;background-size:13px}
- @supports (appearance:base-select) and selector(::picker(select)){.toolbar #profileSelect{padding:4px 6px 4px 8px;gap:3px}}
+ @supports (appearance:base-select) and selector(::picker(select)){.toolbar #profileSelect{padding:4px 6px 4px 8px;gap:3px}.toolbar #profileSelect::picker-icon{width:13px;height:13px;flex-basis:13px}}
 }
 /* Preserve specialized search, chat composer and story reply layouts. */
 .workspace-tools .top-search input{border:0;background:transparent;box-shadow:none;min-height:0}
