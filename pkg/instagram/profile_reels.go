@@ -23,10 +23,11 @@ func(c *Client) profileReels(ctx context.Context,target,cursor string)(Object,er
  if e!=nil{return nil,e}
  p:=profileReelsProfile
  if c.adaptive!=nil&&c.adaptive.activeDocument(p.Name,"/api/graphql")!=""{p.Path="/api/graphql";p.Document=c.adaptive.activeDocument(p.Name,p.Path)}
- raw,e:=c.socialQuery(ctx,p,profileReelsVariables(name,cursor),Origin+"/"+name+"/reels/")
+ trace:=&adaptiveReadTrace{};readCtx:=context.WithValue(ctx,adaptiveReadTraceKey{},trace)
+ raw,e:=c.socialQuery(readCtx,p,profileReelsVariables(name,cursor),Origin+"/"+name+"/reels/")
  if c.Session().AccountID!=account{return nil,ErrAuth}
  if e==nil{
-  out,decodeErr:=decodeProfileReels(raw,name,owner,cursor);c.observeReadDecode(p.Name,p.Path,decodeErr)
+  out,decodeErr:=decodeProfileReels(raw,name,owner,cursor);c.observeReadDecode(p.Name,p.Path,decodeErr);if owner==account{c.recordOwnAutopilotRead(trace,decodeErr)}
   if decodeErr==nil{c.rememberMedia(out,account);out["notice"]="Loaded · dedicated profile Reels";return out,nil};e=decodeErr
  }
  // No fallback for authorization, throttling, transport or pagination
