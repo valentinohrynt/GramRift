@@ -14,4 +14,6 @@ Base: `main` at `90e70bbe6ef08555826c1f6d1d645c954ca5c32e`, not the retired deve
 | cmd/gramrift/index.html, openapi.json | Administrator-only observation and account-scoped configuration integrated into Protocol Center. |
 | .github/workflows | Main-only push workflow remains intact. Pull request validation used for feature changes. |
 
-Audit is limited to these integration points. Complete route/fixture inventory, migration acceptance and live compatibility remain open. The attached specification's earlier `cf8e050` snapshot is not the base of this branch.
+Audit includes the integration points above and the current 26-flow manifest in internal/autopilot/coverage.go, derived from the existing capture flow list, compiled read contracts, OpenAPI routes and test file inventory. It identifies fixture references and explicit gaps; live compatibility and per-operation fixture acceptance remain open. The attached specification's earlier `cf8e050` snapshot is not the base of this branch.
+
+2026-12-10: main branch metadata confirms `protected: false`; detailed protection settings endpoint is inaccessible to the integration (HTTP 403). Main remains unchanged. The original base branch was retired; the draft PR targets main for review only, without automatic merge.
