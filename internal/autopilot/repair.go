@@ -96,7 +96,7 @@ func(s *State) Recover(now time.Time)bool{
  for i:=range s.Jobs{
   j:=&s.Jobs[i]
   if j.State=="validating"&&!now.Before(j.LeaseUntil){
-   j.Failures++;j.LeaseUntil=time.Time{}
+   j.Failures++;j.LeaseUntil=time.Time{};j.Checks=0;j.FirstCheck=time.Time{};j.LastCheck=time.Time{}
    if j.Failures>=3||j.Attempts>=6{s.updateJob(j,"quarantined","attempt_budget_exhausted",now)}else{j.Next=now.Add(30*time.Minute);s.updateJob(j,"retry_scheduled","interrupted_read",now)}
    changed=true
   }else if j.State=="ready"&&s.eligible(j,now){
