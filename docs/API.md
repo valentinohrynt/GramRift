@@ -6,7 +6,7 @@ Base URL: `http://127.0.0.1:18743`. Interactive reference: `/swagger/` (vendored
 
 ## Authentication
 
-`GET /health` is unauthenticated (process health only). Administrator routes use HTTP Basic Auth configured by APP_BASIC_AUTH. Restricted Basic Auth dashboard users are scoped to one profile and role. Integration keys created in Operations use `Authorization: Bearer gr_...`; read scope permits inbox/history/status/events/info, send scope additionally permits existing-chat text and media. They cannot administer sessions, settings or accounts. Use HTTPS or a private SSH tunnel outside the host.
+`GET /health` is unauthenticated (process health only). Administrator routes use HTTP Basic Auth configured by APP_BASIC_AUTH. Restricted Basic Auth dashboard users are scoped to one profile and role. Integration keys created in Operations use `Authorization: Bearer gr_...`; read scope permits inbox/history/status/events/info, send scope additionally permits existing-chat text and media, exact username lookup, and explicit single-recipient text via `/send/new`. Existing send keys gain these two profile-scoped permissions; read, comment and social keys do not. They cannot administer sessions, settings or accounts. Use HTTPS or a private SSH tunnel outside the host.
 
 Select the account with `X-GramRift-Profile: PROFILE_UUID`. Omit it for the default account; scoped credentials enforce their own profile. WebSocket clients can also select the profile through the documented query parameter. Keep all credentials server-side.
 
