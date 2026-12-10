@@ -95,7 +95,7 @@ func(s *State) Plan(incident string,c Candidate,base string,now time.Time)bool{
  for _,i:=range s.Incidents{if i.ID==incident&&i.State=="waiting_evidence"&&i.Operation==c.Operation&&i.Path==c.Path&&i.Revision==base&&!c.CapturedAt.Before(i.First){first=i.First;break}}
  if first.IsZero(){return false}
  attempts:=0;for _,j:=range s.Jobs{if j.Incident==incident&&!j.Created.Before(first){attempts++}}
- if attempts>=3{return false}
+ if attempts>=s.Settings.RepairCandidates(){return false}
  h:=sha256.Sum256([]byte(incident+"|"+c.Digest()))
  s.Jobs=append(s.Jobs,RepairJob{ID:hex.EncodeToString(h[:]),Incident:incident,Candidate:c,Digest:c.Digest(),Base:base,State:"candidate_ready",Validator:ValidatorVersion,Created:now.UTC(),Updated:now.UTC()})
  s.Revision++;s.addAudit(incident,"repair_candidate_ready",now);return true
@@ -108,7 +108,7 @@ func(s *State) Recover(now time.Time)bool{
   if j.DoctorState=="requesting"&&now.Sub(j.DoctorAt)>2*time.Minute{if s.DoctorFinish(j.ID,"interrupted",nil,now){changed=true}}
   if j.State=="validating"&&!now.Before(j.LeaseUntil){
    j.Failures++;j.LeaseUntil=time.Time{};j.Checks=0;j.FirstCheck=time.Time{};j.LastCheck=time.Time{}
-   if j.Failures>=3||j.Attempts>=6{s.updateJob(j,"quarantined","attempt_budget_exhausted",now)}else{j.Next=now.Add(30*time.Minute);s.updateJob(j,"retry_scheduled","interrupted_read",now)}
+   if j.Failures>=3||j.Attempts>=6{s.updateJob(j,"quarantined","attempt_budget_exhausted",now)}else{j.Next=now.Add(s.Settings.RetryDelay(j.Failures,j.ID));s.updateJob(j,"retry_scheduled","interrupted_read",now)}
    changed=true
   }else if j.State=="ready"&&s.eligible(j,now){
    if j.Attempts>=6{s.updateJob(j,"quarantined","fresh_proof_unavailable",now)}else{j.Next=now.Add(ProbeSpacing);s.updateJob(j,"canary","fresh_proof_required",now)};changed=true
@@ -147,15 +147,15 @@ func(s *State) Finish(id string,attempt int,result string,now time.Time)error{
  case "ok":
   if j.Checks==0{j.FirstCheck=now.UTC()}
   j.Checks++;j.LastCheck=now.UTC();j.Next=now.Add(ProbeSpacing)
-  if j.Checks>=3&&now.Sub(j.FirstCheck)>=2*ProbeSpacing{s.updateJob(j,"ready","three_spaced_semantic_checks",now)}else{s.updateJob(j,"canary","",now)}
+  if j.Checks>=s.Settings.CanaryChecks()&&now.Sub(j.FirstCheck)>=s.Settings.CanaryWindow(){s.updateJob(j,"ready","three_spaced_semantic_checks",now)}else{s.updateJob(j,"canary","",now)}
  case "blocked_auth","blocked_rate_limit":
-  s.Settings.Paused=true;if result=="blocked_rate_limit"{s.ExtendRateBlock(now.Add(30*time.Minute),now)};s.updateJob(j,result,result,now)
+  s.Settings.Paused=true;if result=="blocked_rate_limit"{s.ExtendRateBlock(now.Add(s.Settings.Cooldown()),now)};s.updateJob(j,result,result,now)
  case "waiting_fixture":
   s.updateJob(j,result,"owned_media_required",now)
  case "retry":
   j.Failures++;j.Checks=0;j.FirstCheck=time.Time{};j.LastCheck=time.Time{}
   if j.Failures>=3||j.Attempts>=6{s.updateJob(j,"quarantined","attempt_budget_exhausted",now)}else{
-   delay:=30*time.Minute*time.Duration(1<<(j.Failures-1));j.Next=now.Add(delay);s.updateJob(j,"retry_scheduled","transport_or_provider_unavailable",now)
+   delay:=s.Settings.RetryDelay(j.Failures,j.ID);j.Next=now.Add(delay);s.updateJob(j,"retry_scheduled","transport_or_provider_unavailable",now)
   }
  case "quarantined":
   j.Failures++;s.updateJob(j,"quarantined","semantic_or_revision_mismatch",now)
@@ -165,11 +165,11 @@ func(s *State) Finish(id string,attempt int,result string,now time.Time)error{
 }
 func(s *State) BeginPromotion(id string,attempt int,now time.Time,target ...string)error{
  j:=s.job(id)
- if j==nil||!s.eligible(j,now)||j.State!="ready"||j.Attempts!=attempt||j.Checks<3||now.Sub(j.FirstCheck)<2*ProbeSpacing||now.Sub(j.LastCheck)>2*time.Minute||now.Before(j.LastCheck){return errors.New("promotion prerequisites not met")}
+ if j==nil||!s.eligible(j,now)||j.State!="ready"||j.Attempts!=attempt||j.Checks<s.Settings.CanaryChecks()||now.Sub(j.FirstCheck)<s.Settings.CanaryWindow()||now.Sub(j.LastCheck)>2*time.Minute||now.Before(j.LastCheck){return errors.New("promotion prerequisites not met")}
  if len(target)>1||len(target)==1&&(!hexDigest.MatchString(target[0])||target[0]==j.Base){return errors.New("invalid promotion target")}
  // Persisted counters alone cannot authorize a promotion: require three
  // consecutive matching successful receipts, each separated by the policy.
- if !j.ConfirmedReceipts(now){return errors.New("semantic receipt sequence incomplete")}
+ if !j.ConfirmedReceiptsWithPolicy(now,s.Settings.CanaryChecks(),s.Settings.CanaryWindow()){return errors.New("semantic receipt sequence incomplete")}
  if len(target)==1{j.PromotionTarget=target[0]}
  s.updateJob(j,"promoting","",now);return nil
 }
@@ -203,7 +203,7 @@ func(s *State) Monitor(id,revision string,rows []Observation,now time.Time)bool{
    j.MonitorLast=o.At;j.MonitorCount++;changed=true
   }
  }
- if j.State=="promoted"&&j.MonitorCount>=3&&j.MonitorLast.Sub(j.MonitorFirst)>=2*ProbeSpacing{s.updateJob(j,"stable","passive_semantic_observations",now);return true}
+ if j.State=="promoted"&&j.MonitorCount>=s.Settings.CanaryChecks()&&j.MonitorLast.Sub(j.MonitorFirst)>=s.Settings.CanaryWindow(){s.updateJob(j,"stable","passive_semantic_observations",now);return true}
  if changed{s.Revision++}
  return changed
 }
@@ -259,13 +259,15 @@ func(s *State) FinishManualRollback(id,revision string,now time.Time)error{
 
 // ConfirmedReceipts checks the exact evidence and baseline from the current
 // canary streak. Interrupted attempts create gaps and cannot be counted.
-func(j RepairJob) ConfirmedReceipts(now time.Time)bool{
- if len(j.Receipts)<3{return false}
- rows:=j.Receipts[len(j.Receipts)-3:]
- for i,r:=range rows{
-  if r.Result!="ok"||r.Digest!=j.Digest||r.Base!=j.Base||r.Validator!=ValidatorVersion||r.At.IsZero()||r.At.After(now){return false}
-  if i>0&&(r.Attempt!=rows[i-1].Attempt+1||r.At.Sub(rows[i-1].At)<ProbeSpacing){return false}
+func(j RepairJob) ConfirmedReceipts(now time.Time)bool{return j.ConfirmedReceiptsWithPolicy(now,3,30*time.Minute)}
+func(j RepairJob) ConfirmedReceiptsWithPolicy(now time.Time,checks int,window time.Duration)bool{
+ if checks<3||window<30*time.Minute||len(j.Receipts)<checks{return false}
+ count:=0;var first,last time.Time;previousAttempt:=j.Attempts+1
+ for i:=len(j.Receipts)-1;i>=0;i--{
+  r:=j.Receipts[i]
+  if r.Result!="ok"||r.Digest!=j.Digest||r.Base!=j.Base||r.Validator!=ValidatorVersion||r.At.IsZero()||r.At.After(now)||r.Attempt!=previousAttempt-1{break}
+  if count==0{last=r.At;if !last.Equal(j.LastCheck)||now.Sub(last)>2*time.Minute{return false}}else if first.Sub(r.At)<ProbeSpacing{break}
+  first=r.At;previousAttempt=r.Attempt;count++
  }
- last:=rows[2]
- return last.Attempt==j.Attempts&&last.At.Equal(j.LastCheck)&&now.Sub(last.At)<=2*time.Minute
+ return count>=checks&&last.Sub(first)>=window
 }
