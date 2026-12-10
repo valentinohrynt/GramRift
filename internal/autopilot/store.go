@@ -26,7 +26,7 @@ func load(ctx context.Context,q queryer,account string)(State,error){
  if errors.Is(e,sql.ErrNoRows){return New(),nil}
  if e!=nil{return State{},e}
  var s State
- if len(b)>maxStateBytes||json.Unmarshal([]byte(b),&s)!=nil||s.Version!=Version||s.Settings.Validate()!=nil||len(s.Incidents)>MaxIncidents||len(s.Audit)>MaxAudit||!s.ValidJobs()||!s.ValidProposals(){return State{},errors.New("Autopilot state unavailable")}
+ if len(b)>maxStateBytes||json.Unmarshal([]byte(b),&s)!=nil||s.Version!=Version||s.Settings.Validate()!=nil||len(s.Incidents)>MaxIncidents||len(s.Audit)>MaxAudit||!s.ValidJobs()||!s.ValidProposals()||!s.ValidFixtures(){return State{},errors.New("Autopilot state unavailable")}
  return s,nil
 }
 func (s Store) Read(ctx context.Context,account string)(State,error){return load(ctx,s.DB,account)}
@@ -35,7 +35,7 @@ func (s Store) change(ctx context.Context,account string,fn func(*State)(bool,er
  state,e:=load(ctx,tx,account);if e!=nil{return State{},e}
  changed,e:=fn(&state);if e!=nil{return State{},e}
  if !changed{return state,nil}
- if !state.ValidJobs()||!state.ValidProposals(){return State{},errors.New("invalid repair state")}
+ if !state.ValidJobs()||!state.ValidProposals()||!state.ValidFixtures(){return State{},errors.New("invalid repair state")}
  b,e:=json.Marshal(state);if e!=nil||len(b)>maxStateBytes{return State{},errors.New("Autopilot state limit exceeded")}
  // No eviction of another account. An existing profile can be reused
  // for a bounded number of accounts; history is never silently discarded.
