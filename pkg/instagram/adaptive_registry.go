@@ -10,6 +10,7 @@ import (
  "sort"
  "sync"
  "time"
+ "github.com/valentinohrynt/GramRift/internal/autopilot"
 )
 
 // Adaptive registry is isolated by profile AND account. Only explicitly
@@ -44,6 +45,7 @@ type AdaptiveRegistry struct{
  path string
  data adaptiveDisk
  health map[string]ProtocolHealth
+ autopilotObservations []autopilot.Observation
 }
 func adaptiveKey(name,path string)string{return name+"|"+path}
 // AdaptiveReadContract describes a fixed, compiled read adapter. Captures
@@ -109,6 +111,11 @@ func(a *AdaptiveRegistry) observe(name,path,id string,e error){
  case errors.Is(e,ErrDrift):v.Failed++;v.State="contract_suspect"
  default:v.Failed++;v.State="transport_or_other"}
  a.health[k]=v
+ if adaptiveAllowed(name,path)&&e!=nil{
+  kind:="other"
+  switch{case errors.Is(e,ErrAuth):kind="auth";case errors.Is(e,ErrRate):kind="rate_limit";case storySchemaFallback(e):kind="schema_drift"}
+  a.appendAutopilotObservation(name,path,id,kind)
+ }
 }
 func(a *AdaptiveRegistry) observeSemantic(name,path string,e error){
  if a==nil||!adaptiveAllowed(name,path){return}
@@ -117,6 +124,11 @@ func(a *AdaptiveRegistry) observeSemantic(name,path string,e error){
  v.Operation=name;v.Path=path;v.At=time.Now().UTC()
  if e==nil{v.SemanticOK++;v.State="semantic_ok"}else{v.SemanticFailed++;v.State="semantic_mismatch"}
  a.health[k]=v
+ // Generic decoder failures can be identity mismatches or incomplete data;
+ // only explicit schema errors are eligible for incident detection.
+ kind:="semantic_unconfirmed"
+ switch{case e==nil:kind="semantic_ok";case errors.Is(e,ErrAuth):kind="auth";case errors.Is(e,ErrRate):kind="rate_limit";case storySchemaFallback(e):kind="schema_drift"}
+ a.appendAutopilotObservation(name,path,v.Document,kind)
 }
 func(c *Client) observeReadDecode(operation,path string,e error){
  if c.adaptive!=nil{c.adaptive.observeSemantic(operation,path,e)}
@@ -230,4 +242,23 @@ func(a *AdaptiveRegistry) observeHTTP(method,path string,e error){
  case errors.Is(e,ErrDrift):v.Failed++;v.State="contract_suspect"
  default:v.Failed++;v.State="transport_or_other"}
  a.health[k]=v
+}
+
+// Called with registry mutex held. Only fixed operation/path/document and
+// categorical evidence are retained, never request or response content.
+func(a *AdaptiveRegistry) appendAutopilotObservation(name,path,id,kind string){
+ now:=time.Now().UTC()
+ if n:=len(a.autopilotObservations);n>0&&!now.After(a.autopilotObservations[n-1].At){now=a.autopilotObservations[n-1].At.Add(time.Nanosecond)}
+ row:=autopilot.Observation{Operation:name,Path:path,Document:id,Kind:kind,At:now}
+ if !row.Valid(){return}
+ if len(a.autopilotObservations)>=autopilot.MaxObservations{
+  copy(a.autopilotObservations,a.autopilotObservations[1:])
+  a.autopilotObservations=a.autopilotObservations[:autopilot.MaxObservations-1]
+ }
+ a.autopilotObservations=append(a.autopilotObservations,row)
+}
+func(c *Client) AutopilotObservations()[]autopilot.Observation{
+ if c.adaptive==nil{return nil}
+ a:=c.adaptive;a.mu.Lock();defer a.mu.Unlock()
+ return append([]autopilot.Observation(nil),a.autopilotObservations...)
 }
