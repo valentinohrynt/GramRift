@@ -29,8 +29,10 @@ type Candidate struct{
  Document string `json:"doc_id"`
  Flags map[string]bool `json:"read_flags,omitempty"`
  CapturedAt time.Time `json:"captured_at"`
+ StructureHash string `json:"structure_hash,omitempty"`
 }
 func(c Candidate) Valid(now time.Time)bool{
+ if c.StructureHash!=""&&!hexDigest.MatchString(c.StructureHash){return false}
  if !RepairAllowed(c.Operation,c.Path)||!documentPattern.MatchString(c.Document)||c.CapturedAt.IsZero()||c.CapturedAt.After(now)||now.Sub(c.CapturedAt)>EvidenceLifetime||len(c.Flags)>24{return false}
  for k:=range c.Flags{if !readFlag.MatchString(k){return false}}
  return true
