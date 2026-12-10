@@ -69,7 +69,9 @@ func(s *socialService) webPublishRoutes(mux *http.ServeMux,current func(*http.Re
   c,e:=p.g.Client();if e!=nil{fail(w,409,"web session unavailable");return}
   out,e:=c.CheckOwnedProfileMedia(r.Context(),account,id,r.URL.Query().Get("kind"))
   if e!=nil{if errors.Is(e,instagram.ErrRate){fail(w,429,"Instagram rate limited; stop requests")}else{fail(w,502,"Own profile read: "+instagram.SocialErrorCategory(e))};return}
-  if p.g.Account()!=account{fail(w,409,"account changed");return};write(w,200,out)
+  if p.g.Account()!=account{fail(w,409,"account changed");return}
+  if kind:=r.URL.Query().Get("kind");kind!=""{if path,e:=ownedDeleteJournalPath(p.dir,account,id,kind);e==nil{_,statErr:=os.Stat(path);out["delete_attempt_pending"]=!os.IsNotExist(statErr)}}
+  write(w,200,out)
  })
  mux.HandleFunc("GET /social/web/publish-receipts",func(w http.ResponseWriter,r *http.Request){
   if _,ok:=requestOperator(r);ok{fail(w,403,"administrator required");return}

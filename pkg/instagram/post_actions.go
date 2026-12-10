@@ -20,7 +20,7 @@ func postActionResult(raw Object,id,action string)Object{
 func(c *Client) postActionWeb(ctx context.Context,a SocialAction)(Object,error){
  if a.Action=="comment"&&(strings.TrimSpace(a.Text)==""||len(a.Text)>2200){return nil,errors.New("comment required (max 2200 bytes)")}
  raw,e:=c.postWeb(ctx,a.MediaID);if e!=nil{return nil,e};m:=postActionItem(raw,a.MediaID);if m==nil{return nil,&socialProtocolError{"POST_UNAVAILABLE_OR_ID_MISMATCH"}}
- id:=messageString(m["pk"],m["id"]);id=strings.Split(id,"_")[0];code,e:=socialShortcode(id);if e!=nil{return nil,e};ref:=Origin+"/p/"+code+"/"
+ identity,e:=mediaIdentity(m);if e!=nil{return nil,e};id,code:=identity.PK,identity.Code;ref:=identity.permalink();if ref==""{return nil,&socialProtocolError{"OBSERVED_POST_CODE_REQUIRED"}}
  if a.Action=="comment"{
   if disabled,_:=m["comments_disabled"].(bool);disabled{return nil,errors.New("comments disabled")}
   connection:="client:root:__PolarisPostComments__xdt_api__v1__media__media_id__comments__connection_connection(data:{},media_id:\""+id+"\",sort_order:\"popular\")"
@@ -32,5 +32,5 @@ func(c *Client) postActionWeb(ctx context.Context,a SocialAction)(Object,error){
  profile:=storyLikeProfile;switch a.Action{case "unlike":profile=postUnlikeProfile;case "save":profile=postSaveProfile;case "unsave":profile=postUnsaveProfile}
  actor:=viewer(c.Session());if !ValidThreadID(actor){return nil,ErrAuth}
  _,e=c.socialQuery(ctx,profile,Object{"input":Object{"media_id":id,"actor_id":actor,"container_module":"feed_timeline","client_mutation_id":ID()}},ref);if e!=nil{return nil,e}
- fresh,e:=c.postWeb(ctx,a.MediaID);if e!=nil{return Object{"status":"unverified","verification_required":true,"verification_reason":SocialErrorCategory(e)},nil};return postActionResult(fresh,id,a.Action),nil
+ fresh,e:=c.postWebWithCode(ctx,a.MediaID,code);if e!=nil{return Object{"status":"unverified","verification_required":true,"verification_reason":SocialErrorCategory(e)},nil};return postActionResult(fresh,id,a.Action),nil
 }

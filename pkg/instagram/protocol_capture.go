@@ -56,6 +56,8 @@ type protocolCapture struct{
  mutationResponseReads int
  wsCount int
  closed bool
+ draining bool
+ sealed bool
  pendingResponses sync.WaitGroup
 }
 var captureField=regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,79}$`)
@@ -164,6 +166,7 @@ func(c *protocolCapture) listen(ev any){c.listenFrom("",ev,c.loadResponse,c.load
 func(c *protocolCapture) listenFrom(scope string,ev any,response func(network.RequestID)([]byte,error),post func(network.RequestID)(string,error)){
  c.mu.Lock();defer c.mu.Unlock()
  if c.closed{return}
+ if c.draining{switch ev.(type){case *network.EventResponseReceived,*network.EventLoadingFinished,*network.EventLoadingFailed:default:return}}
  switch v:=ev.(type){
  case *network.EventRequestWillBeSent:
   if v.Request==nil||(v.Request.Method!="POST"&&v.Request.Method!="GET"&&v.Request.Method!="DELETE"&&v.Request.Method!="PUT"&&v.Request.Method!="PATCH"){return}
@@ -188,6 +191,7 @@ func(c *protocolCapture) listenFrom(scope string,ev any,response func(network.Re
      if recovered.BodyMissing{return}
      if b,_:=json.Marshal(recovered.Shape);len(b)>8192{return}
      c.mu.Lock();defer c.mu.Unlock()
+     if c.sealed{return}
      r:=&c.rows[i];r.Fields=recovered.Fields;r.Shape=recovered.Shape;r.BodyMissing=false
      r.Operation=recovered.Operation;r.Document=recovered.Document;r.ReadFlags=recovered.ReadFlags
      if recovered.MediaIDFormat!=""{r.MediaIDFormat=recovered.MediaIDFormat}
@@ -215,6 +219,7 @@ func(c *protocolCapture) listenFrom(scope string,ev any,response func(network.Re
    format,status,issue:="","","body_unavailable";var shape any
    if e==nil{format,shape,status,issue=captureResponse(b);if encoded,_:=json.Marshal(shape);len(encoded)>8192{shape=nil;issue="shape_limit"}}
    c.mu.Lock();defer c.mu.Unlock()
+   if c.sealed{return}
    if format!=""{c.rows[i].ResponseType=format};c.rows[i].ResponseShape=shape;c.rows[i].ResponseStatus=status;c.rows[i].ResponseIssue=issue
   }()
  case *network.EventLoadingFailed:if i,ok:=c.requests[captureScopedID(scope,v.RequestID)];ok{c.rows[i].ResponseIssue="network_failed";delete(c.requests,captureScopedID(scope,v.RequestID))}
@@ -268,12 +273,22 @@ func captureResponse(body []byte)(format string,shape any,status,issue string){
 }
 
 func(c *protocolCapture) finishResponses(){
+ // Stop accepting new requests, but keep the CDP listener alive for
+ // terminal events belonging to already observed requests.
+ c.mu.Lock();if c.sealed{c.mu.Unlock();return};c.draining=true;c.mu.Unlock()
+ until:=time.Now().Add(1500*time.Millisecond)
+ for {
+  c.mu.Lock();remaining:=len(c.requests);c.mu.Unlock()
+  if remaining==0||!time.Now().Before(until){break}
+  time.Sleep(25*time.Millisecond)
+ }
+ // Prevent any further WaitGroup.Add before waiting for body readers.
  c.mu.Lock();c.closed=true;c.mu.Unlock()
  done:=make(chan struct{})
  go func(){c.pendingResponses.Wait();close(done)}()
  select{case <-done:case <-time.After(3500*time.Millisecond):}
- c.mu.Lock();defer c.mu.Unlock()
- for i:=range c.rows{if c.rows[i].ResponseIssue=="body_pending"{c.rows[i].ResponseIssue="body_unavailable"}else if !strings.HasPrefix(c.rows[i].Method,"WS_")&&c.rows[i].HTTPStatus==0&&c.rows[i].ResponseIssue==""{c.rows[i].ResponseIssue="response_not_observed"}}
+ c.mu.Lock();defer c.mu.Unlock();c.sealed=true
+ for i:=range c.rows{if c.rows[i].ResponseIssue=="body_pending"{c.rows[i].ResponseIssue="body_unavailable"}else if !strings.HasPrefix(c.rows[i].Method,"WS_")&&c.rows[i].HTTPStatus==0&&c.rows[i].ResponseIssue==""{c.rows[i].ResponseIssue="response_not_observed"}else if !strings.HasPrefix(c.rows[i].Method,"WS_")&&c.rows[i].ResponseShape==nil&&c.rows[i].ResponseIssue==""{c.rows[i].ResponseIssue="body_unavailable"}}
 }
 
 // The extra diagnostic field retains only a small set of fixed path

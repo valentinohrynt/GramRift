@@ -112,9 +112,25 @@ func(s *socialService) routes(mux *http.ServeMux,current func(*http.Request)*run
   c,e:=p.g.Client();if e!=nil||c.Session().AccountID!=in.Account{fail(w,409,"connected account required");return}
   evidence,ok:=instagram.OwnedDeleteCapabilities(p.dir,in.Account)[in.Kind]
   if !ok||evidence==""{write(w,409,map[string]any{"error":"Native delete contract awaiting exact matching local capture; no deletion submitted","outcome_unknown":false});return}
+  journal,e:=beginOwnedDelete(p.dir,in.Account,in.Media,in.Kind)
+  if e!=nil{status:=500;reason:="Cannot persist deletion attempt; no deletion submitted";if errors.Is(e,os.ErrExist){status=409;reason="Previous deletion attempt is unresolved. Check visibility and inspect Instagram before resolving."};write(w,status,map[string]any{"error":reason,"outcome_unknown":errors.Is(e,os.ErrExist)});return}
   out,e:=c.DeleteOwnedPost(r.Context(),in.Account,in.Kind,in.Media,evidence)
-  if e!=nil{status:=502;if errors.Is(e,instagram.ErrRate){status=429};stage,reason,unknown:=instagram.ExplainMediaError(e);if stage==""{reason=instagram.SocialErrorCategory(e)};write(w,status,map[string]any{"error":reason,"outcome_unknown":unknown});return}
+  if e!=nil{status:=502;if errors.Is(e,instagram.ErrRate){status=429};stage,reason,unknown:=instagram.ExplainMediaError(e);if stage=="preparation"{reason=instagram.SocialErrorCategory(e)};if !unknown{if removeErr:=os.Remove(journal);removeErr!=nil{write(w,500,map[string]any{"error":"Deletion not submitted; journal cleanup failed","outcome_unknown":true});return}};write(w,status,map[string]any{"error":reason,"outcome_unknown":unknown});return}
   if p.g.Account()!=in.Account{write(w,409,map[string]any{"error":"account changed; inspect Instagram","outcome_unknown":true});return};write(w,200,out)
+ })
+ mux.HandleFunc("POST /social/web/owned-media-delete-resolve",func(w http.ResponseWriter,r *http.Request){
+  if _,ok:=requestOperator(r);ok{fail(w,403,"administrator required");return}
+  p:=current(r);var in struct{Account string `json:"account_id"`;Media string `json:"media_id"`;Kind string `json:"kind"`;Confirm bool `json:"confirm"`;Checked bool `json:"checked_instagram"`}
+  if safeInput(r,&in)!=nil||!in.Confirm||!in.Checked||in.Account!=p.g.Account(){fail(w,400,"explicit Instagram inspection and matching account required");return}
+  if !s.lock(p.id){fail(w,409,"social worker busy");return};defer s.unlock(p.id)
+  path,e:=ownedDeleteJournalPath(p.dir,in.Account,in.Media,in.Kind);if e!=nil{fail(w,400,"invalid own media");return}
+  if e=validateOwnedDeleteJournal(path,in.Account,in.Media,in.Kind);e!=nil{fail(w,409,"matching unresolved deletion journal unavailable");return}
+  c,e:=p.g.Client();if e!=nil||c.Session().AccountID!=in.Account{fail(w,409,"connected matching account required");return}
+  out,e:=c.CheckOwnedProfileMedia(r.Context(),in.Account,in.Media,in.Kind)
+  if e!=nil{status:=502;if errors.Is(e,instagram.ErrRate){status=429};fail(w,status,instagram.SocialErrorCategory(e));return}
+  if p.g.Account()!=in.Account||out["status"]!="visible"{fail(w,409,"Exact owned media still not confirmed visible; journal retained");return}
+  if e=os.Remove(path);e!=nil{fail(w,500,"journal cleanup failed");return}
+  write(w,200,map[string]any{"status":"cleared_for_explicit_retry","mutation_submitted":false})
  })
  mux.HandleFunc("POST /social/web/story-delete",func(w http.ResponseWriter,r *http.Request){
   if _,ok:=requestOperator(r);ok{fail(w,403,"administrator required");return}
