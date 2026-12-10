@@ -1,0 +1,141 @@
+// Package autopilot contains the passive, bounded incident policy. It never
+// calls Instagram, runs code, or activates a protocol contract.
+package autopilot
+
+import (
+ "crypto/sha256"
+ "encoding/hex"
+ "errors"
+ "regexp"
+ "sort"
+ "time"
+)
+
+const Version = 1
+const MaxIncidents = 128
+const MaxAudit = 256
+const MaxObservations = 128
+
+type Settings struct {
+ Enabled bool `json:"enabled"`
+ Paused bool `json:"paused"`
+ Threshold int `json:"threshold"`
+ WindowMinutes int `json:"window_minutes"`
+}
+func Defaults() Settings { return Settings{Threshold:3,WindowMinutes:15} }
+func (s Settings) Validate() error {
+ if s.Threshold<3 || s.Threshold>10 || s.WindowMinutes<5 || s.WindowMinutes>60 {
+  return errors.New("threshold must be 3–10; window 5–60 minutes")
+ }
+ return nil
+}
+type Observation struct {
+ Operation string `json:"operation"`
+ Path string `json:"path"`
+ Document string `json:"doc_id"`
+ Kind string `json:"kind"`
+ At time.Time `json:"at"`
+}
+var operationPattern=regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
+var documentPattern=regexp.MustCompile(`^[0-9]{1,40}$`)
+func (o Observation) Valid() bool {
+ if !operationPattern.MatchString(o.Operation)||!documentPattern.MatchString(o.Document)||o.At.IsZero(){return false}
+ switch o.Path {case "/api/graphql","/graphql/query","/api/v1/web/graphql":default:return false}
+ switch o.Kind {case "schema_drift","semantic_unconfirmed","semantic_ok","auth","rate_limit","other":return true}
+ return false
+}
+type Incident struct {
+ ID string `json:"id"`
+ Operation string `json:"operation"`
+ Path string `json:"path"`
+ Document string `json:"doc_id"`
+ State string `json:"state"`
+ Count int `json:"count"`
+ First time.Time `json:"first"`
+ Last time.Time `json:"last"`
+}
+type Audit struct {
+ Incident string `json:"incident,omitempty"`
+ Action string `json:"action"`
+ At time.Time `json:"at"`
+}
+type State struct {
+ Version int `json:"schema_version"`
+ Revision uint64 `json:"revision"`
+ Settings Settings `json:"settings"`
+ Cursor time.Time `json:"cursor"`
+ Incidents []Incident `json:"incidents"`
+ Audit []Audit `json:"audit"`
+}
+func New() State {return State{Version:Version,Settings:Defaults(),Incidents:[]Incident{},Audit:[]Audit{}}}
+func(s *State) addAudit(id,action string,now time.Time){
+ s.Audit=append(s.Audit,Audit{id,action,now.UTC()})
+ if len(s.Audit)>MaxAudit{s.Audit=s.Audit[len(s.Audit)-MaxAudit:]}
+}
+func(s *State) Configure(expected uint64,c Settings,now time.Time)error{
+ if s.Revision!=expected{return errors.New("settings revision changed")}
+ if e:=c.Validate();e!=nil{return e}
+ if s.Settings==c{return nil}
+ s.Settings=c
+ // Do not retroactively act on observations made before consent or while paused.
+ s.Cursor=now.UTC()
+ // An interrupted streak must never count toward a later incident.
+ for i:=range s.Incidents {if s.Incidents[i].State=="detected"{s.Incidents[i].State="resolved_no_change";s.Incidents[i].Count=0}}
+ s.Revision++
+ s.addAudit("","settings_changed",now)
+ return nil
+}
+func fingerprint(o Observation)string{
+ b:=sha256.Sum256([]byte(o.Operation+"|"+o.Path+"|"+o.Document+"|schema_drift"))
+ return hex.EncodeToString(b[:])
+}
+func(s *State) Apply(now time.Time, observations []Observation)bool {
+ if !s.Settings.Enabled||s.Settings.Paused||s.Settings.Validate()!=nil{return false}
+ now=now.UTC()
+ window:=time.Duration(s.Settings.WindowMinutes)*time.Minute
+ rows:=append([]Observation(nil),observations...)
+ sort.SliceStable(rows,func(i,j int)bool{return rows[i].At.Before(rows[j].At)})
+ changed:=false
+ for _,o:=range rows {
+  if !o.Valid()||!o.At.After(s.Cursor)||o.At.After(now)||o.At.Before(now.Add(-window)){continue}
+  s.Cursor=o.At.UTC();changed=true
+  id:=fingerprint(o)
+  index:=-1
+  for i:=range s.Incidents {if s.Incidents[i].ID==id{index=i;break}}
+  switch o.Kind {
+  case "auth","rate_limit":
+   // Pause the whole account until explicit administrator review; never retry.
+   s.Settings.Paused=true
+   state:="blocked_auth";if o.Kind=="rate_limit"{state="blocked_rate_limit"}
+   for i:=range s.Incidents{if s.Incidents[i].State=="detected"||s.Incidents[i].State=="waiting_evidence"{s.Incidents[i].State=state}}
+   s.addAudit("",state,now)
+   s.Revision++
+   return true
+  case "schema_drift":
+   if index<0{
+    if len(s.Incidents)>=MaxIncidents{continue}
+    s.Incidents=append(s.Incidents,Incident{ID:id,Operation:o.Operation,Path:o.Path,Document:o.Document,State:"detected",Count:1,First:o.At,Last:o.At})
+    index=len(s.Incidents)-1
+    s.addAudit(id,"detected",o.At)
+   }else{
+    v:=&s.Incidents[index]
+    if v.State=="blocked_auth"||v.State=="blocked_rate_limit"{continue}
+    if v.State!="waiting_evidence"&&(v.State=="resolved_no_change"||o.At.Sub(v.First)>window){v.State="detected";v.Count=0;v.First=o.At}
+    if v.Count<1000000{v.Count++};v.Last=o.At
+   }
+   v:=&s.Incidents[index]
+   if v.State=="detected"&&v.Count>=s.Settings.Threshold{v.State="waiting_evidence";s.addAudit(id,"waiting_evidence",o.At)}
+  case "semantic_ok","other","semantic_unconfirmed":
+   // Unknown decoder errors (including possible identity mismatch) are not
+   // proof of schema drift. A semantic success closes a pending incident.
+   if index>=0 {
+    v:=&s.Incidents[index]
+    if v.State=="detected"||(o.Kind=="semantic_ok"&&v.State=="waiting_evidence"){
+     v.State="resolved_no_change";v.Count=0;v.Last=o.At;s.addAudit(id,v.State,o.At)
+    }
+   }
+  }
+ }
+ if changed{s.Revision++}
+ return changed
+}
