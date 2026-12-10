@@ -61,6 +61,9 @@ type RepairJob struct{
  MonitorFirst time.Time `json:"monitor_first,omitempty"`
  MonitorLast time.Time `json:"monitor_last,omitempty"`
  MonitorCount int `json:"monitor_count,omitempty"`
+ DoctorState string `json:"doctor_state,omitempty"`
+ DoctorAt time.Time `json:"doctor_at,omitempty"`
+ Advisory *Advisory `json:"doctor_advisory,omitempty"`
 }
 func activeJob(state string)bool{
  switch state{case "candidate_ready","validating","canary","retry_scheduled","ready","promoting":return true}
@@ -95,6 +98,7 @@ func(s *State) Recover(now time.Time)bool{
  changed:=false
  for i:=range s.Jobs{
   j:=&s.Jobs[i]
+  if j.DoctorState=="requesting"&&now.Sub(j.DoctorAt)>2*time.Minute{if s.DoctorFinish(j.ID,"interrupted",nil,now){changed=true}}
   if j.State=="validating"&&!now.Before(j.LeaseUntil){
    j.Failures++;j.LeaseUntil=time.Time{};j.Checks=0;j.FirstCheck=time.Time{};j.LastCheck=time.Time{}
    if j.Failures>=3||j.Attempts>=6{s.updateJob(j,"quarantined","attempt_budget_exhausted",now)}else{j.Next=now.Add(30*time.Minute);s.updateJob(j,"retry_scheduled","interrupted_read",now)}
@@ -190,6 +194,9 @@ func(s State) ValidJobs()bool{
  for _,j:=range s.Jobs{
   if !hexDigest.MatchString(j.ID)||seen[j.ID]||!hexDigest.MatchString(j.Incident)||!hexDigest.MatchString(j.Base)||j.Digest!=j.Candidate.Digest()||!j.Candidate.Valid(j.Candidate.CapturedAt)||j.Validator!=ValidatorVersion||j.Attempts<0||j.Attempts>6||j.Failures<0||j.Failures>3||j.Checks<0||j.Checks>6||j.Created.IsZero()||j.Updated.IsZero(){return false}
   if j.Active!=""&&!hexDigest.MatchString(j.Active){return false}
+  if j.DoctorState!=""&&!oneOf(j.DoctorState,"requesting","advisory","invalid_output","unavailable","interrupted","cancelled"){return false}
+  if j.Advisory!=nil&&(j.DoctorState!="advisory"||!j.Advisory.Valid(j.Digest)){return false}
+  if j.DoctorState=="advisory"&&j.Advisory==nil{return false}
   switch j.State{case "candidate_ready","validating","canary","retry_scheduled","ready","promoting","promoted","stable","quarantined","blocked_auth","blocked_rate_limit","waiting_fixture","cancelled","resolved_no_change","superseded","rolled_back":default:return false}
   seen[j.ID]=true
  }
