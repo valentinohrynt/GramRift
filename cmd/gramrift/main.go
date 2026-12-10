@@ -20,6 +20,7 @@ import(
  "strconv"
  "regexp"
  "time"
+ "sync/atomic"
  "github.com/valentinohrynt/GramRift/internal/gateway"
  "github.com/valentinohrynt/GramRift/pkg/instagram"
  "github.com/valentinohrynt/GramRift/internal/store"
@@ -45,6 +46,9 @@ func main(){
  if e:=loadDotEnv(".env");e!=nil{log.Fatal(e)}
  addr,e:=localAddr();if e!=nil{log.Fatal(e)}
  dir,e:=filepath.Abs(env("GRAMRIFT_DATA","data"));if e!=nil{log.Fatal(e)};if e=os.MkdirAll(dir,0700);e!=nil{log.Fatal(e)}
+ dir,e=filepath.EvalSymlinks(dir);if e!=nil{log.Fatal(e)}
+ dataLock,e:=lockDataDirectory(dir);if e!=nil{log.Fatal("GramRift data directory already in use or unavailable: ",e)};defer dataLock.Close()
+ if reset,e:=applyFactoryReset(dir);e!=nil{log.Fatal("Factory reset incomplete; startup blocked: ",e)}else if reset{log.Print("Factory reset complete; starting from deployment defaults")}
  target:=strings.TrimSpace(env("INSTAGRAM_WEBHOOK",os.Getenv("GRAMRIFT_WEBHOOK_URL")))
  secret:="";if target!=""{secret,e=webhookSecret(dir);if e!=nil{log.Fatal(e)}}
  host,portText,_:=net.SplitHostPort(addr);port,e:=strconv.Atoi(portText);if e!=nil{log.Fatal("invalid APP_PORT")}
@@ -69,6 +73,8 @@ func main(){
  go maint.run(ctx,profiles,ops)
  current:=func(r *http.Request)*runtimeProfile{return r.Context().Value(profileContextKey{}).(*runtimeProfile)}
  mux:=http.NewServeMux()
+ var resetPending atomic.Bool
+ mux.HandleFunc("POST /app/settings/factory-reset",factoryResetHandler(dir,&resetPending,cancel,func(r *http.Request)bool{accounts,_:=parseAuth(settings.Get().Auth);return authorized(r,accounts)}))
  doc:=openDoctor(dir)
  doc.routes(mux,current,ops)
  protocolCenterRoutes(mux,current,doc)
@@ -346,23 +352,26 @@ func main(){
  handler:=http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   // Protect local browser endpoints from cross-origin form submissions and DNS rebinding.
   if !permittedHost(r){fail(w,403,"untrusted host");return}
+  if resetPending.Load(){w.Header().Set("Connection","close");fail(w,503,"Factory reset scheduled; restart GramRift");return}
   w.Header().Set("Cache-Control","no-store");w.Header().Set("X-Content-Type-Options","nosniff");w.Header().Set("X-Frame-Options","DENY");w.Header().Set("Referrer-Policy","no-referrer");w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' blob: https://*.cdninstagram.com https://*.fbcdn.net; media-src 'self' blob: https://*.cdninstagram.com https://*.fbcdn.net; frame-ancestors 'none'")
   if strings.HasPrefix(r.URL.Path,"/meta/webhook/"){social.callback(w,r,profiles);return}
   accounts,_:=parseAuth(settings.Get().Auth)
   dispatch:=ops.audit(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
    id:=r.Header.Get("X-GramRift-Profile")
    if r.URL.Path=="/ws/events"&&id==""{id=r.URL.Query().Get("profile")}
-   if _,restricted:=requestOperator(r);!restricted&&(strings.HasPrefix(r.URL.Path,"/app/profiles/")||r.URL.Path=="/app/profiles"||r.URL.Path=="/app/settings"||r.URL.Path=="/app/settings/webhook-secret"){id="default"}
+   if _,restricted:=requestOperator(r);!restricted&&(strings.HasPrefix(r.URL.Path,"/app/profiles/")||r.URL.Path=="/app/profiles"||r.URL.Path=="/app/settings"||r.URL.Path=="/app/settings/webhook-secret"||r.URL.Path=="/app/settings/factory-reset"){id="default"}
    p:=profiles.lookup(id);if p==nil{fail(w,404,"unknown profile");return}
    mux.ServeHTTP(w,r.WithContext(context.WithValue(r.Context(),profileContextKey{},p)))
   }))
   operators.middleware(dispatch,keys.middleware(dispatch,accounts),accounts).ServeHTTP(w,r)
  })
  server:=&http.Server{Addr:addr,Handler:handler,ReadHeaderTimeout:5*time.Second,ReadTimeout:20*time.Second,WriteTimeout:60*time.Second,IdleTimeout:60*time.Second}
- go func(){<-ctx.Done();profiles.stop();c,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel();_ =server.Shutdown(c)}()
+ shutdownDone:=make(chan struct{})
+ go func(){defer close(shutdownDone);<-ctx.Done();profiles.stop();c,stop:=context.WithTimeout(context.Background(),5*time.Second);defer stop();if e:=server.Shutdown(c);e!=nil{_ =server.Close()}}()
  listener,e:=net.Listen("tcp",addr);if e!=nil{log.Fatalf("Cannot bind GramRift to %s: %v. Stop the conflicting service or set GRAMRIFT_ADDR to another loopback port (example: 127.0.0.1:18744).",addr,e)}
  defer listener.Close()
  fmt.Printf("GramRift: http://%s\nAuthentication: HTTP Basic (APP_BASIC_AUTH)\n",listener.Addr())
  if initial.WebhookURL!=""{log.Print("Webhook enabled; manage it in dashboard Settings") }
  if e=server.Serve(listener);e!=nil&&e!=http.ErrServerClosed{log.Fatal(e)}
+ if ctx.Err()!=nil{<-shutdownDone}
 }
