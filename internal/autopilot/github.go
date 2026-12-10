@@ -148,3 +148,11 @@ func(g *GitHubClient) Submit(ctx context.Context,p Proposal,authorized func()boo
  if review.Number<=0||review.Head.Ref!=p.Branch()||review.Base.Ref!=ProposalBase{return ProposalResult{State:"unknown",Reason:"write_outcome_unknown"}}
  return ProposalResult{State:"review_open",Reason:"review_created",PR:review.Number}
 }
+
+func(g *GitHubClient) ReviewStatus(ctx context.Context,p Proposal)ProposalResult{
+ if p.State!="review_open"||p.PR<=0{return ProposalResult{State:"conflict",Reason:"branch_conflict"}}
+ r,found:=g.findReview(ctx,p)
+ if !found{return ProposalResult{State:"unknown",Reason:"write_outcome_unknown"}}
+ if r.PR>0&&r.PR!=p.PR{return ProposalResult{State:"conflict",Reason:"branch_conflict"}}
+ return r
+}
