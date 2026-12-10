@@ -62,6 +62,20 @@ func autopilotMoreRoutes(mux *http.ServeMux,current func(*http.Request)*runtimeP
   autopilotControlMu.Lock();defer autopilotControlMu.Unlock()
   db:=autopilot.Store{DB:p.s.DB}
   if p.g.Account()!=account{fail(w,409,"account changed");return}
+  if action=="rollback"{
+   var job *autopilot.RepairJob
+   for i:=range s.Jobs{if s.Jobs[i].ID==r.PathValue("id"){job=&s.Jobs[i];break}}
+   if job==nil{fail(w,404,"repair job not found");return}
+   client,e:=p.g.Client();if e!=nil||!p.g.AutopilotCurrent(client,account)||client.AutopilotRevision(job.Candidate.Operation,job.Candidate.Path)!=job.Active{fail(w,409,"exact active revision required");return}
+   v,e:=db.Update(r.Context(),account,*in.Revision,func(x *autopilot.State)(bool,error){e:=x.BeginManualRollback(job.ID,job.Active,time.Now().UTC());return e==nil,e})
+   if e!=nil{fail(w,409,"rollback intent rejected");return}
+   p.g.CancelAutopilot()
+   _=p.g.AutopilotRollback(client,account,job.Candidate.Operation,job.Candidate.Path,job.Active)
+   revision:=client.AutopilotRevision(job.Candidate.Operation,job.Candidate.Path)
+   v,e=db.Update(r.Context(),account,v.Revision,func(x *autopilot.State)(bool,error){e:=x.FinishManualRollback(job.ID,revision,time.Now().UTC());return e==nil,e})
+   if e!=nil{fail(w,409,"rollback result pending reconciliation");return}
+   if revision!=job.Base{fail(w,409,"rollback unconfirmed; Autopilot paused");return};write(w,200,v);return
+  }
   if action=="cancel"{
    cancelled:=false
    v,e:=db.Update(r.Context(),account,*in.Revision,func(x *autopilot.State)(bool,error){cancelled=x.CancelJob(r.PathValue("id"),time.Now().UTC());return cancelled,nil})
@@ -78,4 +92,5 @@ func autopilotMoreRoutes(mux *http.ServeMux,current func(*http.Request)*runtimeP
  mux.HandleFunc("POST /app/autopilot/resume",control("resume"))
  mux.HandleFunc("POST /app/autopilot/run",control("run"))
  mux.HandleFunc("POST /app/autopilot/jobs/{id}/cancel",control("cancel"))
+ mux.HandleFunc("POST /app/autopilot/jobs/{id}/rollback",control("rollback"))
 }
