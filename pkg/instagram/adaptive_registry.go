@@ -25,6 +25,7 @@ type AdaptiveDocument struct{
  At time.Time `json:"at"`
  Action string `json:"action,omitempty"`
  ReadFlags map[string]bool `json:"read_feature_flags,omitempty"`
+ ResponseLayout string `json:"response_layout,omitempty"`
 }
 type ProtocolHealth struct{
  Operation string `json:"operation"`
@@ -83,9 +84,9 @@ func OpenAdaptiveRegistry(dir,account string)(*AdaptiveRegistry,error){
  f,e:=os.Open(a.path);if os.IsNotExist(e){return a,nil};if e!=nil{return nil,e};defer f.Close()
  info,e:=f.Stat();if e!=nil||info.Size()>256*1024{return nil,ErrDrift}
  var d adaptiveDisk;if json.NewDecoder(f).Decode(&d)!=nil||d.Active==nil||len(d.Active)>len(AdaptiveReadContracts())||len(d.Previous)>len(AdaptiveReadContracts())||len(d.History)>100{return nil,ErrDrift}
- for k,v:=range d.Active{if k!=adaptiveKey(v.Operation,v.Path)||!adaptiveAllowed(v.Operation,v.Path)||!docPattern.MatchString(v.Document)||!validPostFlags(v.Operation,v.ReadFlags){return nil,ErrDrift}}
- for k,v:=range d.Previous{if k!=adaptiveKey(v.Operation,v.Path)||!adaptiveAllowed(v.Operation,v.Path)||!docPattern.MatchString(v.Document)||!validPostFlags(v.Operation,v.ReadFlags){return nil,ErrDrift}}
- for _,v:=range d.History{if !adaptiveAllowed(v.Operation,v.Path)||!docPattern.MatchString(v.Document)||!validPostFlags(v.Operation,v.ReadFlags){return nil,ErrDrift}}
+ for k,v:=range d.Active{if k!=adaptiveKey(v.Operation,v.Path)||!adaptiveAllowed(v.Operation,v.Path)||!docPattern.MatchString(v.Document)||!validPostFlags(v.Operation,v.ReadFlags)||!autopilot.LayoutAllowed(v.Operation,v.Path,v.ResponseLayout){return nil,ErrDrift}}
+ for k,v:=range d.Previous{if k!=adaptiveKey(v.Operation,v.Path)||!adaptiveAllowed(v.Operation,v.Path)||!docPattern.MatchString(v.Document)||!validPostFlags(v.Operation,v.ReadFlags)||!autopilot.LayoutAllowed(v.Operation,v.Path,v.ResponseLayout){return nil,ErrDrift}}
+ for _,v:=range d.History{if !adaptiveAllowed(v.Operation,v.Path)||!docPattern.MatchString(v.Document)||!validPostFlags(v.Operation,v.ReadFlags)||!autopilot.LayoutAllowed(v.Operation,v.Path,v.ResponseLayout){return nil,ErrDrift}}
  a.data=d;return a,nil
 }
 func(a *AdaptiveRegistry) resolve(name,path,id string)string{
@@ -96,10 +97,13 @@ func(a *AdaptiveRegistry) resolveRead(name,path,id string,vars Object)(string,Ob
  doc,resolved,_:=a.resolveReadTracked(name,path,id,vars);return doc,resolved
 }
 func(a *AdaptiveRegistry) resolveReadTracked(name,path,id string,vars Object)(string,Object,string){
- if a==nil{return id,vars,""};a.mu.Lock();defer a.mu.Unlock()
+ doc,v,rev,_:=a.resolveReadContract(name,path,id,vars);return doc,v,rev
+}
+func(a *AdaptiveRegistry) resolveReadContract(name,path,id string,vars Object)(string,Object,string,string){
+ if a==nil{return id,vars,"",""};a.mu.Lock();defer a.mu.Unlock()
  revision:="";if autopilot.RepairAllowed(name,path){revision=a.revisionLocked(name,path)}
- if v,ok:=a.data.Active[adaptiveKey(name,path)];ok{return v.Document,mergePostFlags(name,vars,v.ReadFlags),revision}
- return id,vars,revision
+ if v,ok:=a.data.Active[adaptiveKey(name,path)];ok{return v.Document,mergePostFlags(name,vars,v.ReadFlags),revision,v.ResponseLayout}
+ return id,vars,revision,""
 }
 func(a *AdaptiveRegistry) activeDocument(name,path string)string{
  if a==nil{return ""};a.mu.Lock();defer a.mu.Unlock()
@@ -165,8 +169,9 @@ func(a *AdaptiveRegistry) activate(v AdaptiveDocument)error{
 }
 func(a *AdaptiveRegistry) activateLocked(v AdaptiveDocument)error{
  k:=adaptiveKey(v.Operation,v.Path)
- if old,ok:=a.data.Active[k];ok&&old.Document==v.Document&&reflect.DeepEqual(old.ReadFlags,v.ReadFlags){return nil}
- if _,ok:=a.data.Active[k];!ok&&adaptiveBaseline(v.Operation)==v.Document&&len(v.ReadFlags)==0{return nil}
+ if !autopilot.LayoutAllowed(v.Operation,v.Path,v.ResponseLayout){return ErrDrift}
+ if old,ok:=a.data.Active[k];ok&&old.Document==v.Document&&old.ResponseLayout==v.ResponseLayout&&reflect.DeepEqual(old.ReadFlags,v.ReadFlags){return nil}
+ if _,ok:=a.data.Active[k];!ok&&adaptiveBaseline(v.Operation)==v.Document&&len(v.ReadFlags)==0&&v.ResponseLayout==""{return nil}
  next:=a.copyDisk()
  if old,ok:=next.Active[k];ok{next.Previous[k]=old}else{delete(next.Previous,k)}
  v.Action="activate";next.Active[k]=v;appendAdaptiveHistory(&next,v);return a.persist(next)
@@ -328,11 +333,12 @@ func(c *Client) AutopilotRevision(operation,path string)string{
  if operation==profileReelsProfile.Name&&path==profileReelsProfile.Path&&a.data.Active[adaptiveKey(operation,"/api/graphql")].Document!=""{return ""}
  return a.revisionLocked(operation,path)
 }
-func(c *Client) AutopilotActive(operation,path,doc string,flags map[string]bool)bool{
+func(c *Client) AutopilotActive(operation,path,doc string,flags map[string]bool,layouts ...string)bool{
+ layout:="";if len(layouts)>0{layout=layouts[0]}
  if c.adaptive==nil||!autopilot.RepairAllowed(operation,path){return false}
  a:=c.adaptive;a.mu.Lock();defer a.mu.Unlock()
  v,ok:=a.data.Active[adaptiveKey(operation,path)]
- return ok&&v.Document==doc&&sameReadFlags(v.ReadFlags,flags)
+ return ok&&v.Document==doc&&v.ResponseLayout==layout&&sameReadFlags(v.ReadFlags,flags)
 }
 func sameReadFlags(a,b map[string]bool)bool{
  if len(a)!=len(b){return false};for k,v:=range a{if x,ok:=b[k];!ok||x!=v{return false}};return true
@@ -344,7 +350,9 @@ type AutopilotProof struct{
  document AdaptiveDocument
  checked time.Time
 }
-func(c *Client) ProbeAutopilotRead(ctx context.Context,account,operation,path,doc,base string,flags map[string]bool)(*AutopilotProof,error){
+func(c *Client) ProbeAutopilotRead(ctx context.Context,account,operation,path,doc,base string,flags map[string]bool,layouts ...string)(*AutopilotProof,error){
+ layout:="";if len(layouts)>0{layout=layouts[0]};if len(layouts)>1||!autopilot.LayoutAllowed(operation,path,layout){return nil,ErrDrift}
+ ctx=withReadLayoutProbe(ctx,operation,path,doc,layout)
  if !autopilot.RepairAllowed(operation,path)||!validPostFlags(operation,flags)||!docPattern.MatchString(doc)||base==""||c.AutopilotRevision(operation,path)!=base{return nil,ErrDrift}
  sess:=c.Session();if sess.AccountID!=account||!ValidThreadID(account)||!sess.Valid()||!sess.CookieExpiresAt.IsZero()&&!time.Now().Before(sess.CookieExpiresAt){return nil,ErrAuth}
  copyFlags:=map[string]bool{};for k,v:=range flags{copyFlags[k]=v};if len(copyFlags)==0{copyFlags=nil}
@@ -352,7 +360,7 @@ func(c *Client) ProbeAutopilotRead(ctx context.Context,account,operation,path,do
  if c.Session().AccountID!=account{return nil,ErrAuth}
  if c.AutopilotRevision(operation,path)!=base{return nil,ErrDrift}
  now:=time.Now().UTC()
- return &AutopilotProof{registry:c.adaptive,client:c,account:account,base:base,document:AdaptiveDocument{Operation:operation,Path:path,Document:doc,ReadFlags:copyFlags,At:now},checked:now},nil
+ return &AutopilotProof{registry:c.adaptive,client:c,account:account,base:base,document:AdaptiveDocument{Operation:operation,Path:path,Document:doc,ReadFlags:copyFlags,ResponseLayout:layout,At:now},checked:now},nil
 }
 // A proof is process-local, fresh, bound to the exact registry and cannot be
 // forged by JSON or Doctor. The scheduler must additionally satisfy its
@@ -425,7 +433,7 @@ func(c *Client) ReviewCapturedRead(ctx context.Context,account string,v autopilo
  if c.adaptive==nil||!adaptiveAllowed(v.Operation,v.Path)||!docPattern.MatchString(v.Document)||!validPostFlags(v.Operation,v.Flags)||v.CapturedAt.IsZero()||v.CapturedAt.After(time.Now())||time.Since(v.CapturedAt)>autopilot.EvidenceLifetime||v.StructureHash==""{return ReadReviewReceipt{},ErrDrift}
  if c.Session().AccountID!=account||!ValidThreadID(account){return ReadReviewReceipt{},ErrAuth}
  a:=c.adaptive;a.mu.Lock();base:=a.revisionLocked(v.Operation,v.Path);a.mu.Unlock()
- if e:=c.probeAdaptive(ctx,v.Operation,v.Path,v.Document,ownMedia,true,v.Flags);e!=nil{return ReadReviewReceipt{},e}
+ if e:=c.probeAdaptive(withReadLayoutProbe(ctx,v.Operation,v.Path,v.Document,v.ResponseLayout),v.Operation,v.Path,v.Document,ownMedia,true,v.Flags);e!=nil{return ReadReviewReceipt{},e}
  if c.Session().AccountID!=account{return ReadReviewReceipt{},ErrAuth}
  a.mu.Lock();unchanged:=a.revisionLocked(v.Operation,v.Path)==base;a.mu.Unlock()
  if !unchanged{return ReadReviewReceipt{},ErrDrift}
