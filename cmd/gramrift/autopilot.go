@@ -99,7 +99,7 @@ func autopilotRoutes(mux *http.ServeMux,current func(*http.Request)*runtimeProfi
  mux.HandleFunc("GET /app/autopilot",func(w http.ResponseWriter,r *http.Request){
   if !admin(w,r){return};p:=current(r);account:=p.g.Account()
   if !instagram.ValidThreadID(account){
-   write(w,200,map[string]any{"status":"blocked_auth","state":autopilot.New(),"metrics":autopilot.Summary{},"mode":"observe_only","capture":"manual_only","promotion":"disabled","github_configured":gh.Configured(),"coverage":autopilot.Manifest()});return
+   write(w,200,map[string]any{"status":"blocked_auth","state":autopilot.New(),"metrics":autopilot.Summary{},"mode":"observe_only","capture":"manual_only","promotion":"disabled","github_configured":gh.Configured(),"coverage":autopilot.Manifest(),"operations":autopilot.Operations()});return
   }
   s,e:=(autopilot.Store{DB:p.s.DB}).Read(r.Context(),account)
   if e!=nil{fail(w,503,"Autopilot store unavailable");return}
@@ -110,7 +110,7 @@ func autopilotRoutes(mux *http.ServeMux,current func(*http.Request)*runtimeProfi
   mode,promotion,capture:="observe_only","disabled","manual_only";if s.Settings.ReadRepair{mode="read_repair";promotion="bounded_feed_reels"};if s.Settings.CaptureConsent{capture="guarded_own_feed_reels"}
   evidence:=autopilotEvidence(p,account,s,time.Now().UTC())
   if p.g.Account()!=account{fail(w,409,"account changed");return}
-  write(w,200,map[string]any{"status":status,"state":s,"metrics":s.Summary(),"mode":mode,"capture":capture,"promotion":promotion,"github_configured":gh.Configured(),"coverage":autopilot.Manifest(),"candidate_hints":evidence})
+  write(w,200,map[string]any{"status":status,"state":s,"metrics":s.Summary(),"mode":mode,"capture":capture,"promotion":promotion,"github_configured":gh.Configured(),"coverage":autopilot.Manifest(),"operations":autopilot.Operations(),"candidate_hints":evidence})
  })
  mux.HandleFunc("PUT /app/autopilot/settings",func(w http.ResponseWriter,r *http.Request){
   if !admin(w,r){return};p:=current(r)
