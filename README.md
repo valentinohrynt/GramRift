@@ -182,7 +182,7 @@ Session export uses AES-256-GCM with a local key in the same private storage dir
 
 ## Development
 
-The `develop/gramrift-next` branch is automatically synchronized after pushes to `main` by the [Sync development workflow](.github/workflows/sync-development.yml). It fast-forwards when possible, preserves independent development commits with a normal merge, and stops without pushing on merge conflicts or concurrent non-fast-forward changes. It never force-pushes. Manual runs are available in GitHub Actions. Pushes made with the workflow's `GITHUB_TOKEN` do not automatically trigger other push-based workflows; run relevant CI checks explicitly if a divergent merge requires validation.
+GramRift uses `main` as its only long-lived branch. All direct pushes to `main` run the relevant CI workflows; pull requests targeting `main` retain validation before merging. Release tags continue to build distribution artifacts.
 
 ~~~bash
 go mod tidy
@@ -198,7 +198,7 @@ Use Node.js 22 for dashboard tests. Linux environments may also need Playwright 
 
 ## Roadmap
 
-Open work includes persistent presence subscriptions, complete realtime coverage, global message search, professional inbox folders, more chat/group controls, direct-protocol native Story replies and comment writes, full Story comment listing, embedded voice/video calls, incoming call handling, and fuller recovery. The development branch now includes experimental web Story/Feed/Reel publishing, Notes, selected-thread presence, native sticker tray/send and saved collection management. These operations require live acceptance. Track [acceptance issue #2](https://github.com/valentinohrynt/GramRift/issues/2). No unsupported private API operation is considered implemented simply because a UI exists.
+Open work includes persistent presence subscriptions, complete realtime coverage, global message search, professional inbox folders, more chat/group controls, direct-protocol native Story replies and comment writes, full Story comment listing, embedded voice/video calls, incoming call handling, and fuller recovery. The main branch includes experimental web Story/Feed/Reel publishing, Notes, selected-thread presence, native sticker tray/send and saved collection management. These operations require live acceptance. Track [acceptance issue #2](https://github.com/valentinohrynt/GramRift/issues/2). No unsupported private API operation is considered implemented simply because a UI exists.
 
 ## Credits
 
@@ -222,4 +222,4 @@ Experimental social reads and actions, shared DM media resolver, optional offici
 
 Opt-in own-post comment monitoring, signed context webhooks and ordinary DM delivery to verified commenters who request contact. No Meta Graph API token required. See [API guide](docs/API.md#web-only-commerce-experimental-no-meta-graph-api). Experimental, pending live acceptance.
 
-The development branch also includes experimental native browser Story reply/comment and local voice/video call actions, mixed photo/video carousel publishing, saved collection membership, and persistent web scheduling. Browser calls run in a visible Chrome window on the host, not inside the dashboard; these features require live acceptance. See [API documentation](docs/API.md).
+The main branch also includes experimental native browser Story reply/comment and local voice/video call actions, mixed photo/video carousel publishing, saved collection membership, and persistent web scheduling. Browser calls run in a visible Chrome window on the host, not inside the dashboard; these features require live acceptance. See [API documentation](docs/API.md).
