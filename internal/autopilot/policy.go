@@ -92,6 +92,7 @@ type State struct {
  ResourceBlock string `json:"resource_block,omitempty"`
  LastSweep time.Time `json:"last_sweep,omitempty"`
  RateBlockedUntil time.Time `json:"rate_blocked_until,omitempty"`
+ Fixtures []FixtureEvidence `json:"fixtures,omitempty"`
 }
 func New() State {return State{Version:Version,Settings:Defaults(),Incidents:[]Incident{},Audit:[]Audit{}}}
 func(s *State) addAudit(id,action string,now time.Time){
