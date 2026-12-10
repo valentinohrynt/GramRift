@@ -239,11 +239,14 @@ func(s *State) BeginManualRollback(id,revision string,now time.Time)error{
  if j==nil||!hexDigest.MatchString(revision)||j.Active!=revision||!oneOf(j.State,"promoted","stable"){return errors.New("active repair revision required")}
  s.updateJob(j,"rolling_back","administrator_requested",now);return nil
 }
+func(s *State) BeginAutomaticRollback(id,revision string,now time.Time)error{
+ if e:=s.BeginManualRollback(id,revision,now);e!=nil{return e};j:=s.job(id);j.Reason="confirmed_schema_drift";s.addAudit(j.Incident,"automatic_rollback_intent",now);return nil
+}
 func(s *State) FinishManualRollback(id,revision string,now time.Time)error{
  j:=s.job(id)
  if j==nil||j.State!="rolling_back"{return errors.New("rollback intent missing")}
  if revision==j.Base{
-  s.updateJob(j,"rolled_back","administrator_rollback",now)
+  reason:="administrator_rollback";if j.Reason=="confirmed_schema_drift"{reason="confirmed_schema_drift"};s.updateJob(j,"rolled_back",reason,now)
   for k:=range s.Incidents{if s.Incidents[k].ID==j.Incident{s.Incidents[k].State="rolled_back";s.Incidents[k].Last=now.UTC()}}
  }else{
   s.Settings.Paused=true;s.updateJob(j,"quarantined","rollback_unconfirmed",now)
