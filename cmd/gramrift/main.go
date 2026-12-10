@@ -82,7 +82,8 @@ func main(){
  protocolCenterRoutes(mux,current,doc)
  gh:=autopilot.NewGitHubClient(os.Getenv("GRAMRIFT_AUTOPILOT_GITHUB_TOKEN"))
  autopilotRoutes(mux,current,gh)
- go runAutopilot(ctx,profiles,doc,gh)
+ autopilotDone:=make(chan struct{})
+ go func(){defer close(autopilotDone);runAutopilot(ctx,profiles,doc,gh)}()
  incomingMedia:=newIncomingMedia();incomingMedia.routes(mux,current);go incomingMedia.run(ctx,profiles)
  social:=newSocial();social.routes(mux,current);go social.run(ctx,profiles);go social.webWatchRun(ctx,profiles);go social.webScheduleRun(ctx,profiles)
  mux.HandleFunc("GET /{$}",func(w http.ResponseWriter,r *http.Request){if !uiEnabled{http.NotFound(w,r);return};b,_:=web.ReadFile("index.html");w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b)})
@@ -379,7 +380,7 @@ func main(){
  })
  server:=&http.Server{Addr:addr,Handler:handler,ReadHeaderTimeout:5*time.Second,ReadTimeout:20*time.Second,WriteTimeout:60*time.Second,IdleTimeout:60*time.Second}
  shutdownDone:=make(chan struct{})
- go func(){defer close(shutdownDone);<-ctx.Done();profiles.stop();c,stop:=context.WithTimeout(context.Background(),5*time.Second);defer stop();if e:=server.Shutdown(c);e!=nil{_ =server.Close()}}()
+ go func(){defer close(shutdownDone);<-ctx.Done();profiles.stop();select{case <-autopilotDone:case <-time.After(5*time.Second):log.Print("Autopilot shutdown deadline reached; persisted intents will reconcile on restart")};c,stop:=context.WithTimeout(context.Background(),5*time.Second);defer stop();if e:=server.Shutdown(c);e!=nil{_ =server.Close()}}()
  listener,e:=net.Listen("tcp",addr);if e!=nil{log.Fatalf("Cannot bind GramRift to %s: %v. Stop the conflicting service or set GRAMRIFT_ADDR to another loopback port (example: 127.0.0.1:18744).",addr,e)}
  defer listener.Close()
  fmt.Printf("GramRift: http://%s\nAuthentication: HTTP Basic (APP_BASIC_AUTH)\n",listener.Addr())
