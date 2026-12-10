@@ -52,6 +52,7 @@ type Incident struct {
  Operation string `json:"operation"`
  Path string `json:"path"`
  Document string `json:"doc_id"`
+ Revision string `json:"contract_revision,omitempty"`
  State string `json:"state"`
  Count int `json:"count"`
  First time.Time `json:"first"`
@@ -92,7 +93,8 @@ func(s *State) Configure(expected uint64,c Settings,now time.Time)error{
  return nil
 }
 func fingerprint(o Observation)string{
- b:=sha256.Sum256([]byte(o.Operation+"|"+o.Path+"|"+o.Document+"|schema_drift"))
+ key:=o.Operation+"|"+o.Path+"|"+o.Document+"|schema_drift";if o.Revision!=""{key+="|"+o.Revision}
+ b:=sha256.Sum256([]byte(key))
  return hex.EncodeToString(b[:])
 }
 func(s *State) Apply(now time.Time, observations []Observation)bool {
@@ -120,7 +122,7 @@ func(s *State) Apply(now time.Time, observations []Observation)bool {
   case "schema_drift":
    if index<0{
     if len(s.Incidents)>=MaxIncidents{continue}
-    s.Incidents=append(s.Incidents,Incident{ID:id,Operation:o.Operation,Path:o.Path,Document:o.Document,State:"detected",Count:1,First:o.At,Last:o.At})
+    s.Incidents=append(s.Incidents,Incident{ID:id,Operation:o.Operation,Path:o.Path,Document:o.Document,Revision:o.Revision,State:"detected",Count:1,First:o.At,Last:o.At})
     index=len(s.Incidents)-1
     s.addAudit(id,"detected",o.At)
    }else{
