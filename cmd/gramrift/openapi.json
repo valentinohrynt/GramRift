@@ -30,8 +30,8 @@
   "paths": {
     "/app/autopilot": {
       "get": {
-        "summary": "Read passive Autopilot settings, incidents, audit, coverage and candidate hints",
-        "description": "Administrator Basic Auth only. No Instagram requests or contract activation. Selected profile and connected account scope.",
+        "summary": "Read account-scoped Autopilot mode, repair jobs, capture coverage, audit and proposals",
+        "description": "Administrator Basic Auth only. This GET performs no upstream operations. Optional read-repair, guarded capture, Doctor and GitHub proposal modes require separate consent.",
         "responses": {
           "200": {
             "description": "Account-scoped metadata and state"
@@ -50,7 +50,7 @@
     },
     "/app/autopilot/settings": {
       "put": {
-        "summary": "Configure passive Autopilot observation",
+        "summary": "Configure observation and separately consented read-repair, capture, Doctor and GitHub proposal modes",
         "description": "Explicit confirmation and current revision required. Enabling and resuming requires a matching connected account.",
         "requestBody": {
           "required": true,
@@ -105,6 +105,22 @@
                         "type": "integer",
                         "minimum": 5,
                         "maximum": 60
+                      },
+                      "read_repair": {
+                        "type": "boolean",
+                        "default": false
+                      },
+                      "capture_consent": {
+                        "type": "boolean",
+                        "default": false
+                      },
+                      "doctor_consent": {
+                        "type": "boolean",
+                        "default": false
+                      },
+                      "github_consent": {
+                        "type": "boolean",
+                        "default": false
                       }
                     }
                   }
@@ -125,6 +141,27 @@
           },
           "409": {
             "description": "Stale revision, unavailable account or store"
+          }
+        }
+      },
+      "get": {
+        "summary": "Read current settings and revision",
+        "description": "Administrator only; selected connected account scope.",
+        "responses": {
+          "200": {
+            "description": "Account-scoped metadata"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "409": {
+            "description": "Account changed"
+          },
+          "503": {
+            "description": "State unavailable"
           }
         }
       }
@@ -3773,6 +3810,349 @@
           },
           "409": {
             "description": "Unavailable or validation rejected"
+          }
+        }
+      }
+    },
+    "/app/autopilot/incidents": {
+      "get": {
+        "summary": "List bounded incidents",
+        "description": "Administrator only; selected connected account scope.",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 256,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Account-scoped metadata"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "409": {
+            "description": "Account changed"
+          },
+          "503": {
+            "description": "State unavailable"
+          }
+        }
+      }
+    },
+    "/app/autopilot/incidents/{id}": {
+      "get": {
+        "summary": "Read exact incident and repair jobs",
+        "description": "Administrator only; selected connected account scope.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Account-scoped metadata"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "409": {
+            "description": "Account changed"
+          },
+          "503": {
+            "description": "State unavailable"
+          }
+        }
+      }
+    },
+    "/app/autopilot/audit": {
+      "get": {
+        "summary": "List bounded audit entries",
+        "description": "Administrator only; selected connected account scope.",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 256,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Account-scoped metadata"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "409": {
+            "description": "Account changed"
+          },
+          "503": {
+            "description": "State unavailable"
+          }
+        }
+      }
+    },
+    "/app/autopilot/pause": {
+      "post": {
+        "summary": "Pause and cancel active read work",
+        "description": "Administrator only; explicit confirmation and current account revision required.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "account_id",
+                  "revision",
+                  "confirm"
+                ],
+                "properties": {
+                  "account_id": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,40}$"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "confirm": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated state"
+          },
+          "202": {
+            "description": "Queued run"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "409": {
+            "description": "State, account or revision changed"
+          }
+        }
+      }
+    },
+    "/app/autopilot/resume": {
+      "post": {
+        "summary": "Resume the configured mode",
+        "description": "Administrator only; explicit confirmation and current account revision required.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "account_id",
+                  "revision",
+                  "confirm"
+                ],
+                "properties": {
+                  "account_id": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,40}$"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "confirm": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated state"
+          },
+          "202": {
+            "description": "Queued run"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "409": {
+            "description": "State, account or revision changed"
+          }
+        }
+      }
+    },
+    "/app/autopilot/run": {
+      "post": {
+        "summary": "Queue one bounded sweep without bypassing budgets",
+        "description": "Administrator only; explicit confirmation and current account revision required.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "account_id",
+                  "revision",
+                  "confirm"
+                ],
+                "properties": {
+                  "account_id": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,40}$"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "confirm": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated state"
+          },
+          "202": {
+            "description": "Queued run"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "409": {
+            "description": "State, account or revision changed"
+          }
+        }
+      }
+    },
+    "/app/autopilot/jobs/{id}/cancel": {
+      "post": {
+        "summary": "Cancel a pending or running read repair job",
+        "description": "Administrator only; explicit confirmation and current account revision required.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "account_id",
+                  "revision",
+                  "confirm"
+                ],
+                "properties": {
+                  "account_id": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,40}$"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "confirm": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated state"
+          },
+          "202": {
+            "description": "Queued run"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "409": {
+            "description": "State, account or revision changed"
           }
         }
       }
