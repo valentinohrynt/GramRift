@@ -133,3 +133,26 @@ func repairPromote(ctx context.Context,p *runtimeProfile,c *instagram.Client,db 
  _,e=db.Update(ctx,account,s.Revision,func(x *autopilot.State)(bool,error){err:=x.EndPromotion(j.ID,result,revision,time.Now().UTC());return err==nil,err})
  return e
 }
+
+// Disabled/paused reconciliation never starts a probe or promotion. An
+// explicit rollback intent may complete locally; an interrupted promotion
+// is only observed, never replayed.
+func reconcileAutopilotIntents(ctx context.Context,p *runtimeProfile,c *instagram.Client,db autopilot.Store,account string,now time.Time)error{
+ autopilotControlMu.Lock();defer autopilotControlMu.Unlock()
+ if !p.g.AutopilotCurrent(c,account){return nil}
+ s,e:=db.Read(ctx,account);if e!=nil{return e}
+ for _,j:=range s.Jobs{
+  if j.State!="promoting"&&j.State!="rolling_back"{continue}
+  v:=j.Candidate;revision:=c.AutopilotRevision(v.Operation,v.Path)
+  if j.State=="rolling_back"{
+   if revision==j.Active{if p.g.AutopilotRollback(c,account,v.Operation,v.Path,j.Active)==nil{revision=c.AutopilotRevision(v.Operation,v.Path)}}
+   s,e=db.Update(ctx,account,s.Revision,func(x *autopilot.State)(bool,error){err:=x.FinishManualRollback(j.ID,revision,now);return err==nil,err})
+  }else{
+   result:="quarantined"
+   if j.PromotionTarget!=""&&revision==j.PromotionTarget&&revision!=j.Base{result="promotion_reconciled"}
+   s,e=db.Update(ctx,account,s.Revision,func(x *autopilot.State)(bool,error){err:=x.EndPromotion(j.ID,result,revision,now);return err==nil,err})
+  }
+  if e!=nil{return e}
+ }
+ return nil
+}
