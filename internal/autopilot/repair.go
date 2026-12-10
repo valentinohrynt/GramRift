@@ -72,7 +72,7 @@ func(s *State) job(id string)*RepairJob{
 }
 func(s *State) eligible(j *RepairJob,now time.Time)bool{
  if !s.Settings.Enabled||s.Settings.Paused||!s.Settings.ReadRepair||!j.Candidate.Valid(now)||j.Digest!=j.Candidate.Digest()||j.Validator!=ValidatorVersion{return false}
- for _,i:=range s.Incidents{if i.ID==j.Incident&&i.State=="waiting_evidence"&&i.Operation==j.Candidate.Operation&&i.Path==j.Candidate.Path&& !j.Candidate.CapturedAt.Before(i.First){return true}}
+ for _,i:=range s.Incidents{if i.ID==j.Incident&&i.State=="waiting_evidence"&&i.Operation==j.Candidate.Operation&&i.Path==j.Candidate.Path&&i.Revision==j.Base&& !j.Candidate.CapturedAt.Before(i.First){return true}}
  return false
 }
 func(s *State) updateJob(j *RepairJob,state,reason string,now time.Time){
@@ -82,7 +82,7 @@ func(s *State) Plan(incident string,c Candidate,base string,now time.Time)bool{
  if !s.Settings.Enabled||s.Settings.Paused||!s.Settings.ReadRepair||len(s.Jobs)>=MaxJobs||!hexDigest.MatchString(base)||!c.Valid(now){return false}
  for _,j:=range s.Jobs{if activeJob(j.State)||j.Incident==incident&&j.Digest==c.Digest(){return false}}
  var first time.Time
- for _,i:=range s.Incidents{if i.ID==incident&&i.State=="waiting_evidence"&&i.Operation==c.Operation&&i.Path==c.Path&&!c.CapturedAt.Before(i.First){first=i.First;break}}
+ for _,i:=range s.Incidents{if i.ID==incident&&i.State=="waiting_evidence"&&i.Operation==c.Operation&&i.Path==c.Path&&i.Revision==base&&!c.CapturedAt.Before(i.First){first=i.First;break}}
  if first.IsZero(){return false}
  attempts:=0;for _,j:=range s.Jobs{if j.Incident==incident&&!j.Created.Before(first){attempts++}}
  if attempts>=3{return false}
@@ -194,4 +194,10 @@ func(s State) ValidJobs()bool{
   seen[j.ID]=true
  }
  return true
+}
+
+func(s *State) CancelJob(id string,now time.Time)bool{
+ j:=s.job(id)
+ if j==nil||!activeJob(j.State)||j.State=="promoting"{return false}
+ j.LeaseUntil=time.Time{};s.updateJob(j,"cancelled","explicit_cancel_or_evidence_replaced",now);return true
 }
