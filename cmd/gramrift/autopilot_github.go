@@ -46,5 +46,13 @@ func autopilotGithubStep(ctx context.Context,p *runtimeProfile,c *instagram.Clie
   result=gh.Submit(ctx,proposal,allowed)
   return finish(result)
  }
+ // Open draft proposals are polled read-only with the same persisted budget.
+ for _,proposal:=range s.Proposals{
+  if proposal.State!="review_open"||!proposal.ReviewCheckedAt.IsZero()&&now.Sub(proposal.ReviewCheckedAt)<time.Hour||!p.g.AutopilotCurrent(c,account){continue}
+  reserved,e:=global.ReserveGlobal(ctx,"github",now);if e!=nil||!reserved{return e}
+  result:=gh.ReviewStatus(ctx,proposal)
+  if result.Reason=="github_rate_limit"||result.Reason=="github_unavailable"{delay:=result.Retry;if delay<30*time.Minute{delay=30*time.Minute};if e=global.DeferGlobal(ctx,"github",time.Now().Add(delay));e!=nil{return e}}
+  _,e=repairUpdate(ctx,db,account,func(x *autopilot.State)(bool,error){return x.RefreshReview(proposal.ID,result,time.Now().UTC()),nil});return e
+ }
  return nil
 }
