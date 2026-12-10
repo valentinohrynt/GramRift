@@ -16,7 +16,7 @@ func openKeys(dir string)(*keyStore,error){
 }
 func(k *keyStore) list()[]appKey{k.mu.RLock();defer k.mu.RUnlock();out:=append([]appKey{},k.keys...);for i:=range out{out[i].Hash=""};return out}
 func(k *keyStore) create(label,profile,scope string)(appKey,string,error){
- label=strings.TrimSpace(label);if len(label)==0||len(label)>100||(scope!="read"&&scope!="send"&&scope!="social"){return appKey{},"",errors.New("invalid key label or scope")}
+ label=strings.TrimSpace(label);if len(label)==0||len(label)>100||(scope!="read"&&scope!="send"&&scope!="social"&&scope!="comment"){return appKey{},"",errors.New("invalid key label or scope")}
  k.mu.Lock();defer k.mu.Unlock();if len(k.keys)>=100{return appKey{},"",errors.New("key limit reached")}
  secret,e:=randomSecret();if e!=nil{return appKey{},"",e};id:=secret[:16];token:="gr_"+secret;hash:=sha256.Sum256([]byte(token))
  a:=appKey{ID:id,Label:label,Profile:profile,Scope:scope,Created:time.Now().UTC(),Hash:hex.EncodeToString(hash[:])}
@@ -34,7 +34,8 @@ func keyAllowed(a appKey,r *http.Request)bool{
  p:=r.URL.Path;if path.Clean(p)!=p||strings.Contains(p,"\\"){return false};path:=p
  if r.Method=="GET"{if strings.HasPrefix(path,"/social/commerce/comments/")||strings.HasPrefix(path,"/social/web-commerce/comments/"){return true};if strings.HasPrefix(path,"/social/web/")||strings.HasPrefix(path,"/social/shared/")||strings.HasPrefix(path,"/social/meta/")||path=="/social/capabilities"||path=="/social/publisher/jobs"&&a.Scope=="social"{return true};switch path{case "/app/status","/app/info","/app/events","/app/event-feed","/chats","/chats/page","/api/v1/status","/api/v1/inbox","/api/v1/events":return true};return strings.HasPrefix(path,"/media/")||strings.HasPrefix(path,"/messages/")||strings.HasPrefix(path,"/chat/")&&(strings.HasSuffix(path,"/messages")||strings.HasSuffix(path,"/history"))||strings.HasPrefix(path,"/api/v1/threads/")}
  if r.Method=="POST"&&a.Scope=="social"{if strings.HasPrefix(path,"/social/web-commerce/comments/")&&strings.HasSuffix(path,"/dm"){return true};if strings.HasPrefix(path,"/social/commerce/comments/")&&strings.HasSuffix(path,"/private-reply"){return true};switch path{case "/social/web/action","/social/web/story-browser-action","/social/web/call-browser","/social/web/call-browser/stop","/social/web/note-action","/social/web/collection-action","/social/web/sticker-send","/social/web/publish-photo","/social/web/publish-resolve","/social/web/publish-cancel","/social/meta/comment","/social/publisher/jobs":return true};return strings.HasPrefix(path,"/social/publisher/jobs/")&&strings.HasSuffix(path,"/action")}
- if r.Method=="POST"&&a.Scope=="send"{switch path{case "/send/message","/send/media","/api/v1/messages/text":return true}}
+ if r.Method=="POST"&&a.Scope=="comment"{return strings.HasPrefix(path,"/social/web-commerce/comments/")&&strings.HasSuffix(path,"/dm")}
+ if r.Method=="POST"&&a.Scope=="send"{switch path{case "/send/message","/send/media","/api/v1/messages/text","/chat/read","/chat/typing":return true}}
  return false
 }
 func(k *keyStore) middleware(next http.Handler,accounts []credentials)http.Handler{return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){

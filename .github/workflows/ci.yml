@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main, 'develop/gramrift-next']
+    branches: [main, 'develop/gramrift-next', 'feature/chatbot-channel-integration']
   pull_request:
 permissions:
   contents: read

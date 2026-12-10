@@ -201,6 +201,13 @@ func main(){
  mux.HandleFunc("PUT /app/transport",func(w http.ResponseWriter,r *http.Request){
   var in struct{Mode string "json:\"mode\""};if safeInput(r,&in)!=nil{fail(w,400,"invalid transport");return};if e:=current(r).g.SetTransport(in.Mode);e!=nil{fail(w,409,e.Error());return};write(w,200,map[string]string{"mode":in.Mode})
  })
+ // Dedicated typing route keeps send keys away from general Iris actions.
+ mux.HandleFunc("POST /chat/typing",func(w http.ResponseWriter,r *http.Request){
+  var in struct{Chat string `json:"chat_id"`;Active *bool `json:"active"`}
+  if safeInput(r,&in)!=nil||!regexp.MustCompile("^[0-9]{1,80}$").MatchString(in.Chat)||in.Active==nil{fail(w,400,"valid chat_id and explicit active boolean required");return}
+  activity:="0";if *in.Active{activity="1"}
+  v,e:=current(r).g.IrisAction(r.Context(),instagram.Object{"thread_id":in.Chat,"action":"indicate_activity","activity_status":activity});if e!=nil{fail(w,502,"typing acknowledgement unavailable");return};write(w,200,map[string]any{"status":"acknowledged","payload":v})
+ })
  mux.HandleFunc("POST /chat/iris-action",func(w http.ResponseWriter,r *http.Request){
   var in struct{Chat string "json:\"chat_id\"";Action string "json:\"action\"";Item string "json:\"item_id\"";Emoji string "json:\"emoji\"";Media string "json:\"media_id\"";Clip bool "json:\"is_clip\"";Active bool "json:\"active\""}
   if safeInput(r,&in)!=nil||!regexp.MustCompile("^[0-9]{1,80}$").MatchString(in.Chat){fail(w,400,"valid chat_id required");return}
