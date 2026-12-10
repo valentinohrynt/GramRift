@@ -80,7 +80,7 @@ func(s *State) Configure(expected uint64,c Settings,now time.Time)error{
  // Do not retroactively act on observations made before consent or while paused.
  s.Cursor=now.UTC()
  // An interrupted streak must never count toward a later incident.
- for i:=range s.Incidents {if s.Incidents[i].State=="detected"{s.Incidents[i].State="resolved_no_change";s.Incidents[i].Count=0}}
+ for i:=range s.Incidents {if s.Incidents[i].State=="detected"||s.Incidents[i].State=="blocked_auth"||s.Incidents[i].State=="blocked_rate_limit"{s.Incidents[i].State="resolved_no_change";s.Incidents[i].Count=0}}
  s.Revision++
  s.addAudit("","settings_changed",now)
  return nil
