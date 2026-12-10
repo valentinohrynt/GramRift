@@ -36,7 +36,7 @@ func(c *Client) profilePosts(ctx context.Context,target,cursor string)(Object,er
  if cursor==""{p=profileInitialPostsProfile;vars=profileInitialPostsVariables(username)}
  raw,e:=c.socialQuery(ctx,p,vars,Origin+"/"+username+"/");if e!=nil{return nil,e}
  if c.Session().AccountID!=account{return nil,ErrAuth}
- out,e:=decodeProfilePosts(raw,username,owner,cursor);c.observeReadDecode(p.Name,p.Path,e);return out,e
+ out,e:=decodeProfilePosts(raw,username,owner,cursor);c.observeReadDecode(p.Name,p.Path,e);if e==nil{c.rememberMedia(out,account)};return out,e
 }
 
 func decodeProfilePosts(raw Object,username,owner,cursor string)(Object,error){

@@ -28,6 +28,7 @@ type Client struct {
  req uint64
  rateUntil time.Time
  adaptive *AdaptiveRegistry
+ mediaIndex *mediaIdentityIndex
 }
 func NewClient(s Session,p Profile)(*Client,error){
  if !s.Valid(){return nil,ErrAuth}

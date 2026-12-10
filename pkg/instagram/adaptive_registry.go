@@ -214,7 +214,9 @@ func(c *Client) ValidateAdaptive(ctx context.Context,operation,path,doc,ownMedia
 // Configure before the Client is published to other goroutines. A damaged
 // optional registry must not take down the established gateway transport.
 func(c *Client) EnableAdaptiveRegistry(dir string)error{
- a,e:=OpenAdaptiveRegistry(dir,c.Session().AccountID);if e!=nil{return e};c.adaptive=a;return nil
+ account:=c.Session().AccountID
+ c.mediaIndex=openMediaIdentityIndex(dir,account)
+ a,e:=OpenAdaptiveRegistry(dir,account);if e!=nil{return e};c.adaptive=a;return nil
 }
 
 func(a *AdaptiveRegistry) observeHTTP(method,path string,e error){

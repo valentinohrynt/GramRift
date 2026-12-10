@@ -31,8 +31,16 @@ func(c *Client) SocialRead(ctx context.Context,kind,id,cursor string)(Object,err
  case "profile":name,e:=SocialUsername(id);if e!=nil{return nil,e};u,e:=c.LookupUser(ctx,name);if e!=nil{return nil,e};return Object{"user":u},nil
  case "user-feed":return c.profilePosts(ctx,id,cursor)
  case "user-reels":return c.profileReels(ctx,id,cursor)
- case "media":return c.postWeb(ctx,id)
- case "comments":if !ValidSocialID(id){return nil,errors.New("media ID required")};path="/api/v1/media/"+strings.Split(id,"_")[0]+"/comments/";q.Set("count","20")
+ case "media":
+  if ValidSocialID(id){return c.postWeb(ctx,id)}
+  code,e:=SocialPostCode(id);if e!=nil{return nil,e};return c.postWebWithCode(ctx,"",code)
+ case "comments":
+  if !ValidSocialID(id){
+   code,e:=SocialPostCode(id);if e!=nil{return nil,e}
+   raw,e:=c.postWebWithCode(ctx,"",code);if e!=nil{return nil,e}
+   rows,ok:=raw["items"].([]any);if !ok||len(rows)!=1{return nil,ErrDrift}
+   m,e:=mediaIdentity(Obj(rows[0]));if e!=nil{return nil,e};id=m.PK
+  };path="/api/v1/media/"+strings.Split(id,"_")[0]+"/comments/";q.Set("count","20")
  case "viewers":if !ValidSocialID(id){return nil,errors.New("story ID required")};path="/api/v1/media/"+id+"/list_reel_media_viewer/"
  case "notifications":path="/api/v1/news/inbox/"
  default:return nil,errors.New("unsupported social operation")

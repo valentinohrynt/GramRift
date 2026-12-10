@@ -52,7 +52,9 @@ func postReadVariables(operation,code string)Object{
 }
 func(c *Client) postWeb(ctx context.Context,id string)(Object,error){
  parts:=strings.Split(id,"_")
- if len(parts)==2&&parts[1]==c.Session().AccountID{
+ account:=c.Session().AccountID
+ if c.mediaIndex!=nil&&(len(parts)==1||parts[1]==account){if m,ok:=c.mediaIndex.lookup(parts[0]);ok{return c.postWebWithCode(ctx,m.PK+"_"+m.Owner,m.Code)}}
+ if len(parts)==2&&parts[1]==account{
   identity,e:=c.findOwnProfileIdentity(ctx,parts[1],parts[0],"")
   if e==nil{return c.postWebWithCode(ctx,id,identity.Code)}
   if !errors.Is(e,ErrValidationPostRequired){return nil,e}
@@ -60,14 +62,14 @@ func(c *Client) postWeb(ctx context.Context,id string)(Object,error){
  code,e:=socialShortcode(id);if e!=nil{return nil,e};return c.postWebWithCode(ctx,id,code)
 }
 func(c *Client) postWebWithCode(ctx context.Context,id,code string)(Object,error){
- if !ValidSocialID(id)||!validationPostToken.MatchString(code){return nil,ErrDrift}
+ if (id!=""&&!ValidSocialID(id))||!validationPostToken.MatchString(code){return nil,ErrDrift}
  if c.adaptive!=nil{
   if doc:=c.adaptive.activeDocument(postActionReadProfile.Name,postActionReadProfile.Path);doc!=""{
    p:=postActionReadProfile;p.Document=doc
    raw,e:=c.socialQuery(ctx,p,postReadVariables(p.Name,code),Origin+"/p/"+code+"/")
    if e==nil{
     out,decodeErr:=decodePostWeb(raw,id,code);c.observeReadDecode(p.Name,p.Path,decodeErr)
-    if decodeErr==nil{return out,nil}
+    if decodeErr==nil{c.rememberMedia(out,c.Session().AccountID);return out,nil}
     // This is a read-only fallback. Absence or identity mismatch does not
     // establish global drift and must not automatically disable a contract.
    }else if !storySchemaFallback(e){return nil,e}
@@ -76,20 +78,22 @@ func(c *Client) postWebWithCode(ctx context.Context,id,code string)(Object,error
  }
  raw,e:=c.socialQuery(ctx,postReadProfile,postReadVariables(postReadProfile.Name,code),Origin+"/p/"+code+"/")
  if e!=nil{return nil,e}
- out,e:=decodePostWeb(raw,id,code);c.observeReadDecode(postReadProfile.Name,postReadProfile.Path,e);return out,e
+ out,e:=decodePostWeb(raw,id,code);c.observeReadDecode(postReadProfile.Name,postReadProfile.Path,e);if e==nil{c.rememberMedia(out,c.Session().AccountID)};return out,e
 }
 func decodePostWeb(raw Object,id,code string)(Object,error){
  feed:=Obj(Obj(raw["data"])["xdt_api__v1__media__shortcode__web_info"])
  if feed==nil{return nil,fmt.Errorf("%w: post GraphQL response missing",ErrDrift)}
  rows,ok:=feed["items"].([]any);if !ok{return nil,fmt.Errorf("%w: post GraphQL item list missing",ErrDrift)}
  pk:=strings.Split(id,"_")[0];requestedOwner:="";if parts:=strings.Split(id,"_");len(parts)==2{requestedOwner=parts[1]}
+ var match Object
  for _,v:=range rows{
   m:=Obj(v);if m==nil||mediaRestricted(m){continue}
-  identity,e:=mediaIdentity(m);if e!=nil||identity.PK!=pk{continue}
+  identity,e:=mediaIdentity(m);if e!=nil||pk!=""&&identity.PK!=pk{continue}
+  if pk==""&&identity.Code!=code{continue}
   if identity.Code!=""&&identity.Code!=code{continue}
   if requestedOwner!=""&&identity.Owner!=requestedOwner{continue}
-  // Never fabricate a code from the requested value.
-  return Object{"items":[]any{m}},nil
+  if match!=nil{return nil,ErrDrift};match=m
  }
+ if match!=nil{return Object{"items":[]any{match}},nil}
  return nil,&socialProtocolError{"POST_UNAVAILABLE_OR_ID_MISMATCH"}
 }

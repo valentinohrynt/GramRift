@@ -27,7 +27,7 @@ func(c *Client) profileReels(ctx context.Context,target,cursor string)(Object,er
  if c.Session().AccountID!=account{return nil,ErrAuth}
  if e==nil{
   out,decodeErr:=decodeProfileReels(raw,name,owner,cursor);c.observeReadDecode(p.Name,p.Path,decodeErr)
-  if decodeErr==nil{out["notice"]="Loaded · dedicated profile Reels";return out,nil};e=decodeErr
+  if decodeErr==nil{c.rememberMedia(out,account);out["notice"]="Loaded · dedicated profile Reels";return out,nil};e=decodeErr
  }
  // No fallback for authorization, throttling, transport or pagination
  // failures. Only a known first-page schema rejection permits grid reads.

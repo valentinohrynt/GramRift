@@ -29,8 +29,8 @@ func(c *Client) validationPost(ctx context.Context,account string)(string,error)
  return "",ErrValidationPostRequired
 }
 
-// A long post path token is opaque, not a numeric media ID. Only the
-// read-only validation adapter accepts it. Never use it for mutations.
+// A long post path token is opaque, not a numeric media ID. Read-only
+// lookup and validation accept it. Never use it directly for mutations.
 var validationPostToken=regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 type validationPostTarget struct{ID,Code,Path string}
 func parseValidationPost(input,account string)(validationPostTarget,error){
