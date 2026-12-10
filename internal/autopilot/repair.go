@@ -81,9 +81,11 @@ func(s *State) updateJob(j *RepairJob,state,reason string,now time.Time){
 func(s *State) Plan(incident string,c Candidate,base string,now time.Time)bool{
  if !s.Settings.Enabled||s.Settings.Paused||!s.Settings.ReadRepair||len(s.Jobs)>=MaxJobs||!hexDigest.MatchString(base)||!c.Valid(now){return false}
  for _,j:=range s.Jobs{if activeJob(j.State)||j.Incident==incident&&j.Digest==c.Digest(){return false}}
- found:=false
- for _,i:=range s.Incidents{if i.ID==incident&&i.State=="waiting_evidence"&&i.Operation==c.Operation&&i.Path==c.Path&&!c.CapturedAt.Before(i.First){found=true;break}}
- if !found{return false}
+ var first time.Time
+ for _,i:=range s.Incidents{if i.ID==incident&&i.State=="waiting_evidence"&&i.Operation==c.Operation&&i.Path==c.Path&&!c.CapturedAt.Before(i.First){first=i.First;break}}
+ if first.IsZero(){return false}
+ attempts:=0;for _,j:=range s.Jobs{if j.Incident==incident&&!j.Created.Before(first){attempts++}}
+ if attempts>=3{return false}
  h:=sha256.Sum256([]byte(incident+"|"+c.Digest()))
  s.Jobs=append(s.Jobs,RepairJob{ID:hex.EncodeToString(h[:]),Incident:incident,Candidate:c,Digest:c.Digest(),Base:base,State:"candidate_ready",Validator:ValidatorVersion,Created:now.UTC(),Updated:now.UTC()})
  s.Revision++;s.addAudit(incident,"repair_candidate_ready",now);return true
@@ -97,6 +99,8 @@ func(s *State) Recover(now time.Time)bool{
    j.Failures++;j.LeaseUntil=time.Time{}
    if j.Failures>=3||j.Attempts>=6{s.updateJob(j,"quarantined","attempt_budget_exhausted",now)}else{j.Next=now.Add(30*time.Minute);s.updateJob(j,"retry_scheduled","interrupted_read",now)}
    changed=true
+  }else if j.State=="ready"&&s.eligible(j,now){
+   if j.Attempts>=6{s.updateJob(j,"quarantined","fresh_proof_unavailable",now)}else{j.Next=now.Add(ProbeSpacing);s.updateJob(j,"canary","fresh_proof_required",now)};changed=true
   }else if activeJob(j.State)&&j.State!="promoting"&&!s.eligible(j,now){
    j.LeaseUntil=time.Time{};s.updateJob(j,"cancelled","consent_incident_or_evidence_changed",now);changed=true
   }
@@ -158,18 +162,36 @@ func(s *State) EndPromotion(id,result,revision string,now time.Time)error{
 }
 func(s *State) Monitor(id,revision string,rows []Observation,now time.Time)bool{
  j:=s.job(id)
- if j==nil||j.State!="promoted"{return false}
+ if j==nil||(j.State!="promoted"&&j.State!="stable"){return false}
  if revision!=j.Active{s.updateJob(j,"superseded","active_contract_changed_or_rolled_back",now);return true}
  changed:=false
  for _,o:=range rows{
-  if o.Operation!=j.Candidate.Operation||o.Path!=j.Candidate.Path||o.Document!=j.Candidate.Document||o.At.After(now)||!o.At.After(j.PromotedAt)||!o.At.After(j.MonitorLast){continue}
+  if !o.Valid()||o.Revision!=j.Active||o.Operation!=j.Candidate.Operation||o.Path!=j.Candidate.Path||o.Document!=j.Candidate.Document||o.At.After(now)||!o.At.After(j.PromotedAt)||!o.At.After(j.MonitorLast){continue}
   if o.Kind=="schema_drift"{s.updateJob(j,"quarantined","post_promotion_schema_drift",now);return true}
-  if o.Kind=="semantic_ok"{
+  if o.Kind=="semantic_ok"&&j.State=="promoted"{
    if j.MonitorCount==0{j.MonitorFirst=o.At}
    j.MonitorLast=o.At;j.MonitorCount++;changed=true
   }
  }
- if j.MonitorCount>=3&&j.MonitorLast.Sub(j.MonitorFirst)>=2*ProbeSpacing{s.updateJob(j,"stable","passive_semantic_observations",now);return true}
+ if j.State=="promoted"&&j.MonitorCount>=3&&j.MonitorLast.Sub(j.MonitorFirst)>=2*ProbeSpacing{s.updateJob(j,"stable","passive_semantic_observations",now);return true}
  if changed{s.Revision++}
  return changed
+}
+
+func(s *State) RollbackResult(id,revision string,ok bool,now time.Time)bool{
+ j:=s.job(id)
+ if j==nil||(j.State!="promoted"&&j.State!="stable")||j.Active!=revision{return false}
+ if ok{s.updateJob(j,"rolled_back","confirmed_schema_drift",now)}else{s.Settings.Paused=true;s.updateJob(j,"quarantined","rollback_unconfirmed",now)}
+ return true
+}
+func(s State) ValidJobs()bool{
+ if len(s.Jobs)>MaxJobs{return false}
+ seen:=map[string]bool{}
+ for _,j:=range s.Jobs{
+  if !hexDigest.MatchString(j.ID)||seen[j.ID]||!hexDigest.MatchString(j.Incident)||!hexDigest.MatchString(j.Base)||j.Digest!=j.Candidate.Digest()||!j.Candidate.Valid(j.Candidate.CapturedAt)||j.Validator!=ValidatorVersion||j.Attempts<0||j.Attempts>6||j.Failures<0||j.Failures>3||j.Checks<0||j.Checks>6||j.Created.IsZero()||j.Updated.IsZero(){return false}
+  if j.Active!=""&&!hexDigest.MatchString(j.Active){return false}
+  switch j.State{case "candidate_ready","validating","canary","retry_scheduled","ready","promoting","promoted","stable","quarantined","blocked_auth","blocked_rate_limit","waiting_fixture","cancelled","resolved_no_change","superseded","rolled_back":default:return false}
+  seen[j.ID]=true
+ }
+ return true
 }
