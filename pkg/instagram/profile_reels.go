@@ -27,7 +27,7 @@ func(c *Client) profileReels(ctx context.Context,target,cursor string)(Object,er
  raw,e:=c.socialQuery(readCtx,p,profileReelsVariables(name,cursor),Origin+"/"+name+"/reels/")
  if c.Session().AccountID!=account{return nil,ErrAuth}
  if e==nil{
-  out,decodeErr:=decodeProfileReels(raw,name,owner,cursor);c.observeReadDecode(p.Name,p.Path,decodeErr);if owner==account&&decodeErr==nil&&len(out["items"].([]any))>0&&checkAutopilotPage(raw,out,"xdt_api__v1__clips__user__connection_v2")==nil{c.recordOwnAutopilotRead(trace,decodeErr)}
+  out,decodeErr:=decodeProfileReels(raw,name,owner,cursor);c.observeReadDecode(p.Name,p.Path,decodeErr);if owner==account{if decodeErr!=nil{c.recordOwnAutopilotRead(trace,decodeErr)}else if len(out["items"].([]any))>0&&checkAutopilotPage(raw,out,"xdt_api__v1__clips__user__connection_v2")==nil{c.recordOwnAutopilotRead(trace,nil)}}
   if decodeErr==nil{c.rememberMedia(out,account);out["notice"]="Loaded · dedicated profile Reels";return out,nil};e=decodeErr
  }
  // No fallback for authorization, throttling, transport or pagination
@@ -44,8 +44,8 @@ func(c *Client) profileReelsGrid(ctx context.Context,target,cursor string)(Objec
 }
 func decodeProfileReels(raw Object,username,owner,cursor string)(Object,error){
  conn:=Obj(Obj(raw["data"])["xdt_api__v1__clips__user__connection_v2"])
- edges,ok:=conn["edges"].([]any);if !ok||len(edges)>100{return nil,ErrDrift}
- page:=Obj(conn["page_info"]);more,ok:=page["has_next_page"].(bool);if !ok{return nil,ErrDrift}
+ edges,ok:=conn["edges"].([]any);if !ok{return nil,errOwnReadShape};if len(edges)>100{return nil,ErrDrift}
+ page:=Obj(conn["page_info"]);more,ok:=page["has_next_page"].(bool);if !ok{return nil,errOwnReadShape}
  items:=[]any{};seen:=map[string]bool{}
  for _,edge:=range edges{
   m:=Obj(Obj(edge)["node"]);if m==nil{return nil,ErrDrift}
