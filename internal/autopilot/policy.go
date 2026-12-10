@@ -21,11 +21,13 @@ type Settings struct {
  Paused bool `json:"paused"`
  ReadRepair bool `json:"read_repair"`
  DoctorConsent bool `json:"doctor_consent"`
+ CaptureConsent bool `json:"capture_consent"`
  Threshold int `json:"threshold"`
  WindowMinutes int `json:"window_minutes"`
 }
 func Defaults() Settings { return Settings{Threshold:3,WindowMinutes:15} }
 func (s Settings) Validate() error {
+ if s.CaptureConsent&&!s.ReadRepair{return errors.New("capture consent requires read repair")}
  if s.DoctorConsent&&!s.ReadRepair{return errors.New("Doctor consent requires read repair")}
  if s.ReadRepair&&!s.Enabled{return errors.New("read repair requires enabled Autopilot")}
  if s.Threshold<3 || s.Threshold>10 || s.WindowMinutes<5 || s.WindowMinutes>60 {
@@ -59,6 +61,7 @@ type Incident struct {
  Count int `json:"count"`
  First time.Time `json:"first"`
  Last time.Time `json:"last"`
+ Capture CaptureProgress `json:"capture,omitempty"`
 }
 type Audit struct {
  Incident string `json:"incident,omitempty"`
@@ -74,6 +77,7 @@ type State struct {
  Audit []Audit `json:"audit"`
  Jobs []RepairJob `json:"jobs,omitempty"`
  NextProbe time.Time `json:"next_probe,omitempty"`
+ NextCapture time.Time `json:"next_capture,omitempty"`
 }
 func New() State {return State{Version:Version,Settings:Defaults(),Incidents:[]Incident{},Audit:[]Audit{}}}
 func(s *State) addAudit(id,action string,now time.Time){
@@ -85,6 +89,7 @@ func(s *State) Configure(expected uint64,c Settings,now time.Time)error{
  if e:=c.Validate();e!=nil{return e}
  if s.Settings==c{return nil}
  s.Settings=c
+ s.RecoverCaptures(now)
  if !c.Enabled||c.Paused||!c.ReadRepair{for i:=range s.Jobs{j:=&s.Jobs[i];if activeJob(j.State)&&j.State!="promoting"{j.LeaseUntil=time.Time{};s.updateJob(j,"cancelled","settings_changed",now)}}}
  // Do not retroactively act on observations made before consent or while paused.
  s.Cursor=now.UTC()
@@ -130,7 +135,7 @@ func(s *State) Apply(now time.Time, observations []Observation)bool {
    }else{
     v:=&s.Incidents[index]
     if v.State=="blocked_auth"||v.State=="blocked_rate_limit"{continue}
-    if v.State!="waiting_evidence"&&(v.State=="resolved_no_change"||o.At.Sub(v.First)>window){v.State="detected";v.Count=0;v.First=o.At}
+    if v.State!="waiting_evidence"&&(v.State=="resolved_no_change"||o.At.Sub(v.First)>window){v.State="detected";v.Count=0;v.First=o.At;v.Capture=CaptureProgress{}}
     if v.Count<1000000{v.Count++};v.Last=o.At
    }
    v:=&s.Incidents[index]
