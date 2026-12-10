@@ -49,6 +49,7 @@ func main(){
  dir,e=filepath.EvalSymlinks(dir);if e!=nil{log.Fatal(e)}
  dataLock,e:=lockDataDirectory(dir);if e!=nil{log.Fatal("GramRift data directory already in use or unavailable: ",e)};defer dataLock.Close()
  if reset,e:=applyFactoryReset(dir);e!=nil{log.Fatal("Factory reset incomplete; startup blocked: ",e)}else if reset{log.Print("Factory reset complete; starting from deployment defaults")}
+ if e:=instagram.CleanupAutopilotTemps(dir);e!=nil{log.Print("Autopilot temporary cleanup incomplete; inspect local storage")}
  target:=strings.TrimSpace(env("INSTAGRAM_WEBHOOK",os.Getenv("GRAMRIFT_WEBHOOK_URL")))
  secret:="";if target!=""{secret,e=webhookSecret(dir);if e!=nil{log.Fatal(e)}}
  host,portText,_:=net.SplitHostPort(addr);port,e:=strconv.Atoi(portText);if e!=nil{log.Fatal("invalid APP_PORT")}
