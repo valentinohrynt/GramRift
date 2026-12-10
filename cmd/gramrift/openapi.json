@@ -4577,6 +4577,78 @@
           }
         }
       }
+    },
+    "/app/autopilot/review": {
+      "post": {
+        "summary": "Review a fresh captured read contract without activating it",
+        "description": "Explicit administrator confirmation, matching account and revision, completed local capture, and bounded read budget required. Returns a review-only receipt, never an activation proof.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "account_id",
+                  "revision",
+                  "confirm",
+                  "operation",
+                  "path",
+                  "doc_id"
+                ],
+                "properties": {
+                  "account_id": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,40}$"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "confirm": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "operation": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "path": {
+                    "type": "string",
+                    "enum": [
+                      "/api/graphql",
+                      "/graphql/query",
+                      "/api/v1/web/graphql"
+                    ]
+                  },
+                  "doc_id": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,40}$"
+                  },
+                  "own_media_id": {
+                    "type": "string",
+                    "maxLength": 2048
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Review-only semantic receipt; activated=false"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "409": {
+            "description": "Missing evidence, invalid account, cooldown or failed semantic validation"
+          }
+        }
+      }
     }
   }
 }
