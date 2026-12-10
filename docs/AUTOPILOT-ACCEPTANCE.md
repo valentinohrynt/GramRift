@@ -22,3 +22,10 @@ Remaining: full per-operation manifest/fixtures, additional automatic read contr
 Latest verification checkpoints: `82603bd`, `181c297`, `956d674` each passed CI, container, responsive and host workflows. Later changes require fresh checks. Live acceptance is not marked passed.
 
 Source implementation follow-up: added immutable validation receipts, structural evidence hashes, exact activation-intent recovery, manual rollback endpoint and controls, configurable sweep/capture/retention, fair profile rotation, cancellation propagation, bounded shutdown and state-derived metrics. Latest head requires CI; live acceptance remains deliberately deferred by the operator. No claim of universal automatic repair or unattended binary deployment.
+
+
+## Source-scope follow-up
+
+Implemented operation-level route/variant policy, bounded disposable fixture ledger, admin readiness and non-activating review endpoints, normalized safe error classes, configurable stricter canary and jittered cooldown, and versioned review-only GitHub metadata and status reconciliation. Added corresponding fixture, route, credential and retry/canary regression source. Static inspection matched every documented protocol route against the operation inventory. These additions are implementation evidence, not executed-test evidence.
+
+The last verified green checkpoint before this follow-up was 1ca3cd855d45622c204f7ddb1b79ad58d2cafd4c. Later workflow runs returned failure without assigned runners or executed steps (runner_id=0; job-log retrieval BlobNotFound). Exact-head compilation and regression acceptance therefore remain unverified. Owner requested to defer live testing. Operation-specific live fixtures, universal automatic repair, optional updater, branch protection enforcement and production deployment are not claimed complete.
