@@ -48,6 +48,8 @@ type RepairJob struct{
  Digest string `json:"evidence_digest"`
  Base string `json:"base_revision"`
  Active string `json:"active_revision,omitempty"`
+ PromotionTarget string `json:"promotion_target,omitempty"`
+ Receipts []ValidationReceipt `json:"validation_receipts,omitempty"`
  State string `json:"state"`
  Reason string `json:"reason,omitempty"`
  Validator int `json:"validator_version"`
@@ -124,11 +126,21 @@ func(s *State) Claim(id string,now time.Time)(RepairJob,error){
  return *j,nil
 }
 // Result strings are internal fixed categories; no upstream error text.
+type ValidationReceipt struct{
+ Attempt int `json:"attempt"`
+ Digest string `json:"evidence_digest"`
+ Base string `json:"base_revision"`
+ Validator int `json:"validator_version"`
+ Result string `json:"result"`
+ At time.Time `json:"at"`
+}
 func(s *State) Finish(id string,attempt int,result string,now time.Time)error{
  j:=s.job(id)
  if j==nil||j.State!="validating"||j.Attempts!=attempt||!now.Before(j.LeaseUntil){return errors.New("read lease no longer current")}
  j.LeaseUntil=time.Time{}
  if !s.eligible(j,now){s.updateJob(j,"cancelled","consent_incident_or_evidence_changed",now);return nil}
+ if !oneOf(result,"ok","blocked_auth","blocked_rate_limit","waiting_fixture","retry","quarantined"){return errors.New("invalid read result")}
+ j.Receipts=append(j.Receipts,ValidationReceipt{attempt,j.Digest,j.Base,j.Validator,result,now.UTC()})
  switch result{
  case "ok":
   if j.Checks==0{j.FirstCheck=now.UTC()}
@@ -149,9 +161,11 @@ func(s *State) Finish(id string,attempt int,result string,now time.Time)error{
  }
  return nil
 }
-func(s *State) BeginPromotion(id string,attempt int,now time.Time)error{
+func(s *State) BeginPromotion(id string,attempt int,now time.Time,target ...string)error{
  j:=s.job(id)
  if j==nil||!s.eligible(j,now)||j.State!="ready"||j.Attempts!=attempt||j.Checks<3||now.Sub(j.FirstCheck)<2*ProbeSpacing||now.Sub(j.LastCheck)>2*time.Minute||now.Before(j.LastCheck){return errors.New("promotion prerequisites not met")}
+ if len(target)>1||len(target)==1&&!hexDigest.MatchString(target[0]){return errors.New("invalid promotion target")}
+ if len(target)==1{j.PromotionTarget=target[0]}
  s.updateJob(j,"promoting","",now);return nil
 }
 func(s *State) EndPromotion(id,result,revision string,now time.Time)error{
@@ -159,7 +173,7 @@ func(s *State) EndPromotion(id,result,revision string,now time.Time)error{
  if j==nil||j.State!="promoting"{return errors.New("promotion not pending")}
  switch result{
  case "promoted","promotion_reconciled":
-  if !hexDigest.MatchString(revision)||revision==j.Base{return errors.New("invalid active revision")}
+  if !hexDigest.MatchString(revision)||revision==j.Base||j.PromotionTarget!=""&&revision!=j.PromotionTarget{return errors.New("invalid active revision")}
   j.Active=revision;j.PromotedAt=now.UTC();s.updateJob(j,"promoted",result,now)
   for k:=range s.Incidents{if s.Incidents[k].ID==j.Incident{s.Incidents[k].State="promoted";s.Incidents[k].Last=now.UTC();s.Incidents[k].Count=0}}
  case "resolved_no_change","quarantined":
@@ -201,10 +215,12 @@ func(s State) ValidJobs()bool{
  for _,j:=range s.Jobs{
   if !hexDigest.MatchString(j.ID)||seen[j.ID]||!hexDigest.MatchString(j.Incident)||!hexDigest.MatchString(j.Base)||j.Digest!=j.Candidate.Digest()||!j.Candidate.Valid(j.Candidate.CapturedAt)||j.Validator!=ValidatorVersion||j.Attempts<0||j.Attempts>6||j.Failures<0||j.Failures>3||j.Checks<0||j.Checks>6||j.Created.IsZero()||j.Updated.IsZero(){return false}
   if j.Active!=""&&!hexDigest.MatchString(j.Active){return false}
+  if j.PromotionTarget!=""&&!hexDigest.MatchString(j.PromotionTarget){return false}
+  if len(j.Receipts)>6{return false};last:=0;for _,r:=range j.Receipts{if r.Attempt<=last||r.Attempt>j.Attempts||r.Digest!=j.Digest||r.Base!=j.Base||r.Validator!=j.Validator||r.At.IsZero()||!oneOf(r.Result,"ok","blocked_auth","blocked_rate_limit","waiting_fixture","retry","quarantined"){return false};last=r.Attempt}
   if j.DoctorState!=""&&!oneOf(j.DoctorState,"requesting","advisory","invalid_output","unavailable","interrupted","cancelled"){return false}
   if j.Advisory!=nil&&(j.DoctorState!="advisory"||!j.Advisory.Valid(j.Digest)){return false}
   if j.DoctorState=="advisory"&&j.Advisory==nil{return false}
-  switch j.State{case "candidate_ready","validating","canary","retry_scheduled","ready","promoting","promoted","stable","quarantined","blocked_auth","blocked_rate_limit","waiting_fixture","cancelled","resolved_no_change","superseded","rolled_back":default:return false}
+  switch j.State{case "candidate_ready","validating","canary","retry_scheduled","ready","promoting","rolling_back","promoted","stable","quarantined","blocked_auth","blocked_rate_limit","waiting_fixture","cancelled","resolved_no_change","superseded","rolled_back":default:return false}
   seen[j.ID]=true
  }
  return true
@@ -214,4 +230,21 @@ func(s *State) CancelJob(id string,now time.Time)bool{
  j:=s.job(id)
  if j==nil||!activeJob(j.State)||j.State=="promoting"{return false}
  j.LeaseUntil=time.Time{};s.updateJob(j,"cancelled","explicit_cancel_or_evidence_replaced",now);return true
+}
+
+func(s *State) BeginManualRollback(id,revision string,now time.Time)error{
+ j:=s.job(id)
+ if j==nil||!hexDigest.MatchString(revision)||j.Active!=revision||!oneOf(j.State,"promoted","stable"){return errors.New("active repair revision required")}
+ s.updateJob(j,"rolling_back","administrator_requested",now);return nil
+}
+func(s *State) FinishManualRollback(id,revision string,now time.Time)error{
+ j:=s.job(id)
+ if j==nil||j.State!="rolling_back"{return errors.New("rollback intent missing")}
+ if revision==j.Base{
+  s.updateJob(j,"rolled_back","administrator_rollback",now)
+  for k:=range s.Incidents{if s.Incidents[k].ID==j.Incident{s.Incidents[k].State="rolled_back";s.Incidents[k].Last=now.UTC()}}
+ }else{
+  s.Settings.Paused=true;s.updateJob(j,"quarantined","rollback_unconfirmed",now)
+ }
+ return nil
 }
