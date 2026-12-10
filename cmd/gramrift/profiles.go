@@ -146,3 +146,13 @@ func(p *profileManager) importHistory(ctx context.Context,label,source string)(*
  if e=writeProfile(path,c);e!=nil{return nil,0,e}
  v,e:=p.open(id,path,c);if e!=nil{return nil,0,e};committed=true;return v,n,nil
 }
+
+
+func(p *runtimeProfile) pairChatbotWebhook(target,chrome string)(profileConfig,error){
+ p.mu.Lock();defer p.mu.Unlock();c:=p.config
+ if c.Archived{return profileConfig{},errors.New("profile archived")}
+ url,secret,events,e:=chatbotWebhookFields(target,c.URL,c.Secret,c.Events,c.Outgoing);if e!=nil{return profileConfig{},e}
+ c.URL=url;c.Secret=secret;c.Events=events
+ if e=validateProfile(c);e!=nil{return profileConfig{},e};if e=writeProfile(p.dir,c);e!=nil{return profileConfig{},e}
+ p.config=c;p.g.Configure(chrome,c.URL);return c,nil
+}

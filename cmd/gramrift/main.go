@@ -350,6 +350,14 @@ func main(){
   a,token,e:=keys.create(in.Label,in.Profile,in.Scope);if e!=nil{fail(w,400,e.Error());return};write(w,201,map[string]any{"key":a,"token":token})
  })
  mux.HandleFunc("DELETE /app/keys/{id}",func(w http.ResponseWriter,r *http.Request){if e:=keys.revoke(r.PathValue("id"));e!=nil{fail(w,404,e.Error());return};write(w,200,map[string]string{"status":"revoked"})})
+ mux.HandleFunc("POST /app/chatbot/webhook",func(w http.ResponseWriter,r *http.Request){
+  // Administrative pairing only. Never permit a scoped integration key here.
+  accounts,_:=parseAuth(settings.Get().Auth);if !authorized(r,accounts){fail(w,403,"administrator credentials required");return}
+  var in struct{URL string `json:"url"`};if safeInput(r,&in)!=nil{fail(w,400,"invalid pairing request");return}
+  p:=current(r);if !instagram.ValidThreadID(p.g.Account()){fail(w,409,"connect Instagram first");return}
+  if p.id=="default"{v,e:=settings.pairChatbotWebhook(in.URL);if e!=nil{fail(w,400,"webhook setup rejected");return};g.Configure(v.Chrome,v.WebhookURL);write(w,200,map[string]string{"secret":v.WebhookSecret});return}
+  v,e:=p.pairChatbotWebhook(in.URL,settings.Get().Chrome);if e!=nil{fail(w,400,"webhook setup rejected");return};write(w,200,map[string]string{"secret":v.Secret})
+ })
  mux.HandleFunc("GET /app/settings",func(w http.ResponseWriter,r *http.Request){write(w,200,settings.Get().Public(addr,uiEnabled))})
  mux.HandleFunc("PUT /app/settings",func(w http.ResponseWriter,r *http.Request){
   var in SettingsInput

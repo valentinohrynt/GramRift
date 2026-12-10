@@ -14,6 +14,7 @@ import (
  "sync"
 
  "github.com/valentinohrynt/GramRift/internal/webhook"
+ "github.com/valentinohrynt/GramRift/internal/store"
 )
 
 type Settings struct {
@@ -90,4 +91,27 @@ func(m *SettingsManager) Update(in SettingsInput,runningAddr string)(Settings,er
  if e=os.Rename(name,m.path);e!=nil{return Settings{},e}
  m.value=s
  return s,nil
+}
+
+
+// Chatbot pairing changes only webhook fields and preserves other destinations.
+func chatbotWebhookFields(target,raw,secret,events string,outgoing bool)(string,string,string,error){
+ target=strings.TrimSpace(target)
+ if target==""||len(target)>2048||strings.ContainsAny(target,",\r\n"){return "","","",errors.New("one webhook URL required")}
+ if secret==""{var e error;secret,e=randomSecret();if e!=nil{return "","","",e}}
+ if e:=webhook.Validate(target,secret);e!=nil{return "","","",e}
+ urls:=store.Targets(raw);if !store.ContainsTarget(raw,target){urls=append(urls,target)}
+ next:=strings.Join(urls,"\n");if e:=webhook.Validate(next,secret);e!=nil{return "","","",e}
+ filter,e:=webhook.NewFilter(events,strconv.FormatBool(outgoing));if e!=nil{return "","","",e}
+ all:=filter.Events()
+ for _,required:=range []string{"message","comment.received"}{found:=false;for _,v:=range all{if v==required{found=true}};if !found{all=append(all,required)}}
+ return next,secret,strings.Join(all,","),nil
+}
+
+func(m *SettingsManager) pairChatbotWebhook(target string)(Settings,error){
+ m.mu.Lock();defer m.mu.Unlock();s:=m.value
+ url,secret,events,e:=chatbotWebhookFields(target,s.WebhookURL,s.WebhookSecret,s.WebhookEvents,s.IncludeOutgoing);if e!=nil{return Settings{},e}
+ s.WebhookURL=url;s.WebhookSecret=secret;s.WebhookEvents=events
+ if e=s.Validate();e!=nil{return Settings{},e}
+ if e=atomicJSON(m.path,s);e!=nil{return Settings{},e};m.value=s;return s,nil
 }
