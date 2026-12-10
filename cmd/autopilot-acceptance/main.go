@@ -62,7 +62,7 @@ func localURL(raw string)(string,error){
 func summarize(v reply,now time.Time)sample{
  s:=sample{Kind:"sample",At:now.UTC(),Status:known(v.Status,"disabled","observing","paused","blocked_auth","blocked_policy"),Mode:known(v.Mode,"observe_only","read_repair"),Revision:v.State.Revision,Resource:known(v.State.ResourceBlock,"","memory_pressure","disk_pressure","resource_metrics_unavailable"),Incidents:len(v.State.Incidents),Jobs:len(v.State.Jobs),Proposals:len(v.State.Proposals)}
  for _,j:=range v.State.Jobs{
-  if !digestPattern.MatchString(j.Digest)||known(j.Candidate.Operation,"PolarisProfilePostsQuery","PolarisProfileReelsTabContentQuery")=="unknown"{continue}
+  if !digestPattern.MatchString(j.Digest)||known(j.Candidate.Operation,"PolarisProfilePostsQuery","PolarisProfilePostsTabContentQuery_connection","PolarisProfileReelsTabContentQuery")=="unknown"{continue}
   s.JobSamples=append(s.JobSamples,jobSample{j.Candidate.Operation,j.Digest,known(j.State,"candidate_ready","validating","canary","retry_scheduled","ready","promoting","promoted","stable","quarantined","blocked_auth","blocked_rate_limit","waiting_fixture","cancelled","resolved_no_change","superseded","rolled_back")})
  }
  return s
