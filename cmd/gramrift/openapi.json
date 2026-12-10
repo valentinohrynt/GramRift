@@ -121,6 +121,24 @@
                       "github_consent": {
                         "type": "boolean",
                         "default": false
+                      },
+                      "sweep_seconds": {
+                        "type": "integer",
+                        "minimum": 60,
+                        "maximum": 300,
+                        "default": 60
+                      },
+                      "capture_timeout_seconds": {
+                        "type": "integer",
+                        "minimum": 15,
+                        "maximum": 45,
+                        "default": 45
+                      },
+                      "retention_days": {
+                        "type": "integer",
+                        "minimum": 7,
+                        "maximum": 90,
+                        "default": 30
                       }
                     }
                   }
