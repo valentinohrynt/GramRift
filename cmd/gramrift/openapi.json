@@ -28,6 +28,107 @@
     }
   },
   "paths": {
+    "/app/autopilot": {
+      "get": {
+        "summary": "Read passive Autopilot settings, incidents, audit, coverage and candidate hints",
+        "description": "Administrator Basic Auth only. No Instagram requests or contract activation. Selected profile and connected account scope.",
+        "responses": {
+          "200": {
+            "description": "Account-scoped metadata and state"
+          },
+          "403": {
+            "description": "Restricted credentials or denied origin"
+          },
+          "409": {
+            "description": "Account changed"
+          },
+          "503": {
+            "description": "State unavailable"
+          }
+        }
+      }
+    },
+    "/app/autopilot/settings": {
+      "put": {
+        "summary": "Configure passive Autopilot observation",
+        "description": "Explicit confirmation and current revision required. Enabling and resuming requires a matching connected account.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "account_id",
+                  "revision",
+                  "settings",
+                  "confirm"
+                ],
+                "properties": {
+                  "account_id": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,40}$"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "confirm": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "settings": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "enabled",
+                      "paused",
+                      "threshold",
+                      "window_minutes"
+                    ],
+                    "properties": {
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "paused": {
+                        "type": "boolean"
+                      },
+                      "threshold": {
+                        "type": "integer",
+                        "minimum": 3,
+                        "maximum": 10
+                      },
+                      "window_minutes": {
+                        "type": "integer",
+                        "minimum": 5,
+                        "maximum": 60
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated state"
+          },
+          "400": {
+            "description": "Invalid or unconfirmed configuration"
+          },
+          "403": {
+            "description": "Restricted credentials or denied origin"
+          },
+          "409": {
+            "description": "Stale revision, unavailable account or store"
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
