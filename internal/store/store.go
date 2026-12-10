@@ -9,6 +9,7 @@ import (
  "strings"
  "time"
  _ "modernc.org/sqlite"
+ "github.com/valentinohrynt/GramRift/internal/autopilot"
 )
 type Store struct{DB *sql.DB}
 // Targets accepts comma/newline-separated destinations; repeated URLs are deduplicated.
@@ -23,6 +24,7 @@ func Open(path string)(*Store,error){
  db,e:=sql.Open("sqlite",path);if e!=nil{return nil,e};db.SetMaxOpenConns(1)
  for _,q:=range []string{
  "PRAGMA journal_mode=WAL","PRAGMA busy_timeout=5000",
+ autopilot.Schema,
  "CREATE TABLE IF NOT EXISTS private_replies(account TEXT NOT NULL,professional TEXT NOT NULL,comment TEXT NOT NULL,state TEXT NOT NULL,message_id TEXT NOT NULL DEFAULT '',updated INTEGER NOT NULL,PRIMARY KEY(account,professional,comment))",
  "CREATE TABLE IF NOT EXISTS cursors(account TEXT PRIMARY KEY, seq INTEGER NOT NULL, snapshot INTEGER NOT NULL)",
  "CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY, account TEXT NOT NULL, kind TEXT NOT NULL, created INTEGER NOT NULL, body TEXT NOT NULL, target TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next INTEGER NOT NULL DEFAULT 0, delivered INTEGER NOT NULL DEFAULT 0, dead INTEGER NOT NULL DEFAULT 0)",
