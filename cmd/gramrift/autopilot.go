@@ -15,7 +15,7 @@ import (
 // A passive sweep uses the already connected client's bounded local ring.
 // It never opens a browser, refreshes a session, calls Instagram or changes
 // the adaptive registry. The DB transaction checks consent again at commit.
-func autopilotSweep(ctx context.Context,p *runtimeProfile,global autopilot.Store,now time.Time)error{
+func autopilotSweep(ctx context.Context,p *runtimeProfile,d *doctor,global autopilot.Store,now time.Time)error{
  account:=p.g.Account()
  if !instagram.ValidThreadID(account){return nil}
  db:=autopilot.Store{DB:p.s.DB}
@@ -27,9 +27,9 @@ func autopilotSweep(ctx context.Context,p *runtimeProfile,global autopilot.Store
  if p.g.Account()!=account||c.Session().AccountID!=account{return nil}
  if len(rows)>0{state,e=db.Observe(ctx,account,now,rows);if e!=nil{return e}}
  if !state.Settings.Enabled||state.Settings.Paused||!state.Settings.ReadRepair{return nil}
- return repairStep(ctx,p,c,db,global,account,rows,now)
+ return repairStep(ctx,p,c,d,db,global,account,rows,now)
 }
-func runAutopilot(ctx context.Context,profiles *profileManager){
+func runAutopilot(ctx context.Context,profiles *profileManager,d *doctor){
  ticker:=time.NewTicker(time.Minute);defer ticker.Stop()
  for{
   select{
@@ -41,7 +41,7 @@ func runAutopilot(ctx context.Context,profiles *profileManager){
     id,_:=row["id"].(string);p:=profiles.lookup(id);if p==nil{continue}
     c,cancel:=context.WithTimeout(ctx,60*time.Second)
     // An unavailable store never causes an upstream retry or blocks another profile.
-    _=autopilotSweep(c,p,global,time.Now().UTC());cancel()
+    _=autopilotSweep(c,p,d,global,time.Now().UTC());cancel()
    }
   }
  }
