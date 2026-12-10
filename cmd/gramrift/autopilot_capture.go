@@ -28,7 +28,7 @@ func autopilotCaptureStep(ctx context.Context,p *runtimeProfile,c *instagram.Cli
   claimed:=false
   _,e=db.Update(ctx,account,s.Revision,func(x *autopilot.State)(bool,error){claimed=x.CaptureClaim(i.ID,base,now);return claimed,nil})
   if e!=nil||!claimed{return e}
-  work,cancel:=context.WithTimeout(ctx,48*time.Second)
+  work,cancel:=context.WithTimeout(ctx,s.Settings.CaptureTimeout()+3*time.Second)
   err:=p.g.AutopilotCapture(work,c,account,i.Operation,i.Path,base);cancel()
   finished:=time.Now().UTC()
   if err==nil{
