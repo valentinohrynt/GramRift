@@ -44,7 +44,7 @@ func ParseAdvisory(raw []byte,digest string)(Advisory,error){
 }
 func(s *State) DoctorClaim(id string,now time.Time)bool{
  j:=s.job(id)
- if j==nil||!s.Settings.DoctorConsent||!s.eligible(j,now)||j.DoctorState!=""{return false}
+ if j==nil||!s.Settings.DoctorConsent||s.ResourceBlock!=""||!s.eligible(j,now)||j.DoctorState!=""{return false}
  switch j.State{case "candidate_ready","canary","retry_scheduled":default:return false}
  j.DoctorState="requesting";j.DoctorAt=now.UTC();s.Revision++;s.addAudit(j.Incident,"doctor_requested",now);return true
 }
