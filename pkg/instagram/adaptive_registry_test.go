@@ -92,7 +92,7 @@ func TestAutopilotObservationsOnlyAllowlistedReadContracts(t *testing.T){
  a.observeSemantic(op,path,ErrRecipient)
  a.observe(op,path,doc,ErrRate)
  if len(a.autopilotObservations)!=3{t.Fatal(a.autopilotObservations)}
- for i,want:=range []string{"schema_drift","semantic_unconfirmed","rate_limit"}{if a.autopilotObservations[i].Kind!=want{t.Fatal(a.autopilotObservations)}}
+ for i,want:=range []string{"schema_drift","identity_mismatch","rate_limit"}{if a.autopilotObservations[i].Kind!=want{t.Fatal(a.autopilotObservations)}}
  a.observe(op,path,doc,errors.New("private error string"))
  b,_:=json.Marshal(a.autopilotObservations);if strings.Contains(string(b),"private error string"){t.Fatal("raw error leaked")}
  for i:=0;i<300;i++{a.observe(op,path,doc,ErrDrift)}
