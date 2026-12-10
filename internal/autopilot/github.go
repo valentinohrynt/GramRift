@@ -143,7 +143,10 @@ func(g *GitHubClient) Submit(ctx context.Context,p Proposal,authorized func()boo
  main,r=g.ref(ctx,ProposalBase);if !r.ok(){return r.failure(false)};if main!=p.BaseSHA{return baseChanged}
  if !authorized(){return denied}
  var review gitPull
- r=g.call(ctx,"POST","/pulls",map[string]any{"title":"Autopilot read contract review "+p.ID[:12],"head":p.Branch(),"base":ProposalBase,"draft":true,"body":fmt.Sprintf("Deterministic metadata proposal: %s. Validator version %d. Local semantic validation is not universal live acceptance. No executable code or runtime configuration is changed. Human review and CI are required.",p.File(),p.Validator)},&review)
+ title:="Autopilot read contract review "+p.ID[:12]
+ body:=fmt.Sprintf("Deterministic metadata proposal: %s. Validator version %d. Local semantic validation is not universal live acceptance. No executable code or runtime configuration is changed. Human review and CI are required.",p.File(),p.Validator)
+ if p.Source!=nil{title="Autopilot source review required "+p.ID[:12];body=fmt.Sprintf("Unresolved confirmed read drift. Review task: %s. No validated repair is claimed. No executable code or runtime configuration changed. Independent evidence, review and CI required.",p.File())}
+ r=g.call(ctx,"POST","/pulls",map[string]any{"title":title,"head":p.Branch(),"base":ProposalBase,"draft":true,"body":body},&review)
  if !r.ok(){return r.failure(true)}
  if review.Number<=0||review.Head.Ref!=p.Branch()||review.Base.Ref!=ProposalBase{return ProposalResult{State:"unknown",Reason:"write_outcome_unknown"}}
  return ProposalResult{State:"review_open",Reason:"review_created",PR:review.Number}
