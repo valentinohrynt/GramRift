@@ -2,6 +2,9 @@ package main
 
 import (
  "context"
+ "crypto/sha256"
+ "encoding/hex"
+ "encoding/json"
  "net/http"
  "time"
 
@@ -49,7 +52,7 @@ func autopilotRoutes(mux *http.ServeMux,current func(*http.Request)*runtimeProfi
  mux.HandleFunc("GET /app/autopilot",func(w http.ResponseWriter,r *http.Request){
   if !admin(w,r){return};p:=current(r);account:=p.g.Account()
   if !instagram.ValidThreadID(account){
-   write(w,200,map[string]any{"status":"blocked_auth","state":autopilot.New(),"mode":"observe_only","capture":"manual_only","promotion":"disabled"});return
+   write(w,200,map[string]any{"status":"blocked_auth","state":autopilot.New(),"mode":"observe_only","capture":"manual_only","promotion":"disabled","coverage":autopilot.Manifest()});return
   }
   s,e:=(autopilot.Store{DB:p.s.DB}).Read(r.Context(),account)
   if e!=nil{fail(w,503,"Autopilot store unavailable");return}
@@ -57,7 +60,9 @@ func autopilotRoutes(mux *http.ServeMux,current func(*http.Request)*runtimeProfi
   status:="disabled"
   if s.Settings.Enabled{status="observing";if s.Settings.Paused{status="paused"}}
   if _,e:=p.g.Client();e!=nil&&s.Settings.Enabled&&!s.Settings.Paused{status="blocked_auth"}
-  write(w,200,map[string]any{"status":status,"state":s,"mode":"observe_only","capture":"manual_only","promotion":"disabled"})
+  evidence:=autopilotEvidence(p,account,s,time.Now().UTC())
+  if p.g.Account()!=account{fail(w,409,"account changed");return}
+  write(w,200,map[string]any{"status":status,"state":s,"mode":"observe_only","capture":"manual_only","promotion":"disabled","coverage":autopilot.Manifest(),"candidate_hints":evidence})
  })
  mux.HandleFunc("PUT /app/autopilot/settings",func(w http.ResponseWriter,r *http.Request){
   if !admin(w,r){return};p:=current(r)
@@ -73,4 +78,27 @@ func autopilotRoutes(mux *http.ServeMux,current func(*http.Request)*runtimeProfi
   if p.g.Account()!=in.Account{fail(w,409,"account changed; only original account settings saved");return}
   write(w,200,s)
  })
+}
+
+// Candidate hints are fresh, unambiguous entries from a complete local
+// capture; they are not validation receipts and cannot activate a contract.
+func autopilotEvidence(p *runtimeProfile,account string,s autopilot.State,now time.Time)[]map[string]any{
+ out:=[]map[string]any{}
+ if !s.Settings.Enabled||s.Settings.Paused{return out}
+ report,e:=instagram.ReadWebCapture(p.dir,account)
+ if e!=nil||!report.Complete||report.At.After(now)||report.At.Before(now.Add(-24*time.Hour)){return out}
+ for _,i:=range s.Incidents{
+  if i.State!="waiting_evidence"||report.At.Before(i.First){continue}
+  doc:=report.UniqueDocument(i.Operation,i.Path)
+  if doc==""{continue}
+  for _,r:=range report.ReadCandidates(){
+   if r["operation"]!=i.Operation||r["path"]!=i.Path||r["doc_id"]!=doc||r["response_shape_available"]!=true||r["ambiguous"]!=false{continue}
+   flags:=report.ObservedReadFlags(i.Operation,i.Path,doc)
+   metadata:=map[string]any{"operation":i.Operation,"path":i.Path,"doc_id":doc,"flags":flags,"capture_at":report.At}
+   b,e:=json.Marshal(metadata);if e!=nil{continue};digest:=sha256.Sum256(b)
+   out=append(out,map[string]any{"incident":i.ID,"operation":i.Operation,"path":i.Path,"doc_id":doc,"capture_at":report.At,"evidence_digest":hex.EncodeToString(digest[:]),"state":"pending_semantic_validation"})
+   break
+  }
+ }
+ return out
 }
