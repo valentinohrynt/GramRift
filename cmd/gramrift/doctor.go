@@ -14,6 +14,7 @@ import (
  "path/filepath"
  "regexp"
  "sort"
+ "strconv"
  "strings"
  "sync"
  "time"
@@ -81,12 +82,14 @@ func(d *doctor)reserve()(doctorConfig,error){
  count:=0;for _,v:=range d.calls{if now.Sub(v)<time.Minute{count++}};if count>=10{return c,errors.New("Doctor local rate limit reached")}
  d.calls=append(d.calls,now);return c,nil
 }
+type doctorRateError struct{Until time.Time}
+func(e *doctorRateError)Error()string{return "OpenRouter rate limit reached"}
 func(d *doctor)request(ctx context.Context,method,path,key string,payload any,out any)error{
  var body io.Reader;if payload!=nil{b,e:=json.Marshal(payload);if e!=nil{return e};body=bytes.NewReader(b)}
  r,e:=http.NewRequestWithContext(ctx,method,doctorBase+path,body);if e!=nil{return errors.New("OpenRouter request could not be created")}
  if key!=""{r.Header.Set("Authorization","Bearer "+key)};r.Header.Set("Content-Type","application/json");r.Header.Set("X-Title","GramRift Doctor")
  resp,e:=d.client.Do(r);if e!=nil{return errors.New("OpenRouter unavailable or timed out")};defer resp.Body.Close()
- if resp.StatusCode!=200{switch resp.StatusCode{case 401,403:return errors.New("OpenRouter rejected the key or policy");case 402:return errors.New("OpenRouter credit or access unavailable");case 429:return errors.New("OpenRouter rate limit reached");default:return fmt.Errorf("OpenRouter HTTP %d",resp.StatusCode)}}
+ if resp.StatusCode!=200{switch resp.StatusCode{case 401,403:return errors.New("OpenRouter rejected the key or policy");case 402:return errors.New("OpenRouter credit or access unavailable");case 429:now:=time.Now();until:=now.Add(30*time.Minute);if n,e:=strconv.ParseInt(resp.Header.Get("Retry-After"),10,32);e==nil&&n>0{t:=now.Add(time.Duration(n)*time.Second);if t.After(until){until=t}}else if t,e:=http.ParseTime(resp.Header.Get("Retry-After"));e==nil&&t.After(until){until=t};return &doctorRateError{until};default:return fmt.Errorf("OpenRouter HTTP %d",resp.StatusCode)}}
  if json.NewDecoder(io.LimitReader(resp.Body,4<<20)).Decode(out)!=nil{return errors.New("Invalid OpenRouter response")};return nil
 }
 func(d *doctor)models(ctx context.Context)([]string,error){
