@@ -1,16 +1,20 @@
 # Autopilot acceptance status
 
+Implementation branch: feature/gramrift-autopilot; base: main. Initial main baseline CI was green.
+
 | Phase | Status |
 |---|---|
-| 0 Baseline | Integration audit and existing main CI reviewed; full local inventory/tests pending. |
-| 1 Domain and persistence | Implemented initial policy, account-scoped SQLite state and unit tests. |
-| 2 Detection/scheduler | Implemented passive polling and bounded incident journal; active repair jobs and leases pending. |
-| 3 Capture | Manual capture reused for local advisory hints; autonomous headless capture pending. |
-| 4 Doctor | Existing manual BYOK preserved; structured automatic adapter pending. |
-| 5 Validation/promotion | Existing manual validator/rollback preserved; autonomous path disabled. |
-| 6 GitHub synchronization | Pending. |
-| 7 Admin API/dashboard | Initial observe-mode controls, coverage and audit implemented; full API pending. |
-| 8 Cross-platform CI | Feature PR checks required; do not claim success until results available. |
-| 9 Live acceptance | Pending; no authorized live account or 24–72h stability evidence. |
+| 0 Baseline | Integration audit and main CI reviewed; full operation-level fixture inventory/local baseline incomplete. |
+| 1 Domain and persistence | Settings, incident journal, repair/capture/proposal leases and budgets implemented in SQLite. |
+| 2 Detection/scheduler | Passive explicit drift, exact revision fingerprints, bounded worker, opt-in, pause/resume and run-now implemented. |
+| 3 Capture | Experimental guarded headless own Feed/Reels capture and manual evidence ingestion implemented; live browser and full capture coverage pending. |
+| 4 Doctor | Existing BYOK reused, separate consent, strict advisory schema and persistent external budget implemented; real provider acceptance pending. |
+| 5 Validation/promotion | Strict bounded Feed/Reels semantic checks, spaced canary, exact revision CAS, crash reconciliation and rollback monitoring implemented; other contracts remain manual, live validation pending. |
+| 6 GitHub | Metadata-only draft PR outbox, fixed repo/base, non-force refs, deduplication and read-only reconciliation implemented; mock transport only, live credential acceptance pending. |
+| 7 Admin API/dashboard | Account-scoped controls, lists, settings, audit, cancel and OpenAPI implemented. |
+| 8 CI | Check latest draft PR workflow results; earlier implementation checkpoints passed. |
+| 9 Live acceptance | Pending; no authorized live account, disposable mutation fixtures, or 24–72 hour stability evidence available. |
 
-Tests added for disabled mode, repeated explicit drift, deduplication, unknown/expired observations, auth/rate pause, stale settings revision, SQLite restart and account isolation, coverage list and restricted credential scopes. Existing tests remain. No mutation or autonomous activation is performed by the new worker.
+Tests cover policy, persistence, stale revision, lease recovery, capture consent and request gate, strict candidate evidence, typed advisory parsing, promotion/rollback CAS, global budgets, account isolation, and mocked GitHub proposal flow. No actual credentials used in CI. Do not interpret the existence of tests as live verification.
+
+Remaining: full per-operation manifest/fixtures, additional automatic read contracts only after semantic review, cross-target live capture proof, resource pressure and retention policies, complete end-to-end mock/live acceptance, review policy verification, and separately tested optional binary updater. No autonomous mutation test, unreviewed merge, or VPS deployment.
