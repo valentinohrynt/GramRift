@@ -421,7 +421,7 @@ This opt-in research mode uses the existing connected Instagram account and a vi
 
 ```powershell
 cd D:\chatbot\GramRift
-git pull --ff-only origin develop/gramrift-next
+git pull --ff-only origin main
 Remove-Item Env:GRAMRIFT_STORY_BROWSER_DEBUG -ErrorAction SilentlyContinue
 $env:GRAMRIFT_PROTOCOL_CAPTURE = "1"
 go run ./cmd/gramrift
