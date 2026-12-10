@@ -63,7 +63,7 @@ func protocolCenterRoutes(mux *http.ServeMux,current func(*http.Request)*runtime
   capture,e:=p.g.ProtocolCaptureReport();if e!=nil||!capture.Complete{fail(w,409,"complete local capture required");return}
   c,e:=p.g.Client();if e!=nil||c.Session().AccountID!=in.Account{fail(w,409,"connected account required");return}
   snapshot:=c.AdaptiveSnapshot()
-  report:=doctorReport{Checks:[]doctorCheck{{"Protocol capture","ok","Local capture completed; HTTP success alone does not prove semantic success"}},Evidence:map[string]any{"flow":capture.Flow,"observations":capture.DoctorEvidence(),"runtime_health":snapshot["health"],"policy":"read-only analysis; never execute code or retry writes"}}
+  report:=doctorReport{Checks:[]doctorCheck{{"Protocol capture","ok","Local capture completed; HTTP success alone does not prove semantic success"}},Evidence:map[string]any{"flow":capture.Flow,"observations":capture.DoctorEvidence(),"capture_coverage":capture.Coverage,"runtime_health":snapshot["health"],"policy":"read-only analysis; never execute code or retry writes"}}
   v,e:=d.analyze(r.Context(),report,"Compare the observed protocol documents and response statuses. Propose reviewable changes only. "+strings.TrimSpace(in.Question));if e!=nil{fail(w,502,e.Error());return};write(w,200,v)
  })
 }

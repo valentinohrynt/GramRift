@@ -64,7 +64,9 @@ func(v WebCaptureReport) ContainsDocument(operation,path,doc string)bool{
 // metadata. Payload shapes, raw page data and account identity are excluded.
 func(v WebCaptureReport) DoctorEvidence()[]Object{
  out:=[]Object{}
- for _,r:=range v.Records{
+ rows:=append([]captureRecord{},v.Records...)
+ sort.SliceStable(rows,func(i,j int)bool{return doctorEvidenceRank(rows[i])<doctorEvidenceRank(rows[j])})
+ for _,r:=range rows{
   if len(out)>=60{break}
   if r.Operation!=""&&(!captureOperation.MatchString(r.Operation)||!docPattern.MatchString(r.Document)){continue}
   if r.Endpoint==""||r.Document!=""&&!docPattern.MatchString(r.Document){continue}
@@ -72,14 +74,26 @@ func(v WebCaptureReport) DoctorEvidence()[]Object{
   // Only accept endpoints re-derived from the fixed capture allowlist.
   // Browser-generated reports are local; do not accept imported arbitrary files.
   if r.Method!="POST"&&r.Method!="GET"&&r.Method!="DELETE"&&r.Method!="PUT"&&r.Method!="PATCH"{continue}
-  row:=Object{"operation":r.Operation,"endpoint":r.Endpoint,"doc_id":r.Document,"http_status":r.HTTPStatus,"body_unavailable":r.BodyMissing}
+  row:=Object{"method":r.Method,"operation":r.Operation,"endpoint":r.Endpoint,"doc_id":r.Document,"http_status":r.HTTPStatus,"body_unavailable":r.BodyMissing}
+  switch r.ResponseStatus{case "ok","fail","error","pending","processing","completed":row["response_status"]=r.ResponseStatus}
+  switch r.DeletePath{case "/api/v1/web/create/{media_id}/delete","/api/v1/web/media/{media_id}/delete","/api/v1/web/{media_id}/delete","/api/v1/media/{media_id}/delete":
+   row["delete_path_template"]=r.DeletePath
+   switch r.DeleteHost{case "www.instagram.com","instagram.com","i.instagram.com":row["delete_host"]=r.DeleteHost}
+   switch r.DeletePathEnding{case "slash","none":row["delete_path_ending"]=r.DeletePathEnding}
+  }
+  if row["delete_path_template"]!=nil||r.Operation==storyDeleteProfile.Name{switch r.MediaIDFormat{case "numeric","numeric_with_owner","opaque":row["media_id_format"]=r.MediaIDFormat}}
+  if len(r.ReadFlags)>0&&validPostFlags(r.Operation,r.ReadFlags){row["read_feature_flags"]=r.ReadFlags}
   switch r.ResponseType{case "json","ndjson","multipart","html","text","other":row["response_type"]=r.ResponseType};switch r.ResponseIssue{case "capture_limit","body_unavailable","empty_body","unsupported_response","shape_limit","network_failed","response_not_selected","response_not_observed":row["response_issue"]=r.ResponseIssue}
   fields:=[]string{};for _,k:=range r.Fields{if captureKeys[k]{fields=append(fields,k)}};row["form_fields"]=fields
   if r.Shape!=nil{row["payload_shape"]=captureShape(r.Shape,0)};if r.ResponseShape!=nil{row["response_shape"]=captureShape(r.ResponseShape,0)}
-  if len(JSON(out))+len(JSON(row))>20000{break}
+  if len(JSON(out))+len(JSON(row))>20000{continue}
   out=append(out,row)
  }
  return out
+}
+func doctorEvidenceRank(r captureRecord)int{
+ if strings.HasSuffix(r.Endpoint,"/delete")||r.Operation==storyDeleteProfile.Name||strings.HasPrefix(r.Endpoint,"/api/v1/media/configure"){return 0}
+ if capturePriority(r){return 1};return 2
 }
 // Visible, user-operated browser capture. No navigation to arbitrary caller
 // URLs, no automated actions, no credentials or raw response bodies in reports.
