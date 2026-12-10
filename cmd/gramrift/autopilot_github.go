@@ -16,6 +16,7 @@ func autopilotGithubStep(ctx context.Context,p *runtimeProfile,c *instagram.Clie
   if proposal.State!="unknown"&&proposal.State!="pending"&&proposal.State!="retry_scheduled"{continue}
   if proposal.State=="unknown"&&proposal.Attempts>=4{continue}
   if proposal.State!="unknown"&&proposal.Attempts>=3{continue}
+  if proposal.State!="unknown"&&!s.ProposalEligible(proposal,now){continue}
   reserved,e:=global.ReserveGlobal(ctx,"github",now);if e!=nil||!reserved{return e}
   if proposal.State=="unknown"{
    result:=gh.Reconcile(ctx,proposal)
@@ -40,6 +41,7 @@ func autopilotGithubStep(ctx context.Context,p *runtimeProfile,c *instagram.Clie
    state,e:=db.Read(ctx,account);if e!=nil||!state.Settings.Enabled||state.Settings.Paused||!state.Settings.ReadRepair||!state.Settings.GithubConsent{return false}
    pending:=false;for _,v:=range state.Proposals{if v.ID==proposal.ID&&v.State=="sending"&&v.Attempts==proposal.Attempts&&v.BaseSHA==base&&time.Now().Before(v.Lease){pending=true}}
    if !pending{return false}
+   if proposal.Source!=nil{return state.SourceReviewCurrent(*proposal.Source,time.Now().UTC())}
    for _,j:=range state.Jobs{if j.ID==proposal.Job&&j.State=="stable"&&j.Active==c.AutopilotRevision(j.Candidate.Operation,j.Candidate.Path){return true}}
    return false
   }
