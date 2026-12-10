@@ -30,15 +30,17 @@ type Candidate struct{
  Flags map[string]bool `json:"read_flags,omitempty"`
  CapturedAt time.Time `json:"captured_at"`
  StructureHash string `json:"structure_hash,omitempty"`
+ ResponseLayout string `json:"response_layout,omitempty"`
 }
 func(c Candidate) Valid(now time.Time)bool{
  if c.StructureHash!=""&&!hexDigest.MatchString(c.StructureHash){return false}
+ if !LayoutAllowed(c.Operation,c.Path,c.ResponseLayout)||c.ResponseLayout!=""&&c.StructureHash==""{return false}
  if !RepairAllowed(c.Operation,c.Path)||!documentPattern.MatchString(c.Document)||c.CapturedAt.IsZero()||c.CapturedAt.After(now)||now.Sub(c.CapturedAt)>EvidenceLifetime||len(c.Flags)>24{return false}
  for k:=range c.Flags{if !readFlag.MatchString(k){return false}}
  return true
 }
 func(c Candidate) SameContract(other Candidate)bool{
- if c.Operation!=other.Operation||c.Path!=other.Path||c.Document!=other.Document||len(c.Flags)!=len(other.Flags){return false};for k,v:=range c.Flags{if b,ok:=other.Flags[k];!ok||b!=v{return false}};return true
+ if c.Operation!=other.Operation||c.Path!=other.Path||c.Document!=other.Document||c.ResponseLayout!=other.ResponseLayout||len(c.Flags)!=len(other.Flags){return false};for k,v:=range c.Flags{if b,ok:=other.Flags[k];!ok||b!=v{return false}};return true
 }
 func(c Candidate) Digest()string{
  b,_:=json.Marshal(c);h:=sha256.Sum256(b);return hex.EncodeToString(h[:])
