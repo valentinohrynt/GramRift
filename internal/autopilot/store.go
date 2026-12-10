@@ -1,0 +1,54 @@
+package autopilot
+
+import (
+ "context"
+ "database/sql"
+ "encoding/json"
+ "errors"
+ "time"
+)
+
+const Schema = "CREATE TABLE IF NOT EXISTS autopilot_state (account TEXT PRIMARY KEY, body TEXT NOT NULL)"
+const maxStateBytes = 512 << 10
+
+// Store reuses the account's profile SQLite database. A single transactional
+// row includes settings, cursor, incidents and audit; partial state cannot commit.
+type Store struct { DB *sql.DB }
+type queryer interface {
+ QueryRowContext(context.Context,string,...any)*sql.Row
+}
+func load(ctx context.Context,q queryer,account string)(State,error){
+ if !documentPattern.MatchString(account){return State{},errors.New("matching account required")}
+ var b string
+ e:=q.QueryRowContext(ctx,"SELECT body FROM autopilot_state WHERE account=?",account).Scan(&b)
+ if errors.Is(e,sql.ErrNoRows){return New(),nil}
+ if e!=nil{return State{},e}
+ var s State
+ if len(b)>maxStateBytes||json.Unmarshal([]byte(b),&s)!=nil||s.Version!=Version||s.Settings.Validate()!=nil||len(s.Incidents)>MaxIncidents||len(s.Audit)>MaxAudit{return State{},errors.New("Autopilot state unavailable")}
+ return s,nil
+}
+func (s Store) Read(ctx context.Context,account string)(State,error){return load(ctx,s.DB,account)}
+func (s Store) change(ctx context.Context,account string,fn func(*State)(bool,error))(State,error){
+ tx,e:=s.DB.BeginTx(ctx,nil);if e!=nil{return State{},e};defer tx.Rollback()
+ state,e:=load(ctx,tx,account);if e!=nil{return State{},e}
+ changed,e:=fn(&state);if e!=nil{return State{},e}
+ if !changed{return state,nil}
+ b,e:=json.Marshal(state);if e!=nil||len(b)>maxStateBytes{return State{},errors.New("Autopilot state limit exceeded")}
+ // No eviction of another account. An existing profile can be reused
+ // for a bounded number of accounts; history is never silently discarded.
+ var exists,n int
+ if e=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM autopilot_state WHERE account=?),(SELECT COUNT(*) FROM autopilot_state)",account).Scan(&exists,&n);e!=nil{return State{},e}
+ if exists==0&&n>=16{return State{},errors.New("Autopilot account storage limit reached")}
+ if _,e=tx.ExecContext(ctx,"INSERT INTO autopilot_state(account,body) VALUES(?,?) ON CONFLICT(account) DO UPDATE SET body=excluded.body",account,string(b));e!=nil{return State{},e}
+ if e=tx.Commit();e!=nil{return State{},e};return state,nil
+}
+func (s Store) Configure(ctx context.Context,account string,expected uint64,c Settings,now time.Time)(State,error){
+ return s.change(ctx,account,func(v *State)(bool,error){
+  before:=v.Revision
+  if e:=v.Configure(expected,c,now);e!=nil{return false,e}
+  return v.Revision!=before,nil
+ })
+}
+func (s Store) Observe(ctx context.Context,account string,now time.Time,rows []Observation)(State,error){
+ return s.change(ctx,account,func(v *State)(bool,error){return v.Apply(now,rows),nil})
+}
