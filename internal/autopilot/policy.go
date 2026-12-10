@@ -58,7 +58,7 @@ var documentPattern=regexp.MustCompile(`^[0-9]{1,40}$`)
 func (o Observation) Valid() bool {
  if !operationPattern.MatchString(o.Operation)||!documentPattern.MatchString(o.Document)||o.At.IsZero()||o.Revision!=""&&!hexDigest.MatchString(o.Revision){return false}
  switch o.Path {case "/api/graphql","/graphql/query","/api/v1/web/graphql":default:return false}
- switch o.Kind {case "schema_drift","semantic_unconfirmed","semantic_ok","auth","rate_limit","other":return true}
+ switch o.Kind {case "schema_drift","semantic_unconfirmed","semantic_ok","auth","rate_limit","other","identity_mismatch","empty_data","network","upstream_outage","permission","cancelled":return true}
  return false
 }
 type Incident struct {
@@ -156,7 +156,7 @@ func(s *State) Apply(now time.Time, observations []Observation)bool {
    }
    v:=&s.Incidents[index]
    if v.State=="detected"&&v.Count>=s.Settings.Threshold{v.State="waiting_evidence";s.addAudit(id,"waiting_evidence",o.At)}
-  case "semantic_ok","other","semantic_unconfirmed":
+  case "semantic_ok","other","semantic_unconfirmed","identity_mismatch","empty_data","network","upstream_outage","permission","cancelled":
    // Unknown decoder errors (including possible identity mismatch) are not
    // proof of schema drift. A semantic success closes a pending incident.
    if index>=0 {
