@@ -107,9 +107,9 @@ func repairStep(ctx context.Context,p *runtimeProfile,c *instagram.Client,d *doc
   // Durable lease reserved before network work. No blind replay after crash.
   probe,cancel:=context.WithTimeout(ctx,45*time.Second)
   proof,err:=p.g.AutopilotProbe(probe,c,account,v,j.Base);cancel()
-  finished:=time.Now().UTC()
+  finished:=time.Now().UTC();rateUntil:=c.RateLimitUntil()
   s,e=repairUpdate(ctx,db,account,func(x *autopilot.State)(bool,error){
-   result:=repairResult(err);e:=x.Finish(claimed.ID,claimed.Attempts,result,finished);if e==nil&&result=="blocked_rate_limit"{x.ExtendRateBlock(c.RateLimitUntil(),finished)};return e==nil,e
+   result:=repairResult(err);e:=x.Finish(claimed.ID,claimed.Attempts,result,finished);if e==nil&&result=="blocked_rate_limit"{x.ExtendRateBlock(rateUntil,finished)};return e==nil,e
   })
   if e!=nil||proof==nil||err!=nil{return e}
   ready:=false;for _,r:=range s.Jobs{if r.ID==j.ID&&r.State=="ready"{ready=true;break}}
