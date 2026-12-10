@@ -52,8 +52,8 @@ func(f FixtureEvidence) Valid()bool{
  return false
 }
 func(s State) ValidFixtures()bool{
- if len(s.Fixtures)>MaxFixtures{return false};seen:=map[string]bool{}
- for _,f:=range s.Fixtures{if !f.Valid()||seen[f.ID]{return false};seen[f.ID]=true}
+ if len(s.Fixtures)>MaxFixtures{return false};seen:=map[string]bool{};digests:=map[string]bool{}
+ for _,f:=range s.Fixtures{if !f.Valid()||seen[f.ID]||digests[f.FixtureDigest]{return false};seen[f.ID]=true;digests[f.FixtureDigest]=true}
  return true
 }
 func(s *State) AuthorizeFixture(a FixtureAuthorization,now time.Time)(FixtureEvidence,error){
