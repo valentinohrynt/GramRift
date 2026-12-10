@@ -1045,7 +1045,8 @@ async function loadAutopilot(){
   if(g!==autopilotGeneration||p!==profile||a!==account||page!=='protocolCenterPage')return;
   autopilotView={profile:p,account:a,state:v.state};
   const s=v.state.settings;
-  el('autopilotStatus').textContent=v.status+' · '+v.mode+' · '+s.threshold+' observations in '+s.window_minutes+' min'+(v.state.resource_block?' · '+v.state.resource_block:'');
+  const cooldown=Date.parse(v.state.rate_blocked_until||'');const rateBlocked=Number.isFinite(cooldown)&&cooldown>Date.now();
+  el('autopilotStatus').textContent=v.status+' · '+v.mode+' · '+s.threshold+' observations in '+s.window_minutes+' min'+(v.state.resource_block?' · '+v.state.resource_block:'')+(rateBlocked?' · upstream cooldown until '+new Date(cooldown).toLocaleString():'');
   el('autopilotEnable').textContent=s.enabled?'Disable observation':'Enable observation';
   el('autopilotPause').textContent=s.paused?'Resume':'Pause';
   el('autopilotRepair').textContent=s.read_repair?'Disable read repair':'Enable read repair';
@@ -1067,9 +1068,9 @@ async function loadAutopilot(){
   for(const p of v.state.proposals||[]){if(Number.isSafeInteger(p.pr_number)&&p.pr_number>0){const link=document.createElement('a');link.href='https://github.com/valentinohrynt/GramRift/pull/'+p.pr_number;link.target='_blank';link.rel='noopener noreferrer';link.textContent='PR #'+p.pr_number+' · '+p.state;const row=document.createElement('div');row.append(link);links.append(row)}}
   el('autopilotRepair').disabled=autopilotBusy||!s.enabled||!a;
   el('autopilotDoctor').disabled=autopilotBusy||!s.enabled||!s.read_repair||!a;
-  el('autopilotEnable').disabled=autopilotBusy||!a;
-  el('autopilotPause').disabled=autopilotBusy||!s.enabled||!a;
-  el('autopilotJournal').textContent=JSON.stringify({incidents:v.state.incidents,jobs:v.state.jobs||[],github_proposals:v.state.proposals||[],resource_block:v.state.resource_block||null,next_probe:v.state.next_probe,candidate_hints:v.candidate_hints||[],coverage:v.coverage||[],audit:v.state.audit},null,2);
+  el('autopilotEnable').disabled=autopilotBusy||!a||(!s.enabled&&rateBlocked);
+  el('autopilotPause').disabled=autopilotBusy||!s.enabled||!a||(s.paused&&rateBlocked);
+  el('autopilotJournal').textContent=JSON.stringify({incidents:v.state.incidents,jobs:v.state.jobs||[],github_proposals:v.state.proposals||[],resource_block:v.state.resource_block||null,rate_blocked_until:v.state.rate_blocked_until,next_probe:v.state.next_probe,candidate_hints:v.candidate_hints||[],coverage:v.coverage||[],audit:v.state.audit},null,2);
  }catch(e){
   if(g!==autopilotGeneration||p!==profile||a!==account||page!=='protocolCenterPage')return;
   el('autopilotStatus').textContent=e.message;el('autopilotJournal').textContent='';
