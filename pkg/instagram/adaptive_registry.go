@@ -2,6 +2,8 @@ package instagram
 
 import (
  "context"
+ "crypto/sha256"
+ "encoding/hex"
  "encoding/json"
  "errors"
  "os"
@@ -154,7 +156,10 @@ func appendAdaptiveHistory(d *adaptiveDisk,v AdaptiveDocument){
 }
 func adaptiveBaseline(name string)string{if name==postReadProfile.Name{return postReadProfile.Document};if name==modernStoryReadProfile.Name{return modernStoryReadProfile.Document};if name==noteTrayProfile.Name{return noteTrayProfile.Document};if name==savedCollectionsProfile.Name{return savedCollectionsProfile.Document};if name==stickerTrayProfile.Name{return stickerTrayProfile.Document};if name==profilePostsProfile.Name{return profilePostsProfile.Document};if name==profileInitialPostsProfile.Name{return profileInitialPostsProfile.Document};return ""}
 func(a *AdaptiveRegistry) activate(v AdaptiveDocument)error{
- a.mu.Lock();defer a.mu.Unlock();k:=adaptiveKey(v.Operation,v.Path)
+ a.mu.Lock();defer a.mu.Unlock();return a.activateLocked(v)
+}
+func(a *AdaptiveRegistry) activateLocked(v AdaptiveDocument)error{
+ k:=adaptiveKey(v.Operation,v.Path)
  if old,ok:=a.data.Active[k];ok&&old.Document==v.Document&&reflect.DeepEqual(old.ReadFlags,v.ReadFlags){return nil}
  if _,ok:=a.data.Active[k];!ok&&adaptiveBaseline(v.Operation)==v.Document&&len(v.ReadFlags)==0{return nil}
  next:=a.copyDisk()
@@ -181,6 +186,11 @@ type adaptiveProbeKey struct{}
 func(c *Client) AdaptiveSnapshot()Object{if c.adaptive==nil{return Object{"available":false}};return c.adaptive.Snapshot()}
 func(c *Client) AdaptiveRollback(name,path string)error{if c.adaptive==nil{return ErrDrift};return c.adaptive.Rollback(name,path)}
 func(c *Client) ValidateAdaptive(ctx context.Context,operation,path,doc,ownMedia string,observed ...map[string]bool)error{
+ if e:=c.probeAdaptive(ctx,operation,path,doc,ownMedia,false,observed...);e!=nil{return e}
+ var flags map[string]bool;if len(observed)>0{flags=observed[0]}
+ return c.adaptive.activate(AdaptiveDocument{Operation:operation,Path:path,Document:doc,At:time.Now().UTC(),ReadFlags:flags})
+}
+func(c *Client) probeAdaptive(ctx context.Context,operation,path,doc,ownMedia string,strict bool,observed ...map[string]bool)error{
  if c.adaptive==nil||!adaptiveAllowed(operation,path)||!docPattern.MatchString(doc){return ErrDrift}
  account:=c.Session().AccountID;if !ValidThreadID(account){return ErrAuth}
  var flags map[string]bool
@@ -211,16 +221,29 @@ func(c *Client) ValidateAdaptive(ctx context.Context,operation,path,doc,ownMedia
   raw,e:=c.queryAtPath(probe,doc,operation,mergePostFlags(operation,profileReelsVariables(username,""),flags),Origin+"/"+username+"/reels/",path);if e!=nil{return e}
   decoded,e:=decodeProfileReels(raw,username,account,"");if e!=nil{return e}
   if len(decoded["items"].([]any))==0{return ErrValidationPostRequired}
+  if strict{
+   if e=checkAutopilotPage(raw,decoded,"xdt_api__v1__clips__user__connection_v2");e!=nil{return e}
+   if cursor:=Str(decoded["next_max_id"]);cursor!=""{
+    raw2,e:=c.queryAtPath(probe,doc,operation,mergePostFlags(operation,profileReelsVariables(username,cursor),flags),Origin+"/"+username+"/reels/",path);if e!=nil{return e}
+    next,e:=decodeProfileReels(raw2,username,account,cursor);if e!=nil{return e}
+    if e=checkAutopilotPage(raw2,next,"xdt_api__v1__clips__user__connection_v2");e!=nil{return e}
+    if e=checkAutopilotDisjoint(decoded,next);e!=nil{return e}
+   }
+  }
  case profilePostsProfile.Name,profileInitialPostsProfile.Name:
   username,e:=c.profileUsername(ctx,account);if e!=nil{return e}
   vars:=profilePostsVariables(username,"");if operation==profileInitialPostsProfile.Name{vars=profileInitialPostsVariables(username)}
   raw,e:=c.queryAtPath(probe,doc,operation,mergePostFlags(operation,vars,flags),Origin+"/"+username+"/",path);if e!=nil{return e}
   decoded,e:=decodeProfilePosts(raw,username,account,"");if e!=nil{return e}
-  if len(decoded["items"].([]any))==0{return errors.New("owned media required to validate profile posts contract")}
+  if len(decoded["items"].([]any))==0{
+   if strict{return ErrValidationPostRequired}
+   return errors.New("owned media required to validate profile posts contract")
+  }
+  if strict{if e=checkAutopilotPage(raw,decoded,"xdt_api__v1__feed__user_timeline_graphql_connection");e!=nil{return e}}
  default:return ErrDrift
  }
  if c.Session().AccountID!=account{return ErrAuth}
- return c.adaptive.activate(AdaptiveDocument{Operation:operation,Path:path,Document:doc,At:time.Now().UTC(),ReadFlags:flags})
+ return ctx.Err()
 }
 
 // Configure before the Client is published to other goroutines. A damaged
@@ -261,4 +284,72 @@ func(c *Client) AutopilotObservations()[]autopilot.Observation{
  if c.adaptive==nil{return nil}
  a:=c.adaptive;a.mu.Lock();defer a.mu.Unlock()
  return append([]autopilot.Observation(nil),a.autopilotObservations...)
+}
+
+// Revision includes the active immutable document (including its activation time
+// and observed flags). The default sentinel is scoped to operation and path.
+func(a *AdaptiveRegistry) revisionLocked(operation,path string)string{
+ v,ok:=a.data.Active[adaptiveKey(operation,path)]
+ b,_:=json.Marshal(struct{Operation,Path string;Active bool;Document AdaptiveDocument}{operation,path,ok,v})
+ h:=sha256.Sum256(b);return hex.EncodeToString(h[:])
+}
+func(c *Client) AutopilotRevision(operation,path string)string{
+ if c.adaptive==nil||!autopilot.RepairAllowed(operation,path){return ""}
+ a:=c.adaptive;a.mu.Lock();defer a.mu.Unlock()
+ // Do not promote the default Reels route while the alternate route is active.
+ if operation==profileReelsProfile.Name&&path==profileReelsProfile.Path&&a.data.Active[adaptiveKey(operation,"/api/graphql")].Document!=""{return ""}
+ return a.revisionLocked(operation,path)
+}
+func(c *Client) AutopilotActive(operation,path,doc string,flags map[string]bool)bool{
+ if c.adaptive==nil||!autopilot.RepairAllowed(operation,path){return false}
+ a:=c.adaptive;a.mu.Lock();defer a.mu.Unlock()
+ v,ok:=a.data.Active[adaptiveKey(operation,path)]
+ return ok&&v.Document==doc&&sameReadFlags(v.ReadFlags,flags)
+}
+func sameReadFlags(a,b map[string]bool)bool{
+ if len(a)!=len(b){return false};for k,v:=range a{if x,ok:=b[k];!ok||x!=v{return false}};return true
+}
+type AutopilotProof struct{
+ registry *AdaptiveRegistry
+ client *Client
+ account,base string
+ document AdaptiveDocument
+ checked time.Time
+}
+func(c *Client) ProbeAutopilotRead(ctx context.Context,account,operation,path,doc,base string,flags map[string]bool)(*AutopilotProof,error){
+ if !autopilot.RepairAllowed(operation,path)||!validPostFlags(operation,flags)||!docPattern.MatchString(doc)||base==""||c.AutopilotRevision(operation,path)!=base{return nil,ErrDrift}
+ if c.Session().AccountID!=account||!ValidThreadID(account){return nil,ErrAuth}
+ copyFlags:=map[string]bool{};for k,v:=range flags{copyFlags[k]=v};if len(copyFlags)==0{copyFlags=nil}
+ if e:=c.probeAdaptive(ctx,operation,path,doc,"",true,copyFlags);e!=nil{return nil,e}
+ if c.Session().AccountID!=account{return nil,ErrAuth}
+ if c.AutopilotRevision(operation,path)!=base{return nil,ErrDrift}
+ now:=time.Now().UTC()
+ return &AutopilotProof{registry:c.adaptive,client:c,account:account,base:base,document:AdaptiveDocument{Operation:operation,Path:path,Document:doc,ReadFlags:copyFlags,At:now},checked:now},nil
+}
+// A proof is process-local, fresh, bound to the exact registry and cannot be
+// forged by JSON or Doctor. The scheduler must additionally satisfy its
+// persistent canary and consent policy before calling this method.
+func(c *Client) PromoteAutopilotProof(proof *AutopilotProof)(string,error){
+ if proof==nil||proof.client!=c||proof.registry==nil||proof.registry!=c.adaptive||proof.account!=c.Session().AccountID||time.Since(proof.checked)<0||time.Since(proof.checked)>2*time.Minute{return "",ErrDrift}
+ a:=c.adaptive;a.mu.Lock();defer a.mu.Unlock();v:=proof.document
+ if !autopilot.RepairAllowed(v.Operation,v.Path)||a.revisionLocked(v.Operation,v.Path)!=proof.base{return "",ErrDrift}
+ if v.Operation==profileReelsProfile.Name&&v.Path==profileReelsProfile.Path&&a.data.Active[adaptiveKey(v.Operation,"/api/graphql")].Document!=""{return "",ErrDrift}
+ if e:=a.activateLocked(v);e!=nil{return "",e}
+ return a.revisionLocked(v.Operation,v.Path),nil
+}
+// Existing decoders deduplicate for ordinary display. Autonomous validation
+// is stricter: any skipped/restricted/duplicate item leaves the candidate pending.
+func checkAutopilotPage(raw,decoded Object,connection string)error{
+ root:=Obj(Obj(raw["data"])[connection]);edges,ok:=root["edges"].([]any)
+ items,valid:=decoded["items"].([]any)
+ if !ok||!valid||len(edges)!=len(items){return ErrDrift}
+ return nil
+}
+func checkAutopilotDisjoint(a,b Object)error{
+ seen:=map[string]bool{}
+ for _,page:=range []Object{a,b}{
+  rows,ok:=page["items"].([]any);if !ok{return ErrDrift}
+  for _,raw:=range rows{v,e:=mediaIdentity(Obj(raw));if e!=nil||seen[v.PK]{return ErrDrift};seen[v.PK]=true}
+ }
+ return nil
 }
