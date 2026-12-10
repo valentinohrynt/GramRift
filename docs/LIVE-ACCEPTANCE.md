@@ -42,3 +42,11 @@ With an authorized professional test account, publish a test post, comment with 
 ### Web-only commerce acceptance
 
 Use own posts and consenting test users. Verify watcher activation, signed comment event, ownership, sender ID, media download, duplicate poll/restart behavior, explicit customer-request flag, confirmed recipient, ordinary DM receipt and refusal to replay interrupted sends. Verify polling pauses on upstream rejection. Latest-page coverage is limited; no native comment quote/private reply or complete history claim. Do not enable on live accounts until tested.
+
+## Bounded media read acceptance (Windows)
+
+With the updated gateway already running and an authorized test profile connected, open a separate PowerShell window:
+
+    powershell -NoProfile -File scripts/media-live-check.ps1 -VerifyReceipt
+
+The script prompts for local GramRift Basic Auth, not Instagram credentials. It checks local delete evidence and receipt counts, then reads the first Feed, Reels, own Story and Notes page. `-VerifyReceipt` optionally checks one existing non-Story receipt without submitting any Instagram mutation (the local receipt may be updated). It stops upstream checks after a failure or ownership mismatch. The exported JSON contains only categorical results and counts. `grid_only_fallback`, `empty`, and `acknowledged_pending` are not proof of full coverage or successful publishing. No new publishing, deletion, complete pagination, or live mutation acceptance is performed. Any live write acceptance must use explicitly confirmed disposable test content and reviewed contract evidence.
