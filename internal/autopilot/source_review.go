@@ -42,7 +42,7 @@ func(s State) sourceReviewFor(i Incident,now time.Time)(SourceReview,bool){
  reason:=""
  if !RepairAllowed(i.Operation,i.Path){reason="compiled_adapter_required"}
  if reason==""{
-  for _,j:=range s.Jobs{if j.Incident==i.ID&&activeJob(j.State){return SourceReview{},false}}
+  for _,j:=range s.Jobs{if j.Incident==i.ID&&(activeJob(j.State)||oneOf(j.State,"waiting_fixture","blocked_auth","blocked_rate_limit")){return SourceReview{},false}}
   if i.Capture.State=="exhausted"{reason="capture_exhausted"}
   for _,j:=range s.Jobs{if j.Incident==i.ID&&j.State=="quarantined"{reason="candidate_quarantined"}}
   if reason==""&&now.Sub(i.First)>=EvidenceLifetime{reason="evidence_unavailable"}
