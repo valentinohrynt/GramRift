@@ -47,13 +47,18 @@ func repairMonitor(ctx context.Context,p *runtimeProfile,c *instagram.Client,db 
  s,e:=db.Read(ctx,account);if e!=nil{return e}
  if !s.Settings.Enabled||s.Settings.Paused||!s.Settings.ReadRepair||!p.g.AutopilotCurrent(c,account){return nil}
  for _,j:=range s.Jobs{
-  if j.State!="promoting"&&j.State!="promoted"&&j.State!="stable"{continue}
+  if j.State!="promoting"&&j.State!="rolling_back"&&j.State!="promoted"&&j.State!="stable"{continue}
   v:=j.Candidate;revision:=c.AutopilotRevision(v.Operation,v.Path)
-  if j.State=="promoting"{
+  if j.State=="rolling_back"{
+   // A previously committed rollback intent is reconciled locally; do not
+   // repeat a rollback against an unrelated or manually changed revision.
+   if revision==j.Active{if p.g.AutopilotRollback(c,account,v.Operation,v.Path,j.Active)==nil{revision=c.AutopilotRevision(v.Operation,v.Path)}}
+   s,e=db.Update(ctx,account,s.Revision,func(x *autopilot.State)(bool,error){return true,x.FinishManualRollback(j.ID,revision,now)})
+  }else if j.State=="promoting"{
    // Crash recovery: never replay promotion. Only reconcile an exact
    // already-active document, otherwise quarantine and demand new evidence.
    result:="quarantined"
-   if revision!=j.Base&&c.AutopilotActive(v.Operation,v.Path,v.Document,v.Flags){result="promotion_reconciled"}
+   if j.PromotionTarget!=""&&revision==j.PromotionTarget&&revision!=j.Base&&c.AutopilotActive(v.Operation,v.Path,v.Document,v.Flags){result="promotion_reconciled"}
    s,e=db.Update(ctx,account,s.Revision,func(x *autopilot.State)(bool,error){return true,x.EndPromotion(j.ID,result,revision,now)})
   }else if repairDrift(j,rows,now)&&(revision==j.Active||revision==j.Base){
    // Native registry may already have rolled back on the original response.
@@ -120,7 +125,7 @@ func repairPromote(ctx context.Context,p *runtimeProfile,c *instagram.Client,db 
  if !ok||fresh.Digest()!=j.Digest{return nil}
  // Commit intent BEFORE touching registry; a crash after activation is
  // reconciled on restart from the exact persisted candidate and base.
- s,e:=repairUpdate(ctx,db,account,func(x *autopilot.State)(bool,error){err:=x.BeginPromotion(j.ID,j.Attempts,now);return err==nil,err})
+ s,e:=repairUpdate(ctx,db,account,func(x *autopilot.State)(bool,error){err:=x.BeginPromotion(j.ID,j.Attempts,now,proof.TargetRevision());return err==nil,err})
  if e!=nil{return e}
  revision,err:=p.g.AutopilotPromote(c,account,proof)
  result:="quarantined"
