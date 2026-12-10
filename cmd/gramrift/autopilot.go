@@ -21,15 +21,16 @@ func autopilotResourceStatus(dir string)string{
  n:=func(k string)uint64{v,_:=m[k].(uint64);return v}
  return autopilot.ResourceStatus(autopilot.ResourceSample{DiskTotal:n("disk_total_bytes"),DiskAvailable:n("disk_available_bytes"),MemoryTotal:n("system_memory_bytes"),MemoryAvailable:n("system_memory_available_bytes"),Heap:heap.HeapAlloc})
 }
-func autopilotSweep(ctx context.Context,p *runtimeProfile,d *doctor,gh *autopilot.GitHubClient,global autopilot.Store,now time.Time)error{
+func autopilotSweep(ctx context.Context,p *runtimeProfile,d *doctor,gh *autopilot.GitHubClient,global autopilot.Store,now time.Time,forced ...bool)error{
  account:=p.g.Account()
  if !instagram.ValidThreadID(account){return nil}
  db:=autopilot.Store{DB:p.s.DB}
  state,e:=db.Read(ctx,account);if e!=nil{return e}
  if !state.Settings.Enabled{return nil}
+ if (len(forced)==0||!forced[0])&&!state.LastSweep.IsZero()&&now.Sub(state.LastSweep)<state.Settings.SweepInterval(){return nil}
  reason:="";if state.Settings.ReadRepair{reason=autopilotResourceStatus(p.dir)}
  state,e=db.Update(ctx,account,state.Revision,func(s *autopilot.State)(bool,error){
-  a:=s.Compact(now);b:=s.SetResourceBlock(reason,now);return a||b,nil
+  s.Compact(now);s.SetResourceBlock(reason,now);s.LastSweep=now.UTC();s.Revision++;return true,nil
  });if e!=nil{return e}
  if state.Settings.Paused{return nil}
  c,e:=p.g.Client();if e!=nil{
@@ -46,22 +47,26 @@ func autopilotSweep(ctx context.Context,p *runtimeProfile,d *doctor,gh *autopilo
  return autopilotGithubStep(ctx,p,c,gh,db,global,account,time.Now().UTC())
 }
 func runAutopilot(ctx context.Context,profiles *profileManager,d *doctor,gh *autopilot.GitHubClient){
- ticker:=time.NewTicker(time.Minute);defer ticker.Stop()
+ ticker:=time.NewTicker(15*time.Second);defer ticker.Stop()
+ rotation:=0
  for{
   select{
   case <-ctx.Done():return
   case wake:=<-autopilotWake:
    root:=profiles.lookup("default");p:=profiles.lookup(wake.Profile);if root==nil||p==nil||p.g.Account()!=wake.Account{continue}
-   work,cancel:=context.WithTimeout(ctx,60*time.Second);if e:=autopilotSweep(work,p,d,gh,autopilot.Store{DB:root.s.DB},time.Now().UTC());e!=nil&&work.Err()==nil{log.Print("Autopilot sweep incomplete; inspect account journal")};cancel()
+   work,cancel:=context.WithTimeout(ctx,60*time.Second);if e:=autopilotSweep(work,p,d,gh,autopilot.Store{DB:root.s.DB},time.Now().UTC(),true);e!=nil&&work.Err()==nil{log.Print("Autopilot sweep incomplete; inspect account journal")};cancel()
   case <-ticker.C:
    root:=profiles.lookup("default");if root==nil{continue};global:=autopilot.Store{DB:root.s.DB}
-   for _,row:=range profiles.list(){
+   rows:=profiles.list();if len(rows)==0{continue};rotation%=len(rows)
+   for k:=range rows{
+    row:=rows[(rotation+k)%len(rows)]
     if ctx.Err()!=nil{return}
     id,_:=row["id"].(string);p:=profiles.lookup(id);if p==nil{continue}
     c,cancel:=context.WithTimeout(ctx,60*time.Second)
     // An unavailable store never causes an upstream retry or blocks another profile.
     if e:=autopilotSweep(c,p,d,gh,global,time.Now().UTC());e!=nil&&c.Err()==nil{log.Print("Autopilot sweep incomplete; inspect account journal")};cancel()
    }
+   rotation++
   }
  }
 }
