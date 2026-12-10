@@ -28,13 +28,23 @@ type Settings struct {
  SweepSeconds int `json:"sweep_seconds,omitempty"`
  CaptureTimeoutSeconds int `json:"capture_timeout_seconds,omitempty"`
  RetentionDays int `json:"retention_days,omitempty"`
+ CooldownMinutes int `json:"cooldown_minutes,omitempty"`
+ MaxRepairCandidates int `json:"max_repair_candidates,omitempty"`
+ CanaryMinChecks int `json:"canary_min_checks,omitempty"`
+ CanaryWindowMinutes int `json:"canary_window_minutes,omitempty"`
 }
 func Defaults() Settings { return Settings{Threshold:3,WindowMinutes:15} }
 // Zero values preserve the defaults of existing stored configurations.
 func(s Settings) SweepInterval()time.Duration{if s.SweepSeconds==0{return time.Minute};return time.Duration(s.SweepSeconds)*time.Second}
 func(s Settings) CaptureTimeout()time.Duration{if s.CaptureTimeoutSeconds==0{return 45*time.Second};return time.Duration(s.CaptureTimeoutSeconds)*time.Second}
 func(s Settings) RetentionPeriod()time.Duration{if s.RetentionDays==0{return Retention};return time.Duration(s.RetentionDays)*24*time.Hour}
+func(s Settings) Cooldown()time.Duration{if s.CooldownMinutes==0{return 30*time.Minute};return time.Duration(s.CooldownMinutes)*time.Minute}
+func(s Settings) RepairCandidates()int{if s.MaxRepairCandidates==0{return 3};return s.MaxRepairCandidates}
+func(s Settings) CanaryChecks()int{if s.CanaryMinChecks==0{return 3};return s.CanaryMinChecks}
+func(s Settings) CanaryWindow()time.Duration{if s.CanaryWindowMinutes==0{return 30*time.Minute};return time.Duration(s.CanaryWindowMinutes)*time.Minute}
 func (s Settings) Validate() error {
+ if s.CooldownMinutes!=0&&(s.CooldownMinutes<30||s.CooldownMinutes>1440)||s.MaxRepairCandidates!=0&&(s.MaxRepairCandidates<1||s.MaxRepairCandidates>3)||s.CanaryMinChecks!=0&&(s.CanaryMinChecks<3||s.CanaryMinChecks>5)||s.CanaryWindowMinutes!=0&&(s.CanaryWindowMinutes<30||s.CanaryWindowMinutes>60){return errors.New("cooldown 30–1440 minutes; candidates 1–3; canary 3–5 checks, 30–60 minutes")}
+
  if s.SweepSeconds!=0&&(s.SweepSeconds<60||s.SweepSeconds>300)||s.CaptureTimeoutSeconds!=0&&(s.CaptureTimeoutSeconds<15||s.CaptureTimeoutSeconds>45)||s.RetentionDays!=0&&(s.RetentionDays<7||s.RetentionDays>90){return errors.New("sweep 60–300 seconds; capture 15–45 seconds; retention 7–90 days")}
  if s.GithubConsent&&!s.ReadRepair{return errors.New("GitHub consent requires read repair")}
  if s.CaptureConsent&&!s.ReadRepair{return errors.New("capture consent requires read repair")}
@@ -104,9 +114,10 @@ func(s *State) Configure(expected uint64,c Settings,now time.Time)error{
  if e:=c.Validate();e!=nil{return e}
  if c.Enabled&&!c.Paused&&now.Before(s.RateBlockedUntil){return errors.New("upstream cooldown is still active")}
  if s.Settings==c{return nil}
+ old:=s.Settings
  s.Settings=c
  s.RecoverCaptures(now)
- if !c.Enabled||c.Paused||!c.ReadRepair{for i:=range s.Jobs{j:=&s.Jobs[i];if activeJob(j.State)&&j.State!="promoting"{j.LeaseUntil=time.Time{};s.updateJob(j,"cancelled","settings_changed",now)}}}
+ if !c.Enabled||c.Paused||!c.ReadRepair||old.CanaryChecks()!=c.CanaryChecks()||old.CanaryWindow()!=c.CanaryWindow(){for i:=range s.Jobs{j:=&s.Jobs[i];if activeJob(j.State)&&j.State!="promoting"{j.LeaseUntil=time.Time{};s.updateJob(j,"cancelled","settings_changed",now)}}}
  // Do not retroactively act on observations made before consent or while paused.
  s.Cursor=now.UTC()
  // An interrupted streak must never count toward a later incident.
@@ -137,7 +148,7 @@ func(s *State) Apply(now time.Time, observations []Observation)bool {
   case "auth","rate_limit":
    // Pause the whole account until explicit administrator review; never retry.
    s.Settings.Paused=true
-   state:="blocked_auth";if o.Kind=="rate_limit"{state="blocked_rate_limit";s.ExtendRateBlock(now.Add(30*time.Minute),now)}
+   state:="blocked_auth";if o.Kind=="rate_limit"{state="blocked_rate_limit";s.ExtendRateBlock(now.Add(s.Settings.Cooldown()),now)}
    for i:=range s.Incidents{if s.Incidents[i].State=="detected"||s.Incidents[i].State=="waiting_evidence"{s.Incidents[i].State=state}}
    s.addAudit("",state,now)
    s.Revision++
