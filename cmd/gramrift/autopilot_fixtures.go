@@ -2,6 +2,8 @@ package main
 
 import (
  "net/http"
+ "context"
+ "strings"
  "time"
 
  "github.com/valentinohrynt/GramRift/internal/autopilot"
@@ -38,6 +40,29 @@ func autopilotFixtureRoutes(mux *http.ServeMux,current func(*http.Request)*runti
    if c,e:=p.g.Client();e==nil&&p.g.AutopilotCurrent(c,account){status="observing";if s.Settings.ReadRepair{status="read_repair"};ready=true}
   }
   write(w,200,map[string]any{"service_alive":true,"ready":ready,"status":status,"resource_block":s.ResourceBlock,"rate_blocked_until":s.RateBlockedUntil,"last_sweep":s.LastSweep,"metrics":s.Summary()})
+ })
+ mux.HandleFunc("POST /app/autopilot/review",func(w http.ResponseWriter,r *http.Request){
+  p,account,s,ok:=load(w,r);if !ok{return}
+  var in struct{
+   Account string `json:"account_id"`
+   Revision *uint64 `json:"revision"`
+   Confirm bool `json:"confirm"`
+   Operation string `json:"operation"`
+   Path string `json:"path"`
+   Document string `json:"doc_id"`
+   Media string `json:"own_media_id"`
+  }
+  if safeInput(r,&in)!=nil||!in.Confirm||in.Account!=account||in.Revision==nil||*in.Revision!=s.Revision||len(in.Operation)>128||len(in.Path)>64||len(in.Document)>40||len(in.Media)>2048{fail(w,409,"matching account, revision and bounded review confirmation required");return}
+  now:=time.Now().UTC()
+  if now.Before(s.RateBlockedUntil){fail(w,409,"upstream cooldown active");return}
+  if p.g.Account()!=account{fail(w,409,"account changed");return}
+  db:=autopilot.Store{DB:p.s.DB}
+  reserved,e:=db.ReserveGlobal(r.Context(),"probe",now);if e!=nil||!reserved{fail(w,409,"review budget unavailable");return}
+  ctx,cancel:=context.WithTimeout(r.Context(),45*time.Second);defer cancel()
+  receipt,e:=p.g.ReviewCapturedDocument(ctx,account,in.Operation,in.Path,in.Document,strings.TrimSpace(in.Media))
+  if e!=nil{fail(w,409,"candidate review incomplete: "+instagram.ClassifyAutopilotError(e,true));return}
+  if p.g.Account()!=account{fail(w,409,"account changed");return}
+  write(w,200,map[string]any{"receipt":receipt,"activated":false,"scope":"manual_review_only"})
  })
  mux.HandleFunc("GET /app/autopilot/fixtures",func(w http.ResponseWriter,r *http.Request){
   _,_,s,ok:=load(w,r);if !ok{return}
