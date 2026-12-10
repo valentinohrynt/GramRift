@@ -13,7 +13,14 @@ import (
 // with a missing request/response shape, conflicting document/flags, or
 // unsuccessful observation is never eligible for an autonomous probe.
 func(v WebCaptureReport) AutopilotCandidate(operation,path string,now time.Time)(autopilot.Candidate,bool){
- if len(v.Records)>maxCaptureRows||!v.Complete||!supportedWebCaptureSchema(v.Schema)||!autopilot.RepairAllowed(operation,path){return autopilot.Candidate{},false}
+ if !autopilot.RepairAllowed(operation,path){return autopilot.Candidate{},false}
+ c,ok:=v.FreshReadReviewEvidence(operation,path,now)
+ return c,ok&&c.Valid(now)
+}
+// FreshReadReviewEvidence also supports the existing manually validated
+// adaptive read contracts. It cannot make them eligible for auto-promotion.
+func(v WebCaptureReport) FreshReadReviewEvidence(operation,path string,now time.Time)(autopilot.Candidate,bool){
+ if len(v.Records)>maxCaptureRows||!v.Complete||!supportedWebCaptureSchema(v.Schema)||!adaptiveAllowed(operation,path)||v.At.IsZero()||v.At.After(now)||now.Sub(v.At)>autopilot.EvidenceLifetime{return autopilot.Candidate{},false}
  doc:=v.UniqueDocument(operation,path);if doc==""{return autopilot.Candidate{},false}
  c:=autopilot.Candidate{Operation:operation,Path:path,Document:doc,CapturedAt:v.At.UTC()}
  seen:=false
@@ -30,5 +37,5 @@ func(v WebCaptureReport) AutopilotCandidate(operation,path string,now time.Time)
   if !seen{c.Flags=map[string]bool{};for k,b:=range r.ReadFlags{c.Flags[k]=b};if len(c.Flags)==0{c.Flags=nil};seen=true}
  }
  if seen{c.StructureHash=hex.EncodeToString(hash.Sum(nil))}
- return c,seen&&c.Valid(now)
+ return c,seen&&docPattern.MatchString(c.Document)&&len(c.Flags)<=24
 }
