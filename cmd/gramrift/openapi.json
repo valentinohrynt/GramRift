@@ -4237,6 +4237,322 @@
           }
         }
       }
+    },
+    "/app/autopilot/operations": {
+      "get": {
+        "summary": "List operation-level protocol classifications",
+        "description": "Administrator-only; local metadata, no upstream mutation or request.",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 256,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            }
+          },
+          {
+            "name": "flow",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "risk",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "read",
+                "write",
+                "reconcile"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Local metadata"
+          },
+          "400": {
+            "description": "Invalid pagination"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "409": {
+            "description": "Account changed"
+          },
+          "503": {
+            "description": "State unavailable"
+          }
+        }
+      }
+    },
+    "/app/autopilot/readiness": {
+      "get": {
+        "summary": "Read Autopilot readiness separately from service liveness",
+        "description": "Administrator-only; local metadata, no upstream mutation or request.",
+        "responses": {
+          "200": {
+            "description": "Local metadata"
+          },
+          "400": {
+            "description": "Invalid pagination"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "409": {
+            "description": "Account changed"
+          },
+          "503": {
+            "description": "State unavailable"
+          }
+        }
+      }
+    },
+    "/app/autopilot/fixtures": {
+      "get": {
+        "summary": "List operator-attested fixture evidence",
+        "description": "Administrator-only; local metadata, no upstream mutation or request.",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 256,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Local metadata"
+          },
+          "400": {
+            "description": "Invalid pagination"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "409": {
+            "description": "Account changed"
+          },
+          "503": {
+            "description": "State unavailable"
+          }
+        }
+      },
+      "post": {
+        "summary": "Record explicit authorization of a disposable mutation fixture",
+        "description": "Administrator-only, account and revision CAS. Updates local evidence ledger only; never sends an Instagram request and does not prove live acceptance.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "account_id": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,40}$"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "confirm": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "disposable": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "fixture": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "operation": {
+                        "type": "string"
+                      },
+                      "fixture_digest": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "commit": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{40}$"
+                      },
+                      "precondition_digest": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "cleanup_plan_digest": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      }
+                    },
+                    "required": [
+                      "operation",
+                      "fixture_digest",
+                      "commit",
+                      "precondition_digest",
+                      "cleanup_plan_digest"
+                    ]
+                  }
+                },
+                "required": [
+                  "account_id",
+                  "revision",
+                  "confirm",
+                  "disposable",
+                  "fixture"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated evidence"
+          },
+          "201": {
+            "description": "Recorded authorization"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "409": {
+            "description": "Invalid transition, stale state, expired authorization or account changed"
+          }
+        }
+      }
+    },
+    "/app/autopilot/fixtures/{id}/transition": {
+      "post": {
+        "summary": "Record a one-shot manual fixture lifecycle transition",
+        "description": "Administrator-only, account and revision CAS. Updates local evidence ledger only; never sends an Instagram request and does not prove live acceptance.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "account_id": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,40}$"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "confirm": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "transition": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "start",
+                          "result",
+                          "readback",
+                          "cleanup"
+                        ]
+                      },
+                      "outcome": {
+                        "type": "string",
+                        "enum": [
+                          "acknowledged",
+                          "rejected",
+                          "unknown"
+                        ]
+                      },
+                      "evidence_digest": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      }
+                    },
+                    "required": [
+                      "action"
+                    ]
+                  }
+                },
+                "required": [
+                  "account_id",
+                  "revision",
+                  "confirm",
+                  "transition"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated evidence"
+          },
+          "201": {
+            "description": "Recorded authorization"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "409": {
+            "description": "Invalid transition, stale state, expired authorization or account changed"
+          }
+        }
+      }
     }
   }
 }
