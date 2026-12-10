@@ -15,6 +15,8 @@ type Proposal struct{
  Job string `json:"job"`
  Candidate Candidate `json:"candidate"`
  Validator int `json:"validator_version"`
+ PayloadVersion int `json:"payload_version,omitempty"`
+ ReviewCheckedAt time.Time `json:"review_checked_at,omitempty"`
  BaseSHA string `json:"base_sha,omitempty"`
  State string `json:"state"`
  Reason string `json:"reason,omitempty"`
@@ -30,6 +32,19 @@ func(p Proposal) File()string{return "docs/autopilot-proposals/"+p.ID+".json"}
 func(p Proposal) Payload()([]byte,error){
  // Fixed metadata only; never export account/profile, raw captures, tokens,
  // provider text or arbitrary code. This is a review proposal, not a hotfix.
+ if p.PayloadVersion==2{
+  return json.MarshalIndent(struct{
+   Version int `json:"schema_version"`
+   Operation string `json:"operation"`
+   Path string `json:"path"`
+   Document string `json:"doc_id"`
+   Flags map[string]bool `json:"read_flags,omitempty"`
+   Digest string `json:"evidence_digest"`
+   Validator int `json:"validator_version"`
+   Tests []string `json:"review_tests"`
+   Limits []string `json:"limitations"`
+  }{2,p.Candidate.Operation,p.Candidate.Path,p.Candidate.Document,p.Candidate.Flags,p.ID,p.Validator,[]string{"owner_identity","media_type","pagination","duplicate_items","empty_state","semantic_canary","rollback","linux_windows_ci"},[]string{"local_account_validation_only","no_automatic_source_activation","human_review_and_independent_acceptance_required"}},"","  ")
+ }
  return json.MarshalIndent(struct{
   Version int `json:"schema_version"`
   Operation string `json:"operation"`
@@ -43,6 +58,7 @@ func(p Proposal) Payload()([]byte,error){
 }
 func(p Proposal) Valid()bool{
  if !hexDigest.MatchString(p.ID)||!hexDigest.MatchString(p.Job)||p.ID!=p.Candidate.Digest()||!p.Candidate.Valid(p.Candidate.CapturedAt)||p.Validator!=ValidatorVersion||p.Attempts<0||p.Attempts>4||p.Created.IsZero()||p.Updated.IsZero(){return false}
+ if p.PayloadVersion!=0&&p.PayloadVersion!=2{return false}
  if p.BaseSHA!=""&&!gitSHA.MatchString(p.BaseSHA){return false}
  if !oneOf(p.State,"pending","sending","retry_scheduled","review_open","review_closed","conflict","blocked","unknown"){return false}
  if (p.State=="review_open"||p.State=="review_closed")&&p.PR<=0{return false}
@@ -55,7 +71,7 @@ func(s *State) ProposalPlan(now time.Time)bool{
   if j.State!="stable"||j.Validator!=ValidatorVersion||len(s.Proposals)>=MaxProposals{continue}
   found:=false;for _,p:=range s.Proposals{if p.ID==j.Digest||p.Candidate.SameContract(j.Candidate){found=true;break}}
   if found{continue}
-  p:=Proposal{ID:j.Digest,Job:j.ID,Candidate:j.Candidate,Validator:j.Validator,State:"pending",Created:now.UTC(),Updated:now.UTC()}
+  p:=Proposal{ID:j.Digest,Job:j.ID,Candidate:j.Candidate,Validator:j.Validator,PayloadVersion:2,State:"pending",Created:now.UTC(),Updated:now.UTC()}
   if !p.Valid(){continue};s.Proposals=append(s.Proposals,p);s.Revision++;s.addAudit(j.Incident,"github_proposal_pending",now);changed=true
  }
  return changed
@@ -99,4 +115,14 @@ func(s State) ValidProposals()bool{
  if len(s.Proposals)>MaxProposals{return false};seen:=map[string]bool{}
  for _,p:=range s.Proposals{if !p.Valid()||seen[p.ID]{return false};seen[p.ID]=true}
  return true
+}
+
+// A review refresh is read-only and never marks source as validated or merged.
+func(s *State) RefreshReview(id string,r ProposalResult,now time.Time)bool{
+ p:=s.proposal(id)
+ if p==nil||p.State!="review_open"||!s.Settings.Enabled||s.Settings.Paused||!s.Settings.GithubConsent{return false}
+ if !p.ReviewCheckedAt.IsZero()&&now.Sub(p.ReviewCheckedAt)<time.Hour{return false}
+ p.ReviewCheckedAt=now.UTC();p.Updated=now.UTC()
+ if r.PR==p.PR&&r.State=="review_closed"{p.State="review_closed";p.Reason="review_exists";s.addAudit("","github_review_closed",now)}
+ s.Revision++;return true
 }
