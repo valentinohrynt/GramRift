@@ -1,7 +1,7 @@
 name: Host maintenance checks
 on:
   push:
-    branches: [main, 'develop/gramrift-next']
+    branches: [main]
   pull_request:
 permissions:
   contents: read
