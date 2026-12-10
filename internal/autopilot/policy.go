@@ -22,11 +22,13 @@ type Settings struct {
  ReadRepair bool `json:"read_repair"`
  DoctorConsent bool `json:"doctor_consent"`
  CaptureConsent bool `json:"capture_consent"`
+ GithubConsent bool `json:"github_consent"`
  Threshold int `json:"threshold"`
  WindowMinutes int `json:"window_minutes"`
 }
 func Defaults() Settings { return Settings{Threshold:3,WindowMinutes:15} }
 func (s Settings) Validate() error {
+ if s.GithubConsent&&!s.ReadRepair{return errors.New("GitHub consent requires read repair")}
  if s.CaptureConsent&&!s.ReadRepair{return errors.New("capture consent requires read repair")}
  if s.DoctorConsent&&!s.ReadRepair{return errors.New("Doctor consent requires read repair")}
  if s.ReadRepair&&!s.Enabled{return errors.New("read repair requires enabled Autopilot")}
@@ -78,6 +80,7 @@ type State struct {
  Jobs []RepairJob `json:"jobs,omitempty"`
  NextProbe time.Time `json:"next_probe,omitempty"`
  NextCapture time.Time `json:"next_capture,omitempty"`
+ Proposals []Proposal `json:"proposals,omitempty"`
 }
 func New() State {return State{Version:Version,Settings:Defaults(),Incidents:[]Incident{},Audit:[]Audit{}}}
 func(s *State) addAudit(id,action string,now time.Time){
