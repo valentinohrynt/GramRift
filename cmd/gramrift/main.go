@@ -22,6 +22,7 @@ import(
  "time"
  "sync/atomic"
  "github.com/valentinohrynt/GramRift/internal/gateway"
+ "github.com/valentinohrynt/GramRift/internal/autopilot"
  "github.com/valentinohrynt/GramRift/pkg/instagram"
  "github.com/valentinohrynt/GramRift/internal/store"
  "github.com/valentinohrynt/GramRift/internal/webhook"
@@ -79,8 +80,9 @@ func main(){
  doc:=openDoctor(dir)
  doc.routes(mux,current,ops)
  protocolCenterRoutes(mux,current,doc)
- autopilotRoutes(mux,current)
- go runAutopilot(ctx,profiles,doc)
+ gh:=autopilot.NewGitHubClient(os.Getenv("GRAMRIFT_AUTOPILOT_GITHUB_TOKEN"))
+ autopilotRoutes(mux,current,gh)
+ go runAutopilot(ctx,profiles,doc,gh)
  incomingMedia:=newIncomingMedia();incomingMedia.routes(mux,current);go incomingMedia.run(ctx,profiles)
  social:=newSocial();social.routes(mux,current);go social.run(ctx,profiles);go social.webWatchRun(ctx,profiles);go social.webScheduleRun(ctx,profiles)
  mux.HandleFunc("GET /{$}",func(w http.ResponseWriter,r *http.Request){if !uiEnabled{http.NotFound(w,r);return};b,_:=web.ReadFile("index.html");w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b)})
