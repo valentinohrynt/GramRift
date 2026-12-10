@@ -10,7 +10,7 @@ type CaptureProgress struct{
  LeaseUntil time.Time `json:"lease_until,omitempty"`
 }
 func(s *State) CaptureClaim(id,revision string,now time.Time)bool{
- if !s.Settings.Enabled||s.Settings.Paused||!s.Settings.ReadRepair||!s.Settings.CaptureConsent||now.Before(s.NextCapture){return false}
+ if !s.Settings.Enabled||s.Settings.Paused||!s.Settings.ReadRepair||!s.Settings.CaptureConsent||s.ResourceBlock!=""||now.Before(s.NextCapture){return false}
  for _,j:=range s.Jobs{if activeJob(j.State){return false}}
  for _,i:=range s.Incidents{if i.Capture.State=="collecting"{return false}}
  for k:=range s.Incidents{
