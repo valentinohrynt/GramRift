@@ -64,7 +64,7 @@ func(s *State) BlockConnection(state string,now time.Time)bool{
  reason:=""
  switch state{
  case "SESSION_EXPIRED","RELOGIN_REQUIRED","WAITING_FOR_VERIFICATION","WAITING_VERIFICATION","LOGIN_REQUIRED":reason="blocked_auth"
- case "RATE_LIMITED":reason="blocked_rate_limit";s.ExtendRateBlock(now.Add(30*time.Minute),now)
+ case "RATE_LIMITED":reason="blocked_rate_limit";s.ExtendRateBlock(now.Add(s.Settings.Cooldown()),now)
  default:return false
  }
  s.Settings.Paused=true
