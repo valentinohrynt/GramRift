@@ -1,0 +1,175 @@
+package autopilot
+
+import (
+ "crypto/sha256"
+ "encoding/hex"
+ "encoding/json"
+ "errors"
+ "regexp"
+ "time"
+)
+
+const MaxJobs=64
+const ValidatorVersion=1
+const ProbeSpacing=15*time.Minute
+const EvidenceLifetime=24*time.Hour
+const LeaseDuration=2*time.Minute
+var hexDigest=regexp.MustCompile(`^[a-f0-9]{64}$`)
+var readFlag=regexp.MustCompile(`^__relay_internal__pv__Polaris[A-Za-z0-9_]{1,96}relayprovider$`)
+
+// Only compiled, owner-verified initial Feed and dedicated Reels readers.
+// Other operations, alternate paths and mutation contracts require review.
+func RepairAllowed(op,path string)bool{
+ return op=="PolarisProfilePostsQuery"&&path=="/api/graphql" ||
+ op=="PolarisProfileReelsTabContentQuery"&&path=="/graphql/query"
+}
+type Candidate struct{
+ Operation string `json:"operation"`
+ Path string `json:"path"`
+ Document string `json:"doc_id"`
+ Flags map[string]bool `json:"read_flags,omitempty"`
+ CapturedAt time.Time `json:"captured_at"`
+}
+func(c Candidate) Valid(now time.Time)bool{
+ if !RepairAllowed(c.Operation,c.Path)||!documentPattern.MatchString(c.Document)||c.CapturedAt.IsZero()||c.CapturedAt.After(now)||now.Sub(c.CapturedAt)>EvidenceLifetime||len(c.Flags)>24{return false}
+ for k:=range c.Flags{if !readFlag.MatchString(k){return false}}
+ return true
+}
+func(c Candidate) Digest()string{
+ b,_:=json.Marshal(c);h:=sha256.Sum256(b);return hex.EncodeToString(h[:])
+}
+type RepairJob struct{
+ ID string `json:"id"`
+ Incident string `json:"incident"`
+ Candidate Candidate `json:"candidate"`
+ Digest string `json:"evidence_digest"`
+ Base string `json:"base_revision"`
+ Active string `json:"active_revision,omitempty"`
+ State string `json:"state"`
+ Reason string `json:"reason,omitempty"`
+ Validator int `json:"validator_version"`
+ Attempts int `json:"attempts"`
+ Failures int `json:"failures"`
+ Checks int `json:"checks"`
+ FirstCheck time.Time `json:"first_check,omitempty"`
+ LastCheck time.Time `json:"last_check,omitempty"`
+ Next time.Time `json:"next_retry,omitempty"`
+ LeaseUntil time.Time `json:"lease_until,omitempty"`
+ Created time.Time `json:"created"`
+ Updated time.Time `json:"updated"`
+ PromotedAt time.Time `json:"promoted_at,omitempty"`
+ MonitorFirst time.Time `json:"monitor_first,omitempty"`
+ MonitorLast time.Time `json:"monitor_last,omitempty"`
+ MonitorCount int `json:"monitor_count,omitempty"`
+}
+func activeJob(state string)bool{
+ switch state{case "candidate_ready","validating","canary","retry_scheduled","ready","promoting":return true}
+ return false
+}
+func(s *State) job(id string)*RepairJob{
+ for i:=range s.Jobs{if s.Jobs[i].ID==id{return &s.Jobs[i]}}
+ return nil
+}
+func(s *State) eligible(j *RepairJob,now time.Time)bool{
+ if !s.Settings.Enabled||s.Settings.Paused||!s.Settings.ReadRepair||!j.Candidate.Valid(now)||j.Digest!=j.Candidate.Digest()||j.Validator!=ValidatorVersion{return false}
+ for _,i:=range s.Incidents{if i.ID==j.Incident&&i.State=="waiting_evidence"&&i.Operation==j.Candidate.Operation&&i.Path==j.Candidate.Path&& !j.Candidate.CapturedAt.Before(i.First){return true}}
+ return false
+}
+func(s *State) updateJob(j *RepairJob,state,reason string,now time.Time){
+ j.State=state;j.Reason=reason;j.Updated=now.UTC();s.Revision++;s.addAudit(j.Incident,"repair_"+state,now)
+}
+func(s *State) Plan(incident string,c Candidate,base string,now time.Time)bool{
+ if !s.Settings.Enabled||s.Settings.Paused||!s.Settings.ReadRepair||len(s.Jobs)>=MaxJobs||!hexDigest.MatchString(base)||!c.Valid(now){return false}
+ for _,j:=range s.Jobs{if activeJob(j.State)||j.Incident==incident&&j.Digest==c.Digest(){return false}}
+ found:=false
+ for _,i:=range s.Incidents{if i.ID==incident&&i.State=="waiting_evidence"&&i.Operation==c.Operation&&i.Path==c.Path&&!c.CapturedAt.Before(i.First){found=true;break}}
+ if !found{return false}
+ h:=sha256.Sum256([]byte(incident+"|"+c.Digest()))
+ s.Jobs=append(s.Jobs,RepairJob{ID:hex.EncodeToString(h[:]),Incident:incident,Candidate:c,Digest:c.Digest(),Base:base,State:"candidate_ready",Validator:ValidatorVersion,Created:now.UTC(),Updated:now.UTC()})
+ s.Revision++;s.addAudit(incident,"repair_candidate_ready",now);return true
+}
+// A crash consumes the recorded attempt. An expired lease cannot be reused.
+func(s *State) Recover(now time.Time)bool{
+ changed:=false
+ for i:=range s.Jobs{
+  j:=&s.Jobs[i]
+  if j.State=="validating"&&!now.Before(j.LeaseUntil){
+   j.Failures++;j.LeaseUntil=time.Time{}
+   if j.Failures>=3||j.Attempts>=6{s.updateJob(j,"quarantined","attempt_budget_exhausted",now)}else{j.Next=now.Add(30*time.Minute);s.updateJob(j,"retry_scheduled","interrupted_read",now)}
+   changed=true
+  }else if activeJob(j.State)&&j.State!="promoting"&&!s.eligible(j,now){
+   j.LeaseUntil=time.Time{};s.updateJob(j,"cancelled","consent_incident_or_evidence_changed",now);changed=true
+  }
+ }
+ return changed
+}
+func(s *State) Claim(id string,now time.Time)(RepairJob,error){
+ j:=s.job(id)
+ if j==nil||!s.eligible(j,now)||now.Before(s.NextProbe)||now.Before(j.Next)||j.Attempts>=6||j.Failures>=3{return RepairJob{},errors.New("read job not due")}
+ switch j.State{case "candidate_ready","canary","retry_scheduled":default:return RepairJob{},errors.New("read job not claimable")}
+ for _,other:=range s.Jobs{if other.ID!=id&&(other.State=="validating"||other.State=="promoting"){return RepairJob{},errors.New("read job busy")}}
+ j.Attempts++;j.LeaseUntil=now.Add(LeaseDuration);s.NextProbe=now.Add(ProbeSpacing)
+ s.updateJob(j,"validating","",now)
+ return *j,nil
+}
+// Result strings are internal fixed categories; no upstream error text.
+func(s *State) Finish(id string,attempt int,result string,now time.Time)error{
+ j:=s.job(id)
+ if j==nil||j.State!="validating"||j.Attempts!=attempt||!now.Before(j.LeaseUntil){return errors.New("read lease no longer current")}
+ j.LeaseUntil=time.Time{}
+ if !s.eligible(j,now){s.updateJob(j,"cancelled","consent_incident_or_evidence_changed",now);return nil}
+ switch result{
+ case "ok":
+  if j.Checks==0{j.FirstCheck=now.UTC()}
+  j.Checks++;j.LastCheck=now.UTC();j.Next=now.Add(ProbeSpacing)
+  if j.Checks>=3&&now.Sub(j.FirstCheck)>=2*ProbeSpacing{s.updateJob(j,"ready","three_spaced_semantic_checks",now)}else{s.updateJob(j,"canary","",now)}
+ case "blocked_auth","blocked_rate_limit":
+  s.Settings.Paused=true;s.updateJob(j,result,result,now)
+ case "waiting_fixture":
+  s.updateJob(j,result,"owned_media_required",now)
+ case "retry":
+  j.Failures++;j.Checks=0;j.FirstCheck=time.Time{};j.LastCheck=time.Time{}
+  if j.Failures>=3||j.Attempts>=6{s.updateJob(j,"quarantined","attempt_budget_exhausted",now)}else{
+   delay:=30*time.Minute*time.Duration(1<<(j.Failures-1));j.Next=now.Add(delay);s.updateJob(j,"retry_scheduled","transport_or_provider_unavailable",now)
+  }
+ case "quarantined":
+  j.Failures++;s.updateJob(j,"quarantined","semantic_or_revision_mismatch",now)
+ default:return errors.New("invalid read result")
+ }
+ return nil
+}
+func(s *State) BeginPromotion(id string,attempt int,now time.Time)error{
+ j:=s.job(id)
+ if j==nil||!s.eligible(j,now)||j.State!="ready"||j.Attempts!=attempt||j.Checks<3||now.Sub(j.FirstCheck)<2*ProbeSpacing||now.Sub(j.LastCheck)>2*time.Minute||now.Before(j.LastCheck){return errors.New("promotion prerequisites not met")}
+ s.updateJob(j,"promoting","",now);return nil
+}
+func(s *State) EndPromotion(id,result,revision string,now time.Time)error{
+ j:=s.job(id)
+ if j==nil||j.State!="promoting"{return errors.New("promotion not pending")}
+ switch result{
+ case "promoted","promotion_reconciled":
+  if !hexDigest.MatchString(revision)||revision==j.Base{return errors.New("invalid active revision")}
+  j.Active=revision;j.PromotedAt=now.UTC();s.updateJob(j,"promoted",result,now)
+ case "resolved_no_change","quarantined":
+  s.updateJob(j,result,result,now)
+ default:return errors.New("invalid promotion result")
+ }
+ return nil
+}
+func(s *State) Monitor(id,revision string,rows []Observation,now time.Time)bool{
+ j:=s.job(id)
+ if j==nil||j.State!="promoted"{return false}
+ if revision!=j.Active{s.updateJob(j,"superseded","active_contract_changed_or_rolled_back",now);return true}
+ changed:=false
+ for _,o:=range rows{
+  if o.Operation!=j.Candidate.Operation||o.Path!=j.Candidate.Path||o.Document!=j.Candidate.Document||o.At.After(now)||!o.At.After(j.PromotedAt)||!o.At.After(j.MonitorLast){continue}
+  if o.Kind=="schema_drift"{s.updateJob(j,"quarantined","post_promotion_schema_drift",now);return true}
+  if o.Kind=="semantic_ok"{
+   if j.MonitorCount==0{j.MonitorFirst=o.At}
+   j.MonitorLast=o.At;j.MonitorCount++;changed=true
+  }
+ }
+ if j.MonitorCount>=3&&j.MonitorLast.Sub(j.MonitorFirst)>=2*ProbeSpacing{s.updateJob(j,"stable","passive_semantic_observations",now);return true}
+ if changed{s.Revision++}
+ return changed
+}
