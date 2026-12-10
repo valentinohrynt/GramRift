@@ -30,3 +30,13 @@ func TestRetentionPinsActiveAndUncertain(t *testing.T){
  s.Compact(now)
  if len(s.Proposals)!=1||len(s.Jobs)!=1||len(s.Incidents)!=1{t.Fatal("unknown proposal evidence evicted")}
 }
+
+func TestQuarantinedContractCannotReenterWithFreshTimestamp(t *testing.T){
+ s,c,base,now:=repairFixture(t)
+ s.Jobs[0].State="quarantined";c.CapturedAt=now.Add(time.Minute)
+ if s.Plan(s.Incidents[0].ID,c,base,c.CapturedAt){t.Fatal("same quarantined contract accepted with new capture timestamp")}
+}
+func TestResourceBlockPreventsNewClaim(t *testing.T){
+ s,_,_,now:=repairFixture(t);s.SetResourceBlock("memory_pressure",now)
+ if _,e:=s.Claim(s.Jobs[0].ID,now);e==nil{t.Fatal("blocked resource claim succeeded")}
+}
