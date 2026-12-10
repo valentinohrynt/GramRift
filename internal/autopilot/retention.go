@@ -56,3 +56,19 @@ func(s *State) SetResourceBlock(reason string,now time.Time)bool{
  action:="resource_recovered";if reason!=""{action=reason}
  s.addAudit("",action,now);return true
 }
+
+// BlockConnection records an explicit gateway-level auth/rate restriction,
+// including when no GraphQL observation can be collected because disconnected.
+func(s *State) BlockConnection(state string,now time.Time)bool{
+ if !s.Settings.Enabled||s.Settings.Paused{return false}
+ reason:=""
+ switch state{
+ case "SESSION_EXPIRED","RELOGIN_REQUIRED","WAITING_FOR_VERIFICATION","WAITING_VERIFICATION","LOGIN_REQUIRED":reason="blocked_auth"
+ case "RATE_LIMITED":reason="blocked_rate_limit"
+ default:return false
+ }
+ s.Settings.Paused=true
+ for i:=range s.Incidents{v:=&s.Incidents[i];if v.State=="detected"||v.State=="waiting_evidence"{v.State=reason}}
+ for i:=range s.Jobs{v:=&s.Jobs[i];if activeJob(v.State)&&v.State!="promoting"{v.LeaseUntil=time.Time{};s.updateJob(v,reason,reason,now)}}
+ s.RecoverCaptures(now);s.Revision++;s.addAudit("",reason,now);return true
+}
