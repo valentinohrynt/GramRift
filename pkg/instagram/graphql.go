@@ -15,6 +15,7 @@ import (
  "strings"
  "sync"
  "time"
+ "github.com/valentinohrynt/GramRift/internal/autopilot"
 )
 
 func decode(b []byte,v any) error {d:=json.NewDecoder(bytes.NewReader(b));d.UseNumber();return d.Decode(v)}
@@ -110,7 +111,7 @@ func(c *Client) queryAtPath(ctx context.Context,id,name string,vars Object,refer
   var revision string;id,vars,revision,layout=c.adaptive.resolveReadContract(name,path,id,vars)
   if trace,ok:=ctx.Value(adaptiveReadTraceKey{}).(*adaptiveReadTrace);ok&&trace!=nil{*trace=adaptiveReadTrace{name,path,id,revision}}
   defer func(){c.adaptive.observeRevision(name,path,id,revision,err);c.adaptive.rollbackOnDriftRevision(name,path,id,revision,err)}()
- }
+ }else if !probe{vars=mergePostFlags(name,vars,autopilot.BaselineFlags(name,path,id))}
  if e:=c.refreshTokens(ctx);e!=nil{return nil,e}
  s:=c.sessionLocked();t:=c.tokens;c.req++
  sum:=0;for _,r:=range t["fb_dtsg"]{sum+=int(r)}
