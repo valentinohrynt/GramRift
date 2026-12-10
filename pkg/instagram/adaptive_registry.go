@@ -314,6 +314,9 @@ func(c *Client) AutopilotObservations()[]autopilot.Observation{
 // and observed flags). The default sentinel is scoped to operation and path.
 func(a *AdaptiveRegistry) revisionLocked(operation,path string)string{
  v,ok:=a.data.Active[adaptiveKey(operation,path)]
+ return adaptiveRevision(operation,path,v,ok)
+}
+func adaptiveRevision(operation,path string,v AdaptiveDocument,ok bool)string{
  baseline:=adaptiveBaseline(operation);if operation==profileReelsProfile.Name&&path==profileReelsProfile.Path{baseline=profileReelsProfile.Document}
  b,_:=json.Marshal(struct{Operation,Path,Baseline string;Validator int;Active bool;Document AdaptiveDocument}{operation,path,baseline,autopilot.ValidatorVersion,ok,v})
  h:=sha256.Sum256(b);return hex.EncodeToString(h[:])
@@ -395,4 +398,13 @@ func(c *Client) RollbackAutopilotRevision(operation,path,revision string)error{
  if a.revisionLocked(operation,path)!=revision{return ErrDrift}
  if a.data.Active[adaptiveKey(operation,path)].Document==""{return ErrDrift}
  return a.rollbackLocked(operation,path,"")
+}
+
+ // TargetRevision is computed from the exact immutable activation record.
+ // It lets crash recovery distinguish our promotion from a manual activation
+ // of the same document with a different timestamp or flags.
+func(p *AutopilotProof) TargetRevision()string{
+ if p==nil{return ""}
+ v:=p.document;v.Action="activate"
+ return adaptiveRevision(v.Operation,v.Path,v,true)
 }
