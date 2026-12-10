@@ -26,6 +26,7 @@ func autopilotGithubStep(ctx context.Context,p *runtimeProfile,c *instagram.Clie
   if e!=nil||!claimed{return e}
   for _,v:=range s.Proposals{if v.ID==proposal.ID{proposal=v;break}}
   finish:=func(result autopilot.ProposalResult)error{
+   if result.Reason=="github_rate_limit"||result.Reason=="github_unavailable"{delay:=result.Retry;if delay<30*time.Minute{delay=30*time.Minute};if e:=global.DeferGlobal(ctx,"github",time.Now().Add(delay));e!=nil{return e}}
    _,e:=repairUpdate(ctx,db,account,func(x *autopilot.State)(bool,error){return x.ProposalFinish(proposal.ID,proposal.Attempts,result,time.Now().UTC()),nil});return e
   }
   base,result:=gh.MainSHA(ctx)
