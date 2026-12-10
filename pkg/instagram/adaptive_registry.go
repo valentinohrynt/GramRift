@@ -246,6 +246,23 @@ func(c *Client) probeAdaptive(ctx context.Context,operation,path,doc,ownMedia st
   }
  case profilePostsProfile.Name,profileInitialPostsProfile.Name:
   username,e:=c.profileUsername(probe,account);if e!=nil{return e}
+  if strict&&operation==profilePostsProfile.Name{
+   // A pagination document must be validated on a real cursor from the
+   // current own initial page, never on a fabricated or empty cursor.
+   initial:=profileInitialPostsProfile
+   initialDoc,initialVars,initialRevision,initialLayout:=c.adaptive.resolveReadContract(initial.Name,initial.Path,initial.Document,profileInitialPostsVariables(username))
+   raw,e:=c.queryAtPath(withReadLayoutProbe(probe,initial.Name,initial.Path,initialDoc,initialLayout),initialDoc,initial.Name,initialVars,Origin+"/"+username+"/",initial.Path);if e!=nil{return e}
+   first,e:=decodeProfilePosts(raw,username,account,"");if e!=nil{return e}
+   if e=checkAutopilotPage(raw,first,layoutRoot(initial.Name));e!=nil{return e}
+   cursor:=Str(first["next_max_id"]);if cursor==""||len(first["items"].([]any))==0{return ErrValidationPostRequired}
+   raw2,e:=c.queryAtPath(probe,doc,operation,mergePostFlags(operation,profilePostsVariables(username,cursor),flags),Origin+"/"+username+"/",path);if e!=nil{return e}
+   next,e:=decodeProfilePosts(raw2,username,account,cursor);if e!=nil{return e}
+   if len(next["items"].([]any))==0{return ErrValidationPostRequired}
+   if e=checkAutopilotPage(raw2,next,layoutRoot(operation));e!=nil{return e}
+   if e=checkAutopilotDisjoint(first,next);e!=nil{return e}
+   if c.AutopilotRevision(initial.Name,initial.Path)!=initialRevision{return ErrDrift}
+   break
+  }
   vars:=profilePostsVariables(username,"");if operation==profileInitialPostsProfile.Name{vars=profileInitialPostsVariables(username)}
   raw,e:=c.queryAtPath(probe,doc,operation,mergePostFlags(operation,vars,flags),Origin+"/"+username+"/",path);if e!=nil{return e}
   decoded,e:=decodeProfilePosts(raw,username,account,"");if e!=nil{return e}
@@ -260,12 +277,13 @@ func(c *Client) probeAdaptive(ctx context.Context,operation,path,doc,ownMedia st
    // invent cursor variables for the initial-page document.
    if cursor:=Str(decoded["next_max_id"]);cursor!=""{
     pg:=profilePostsProfile;pageVars:=profilePostsVariables(username,cursor)
-    pageDoc,pageVars:=c.adaptive.resolveRead(pg.Name,pg.Path,pg.Document,pageVars)
-    raw2,e:=c.queryAtPath(probe,pageDoc,pg.Name,pageVars,Origin+"/"+username+"/",pg.Path);if e!=nil{return e}
+    pageDoc,pageVars,pageRevision,pageLayout:=c.adaptive.resolveReadContract(pg.Name,pg.Path,pg.Document,pageVars)
+    raw2,e:=c.queryAtPath(withReadLayoutProbe(probe,pg.Name,pg.Path,pageDoc,pageLayout),pageDoc,pg.Name,pageVars,Origin+"/"+username+"/",pg.Path);if e!=nil{return e}
     next,e:=decodeProfilePosts(raw2,username,account,cursor);if e!=nil{return e}
     if len(next["items"].([]any))==0{return ErrValidationPostRequired}
     if e=checkAutopilotPage(raw2,next,"xdt_api__v1__feed__user_timeline_graphql_connection");e!=nil{return e}
     if e=checkAutopilotDisjoint(decoded,next);e!=nil{return e}
+    if c.AutopilotRevision(pg.Name,pg.Path)!=pageRevision{return ErrDrift}
    }
   }
  default:return ErrDrift
