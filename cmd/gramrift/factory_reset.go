@@ -45,7 +45,7 @@ var resetNames=map[string]bool{
  "backups":true,"meta.key":true,"meta.enc":true,"web-commerce.json":true,"media-settings.json":true,
  "publisher.json":true,"web-publish":true,"web-delete":true,
 }
-var resetGenerated=regexp.MustCompile(`^autopilot-read-(feed|reels)-[0-9]{1,40}\.json$|^\.(autopilot-browser|autopilot-capture)-[0-9]+$|^(adaptive|capture-latest|capture-candidates|media-identity)-[0-9]{1,40}\.json$|^capture-history-[0-9]{1,40}-[0-9]{13}\.json$|^protocol-capture-[0-9]+\.json$|^\.(session|adaptive|capture|capture-candidates|media-identity|settings|ops|profile|doctor|registry)-[0-9]+$`)
+var resetGenerated=regexp.MustCompile(`^autopilot-read-(feed|feed-page|reels)-[0-9]{1,40}\.json$|^\.(autopilot-browser|autopilot-capture)-[0-9]+$|^(adaptive|capture-latest|capture-candidates|media-identity)-[0-9]{1,40}\.json$|^capture-history-[0-9]{1,40}-[0-9]{13}\.json$|^protocol-capture-[0-9]+\.json$|^\.(session|adaptive|capture|capture-candidates|media-identity|settings|ops|profile|doctor|registry)-[0-9]+$`)
 func resetManagedName(name string)bool{return resetNames[name]||resetGenerated.MatchString(name)}
 
 func scheduleFactoryReset(dir string)error{
