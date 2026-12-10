@@ -3,7 +3,8 @@ on:
   pull_request:
   push:
     branches: [main]
-    paths-ignore: ['README.md', 'THIRD_PARTY_NOTICES.md', 'docs/**', 'release-notes/**']
+    # The browser test serves synthetic fixtures and static dashboard files only.
+    paths: ['cmd/gramrift/**/*.html', 'cmd/gramrift/**/*.css', 'cmd/gramrift/**/*.js', 'cmd/gramrift/**/*.svg', 'cmd/gramrift/**/*.json', 'cmd/gramrift/**/*.webp', 'tests/**', '.github/workflows/responsive.yml']
   workflow_dispatch:
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
