@@ -36,12 +36,13 @@ type Observation struct {
  Path string `json:"path"`
  Document string `json:"doc_id"`
  Kind string `json:"kind"`
+ Revision string `json:"contract_revision,omitempty"`
  At time.Time `json:"at"`
 }
 var operationPattern=regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
 var documentPattern=regexp.MustCompile(`^[0-9]{1,40}$`)
 func (o Observation) Valid() bool {
- if !operationPattern.MatchString(o.Operation)||!documentPattern.MatchString(o.Document)||o.At.IsZero(){return false}
+ if !operationPattern.MatchString(o.Operation)||!documentPattern.MatchString(o.Document)||o.At.IsZero()||o.Revision!=""&&!hexDigest.MatchString(o.Revision){return false}
  switch o.Path {case "/api/graphql","/graphql/query","/api/v1/web/graphql":default:return false}
  switch o.Kind {case "schema_drift","semantic_unconfirmed","semantic_ok","auth","rate_limit","other":return true}
  return false
