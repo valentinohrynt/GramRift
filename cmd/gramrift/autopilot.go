@@ -35,6 +35,7 @@ func autopilotSweep(ctx context.Context,p *runtimeProfile,d *doctor,gh *autopilo
  if !instagram.ValidThreadID(account){return nil}
  db:=autopilot.Store{DB:p.s.DB}
  state,e:=db.Read(ctx,account);if e!=nil{return e}
+ if len(state.Fixtures)>0{state,e=db.Update(ctx,account,state.Revision,func(x *autopilot.State)(bool,error){return x.RecoverFixtures(now),nil});if e!=nil{return e}}
  // Previously authorized, persisted local intents may need reconciliation
  // even while paused or disabled. No new upstream work is allowed here.
  if !state.Settings.Enabled||state.Settings.Paused{
@@ -94,6 +95,7 @@ func autopilotRoutes(mux *http.ServeMux,current func(*http.Request)*runtimeProfi
   w.Header().Set("Cache-Control","no-store");return true
  }
  autopilotMoreRoutes(mux,current,admin)
+ autopilotFixtureRoutes(mux,current,admin)
  mux.HandleFunc("GET /app/autopilot",func(w http.ResponseWriter,r *http.Request){
   if !admin(w,r){return};p:=current(r);account:=p.g.Account()
   if !instagram.ValidThreadID(account){
