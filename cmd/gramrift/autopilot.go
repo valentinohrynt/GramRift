@@ -6,27 +6,38 @@ import (
  "encoding/hex"
  "encoding/json"
  "net/http"
+ "runtime"
+ "log"
  "time"
 
  "github.com/valentinohrynt/GramRift/internal/autopilot"
  "github.com/valentinohrynt/GramRift/pkg/instagram"
 )
 
-// A passive sweep uses the already connected client's bounded local ring.
-// It never opens a browser, refreshes a session, calls Instagram or changes
-// the adaptive registry. The DB transaction checks consent again at commit.
+// Passive observation is always separated from optional active repair. Host
+// pressure suspends new active work without changing consent or service liveness.
+func autopilotResourceStatus(dir string)string{
+ m:=platformMetrics(dir);var heap runtime.MemStats;runtime.ReadMemStats(&heap)
+ n:=func(k string)uint64{v,_:=m[k].(uint64);return v}
+ return autopilot.ResourceStatus(autopilot.ResourceSample{DiskTotal:n("disk_total_bytes"),DiskAvailable:n("disk_available_bytes"),MemoryTotal:n("system_memory_bytes"),MemoryAvailable:n("system_memory_available_bytes"),Heap:heap.HeapAlloc})
+}
 func autopilotSweep(ctx context.Context,p *runtimeProfile,d *doctor,gh *autopilot.GitHubClient,global autopilot.Store,now time.Time)error{
  account:=p.g.Account()
  if !instagram.ValidThreadID(account){return nil}
  db:=autopilot.Store{DB:p.s.DB}
  state,e:=db.Read(ctx,account);if e!=nil{return e}
- if !state.Settings.Enabled||state.Settings.Paused{return nil}
+ if !state.Settings.Enabled{return nil}
+ reason:="";if state.Settings.ReadRepair{reason=autopilotResourceStatus(p.dir)}
+ state,e=db.Update(ctx,account,state.Revision,func(s *autopilot.State)(bool,error){
+  a:=s.Compact(now);b:=s.SetResourceBlock(reason,now);return a||b,nil
+ });if e!=nil{return e}
+ if state.Settings.Paused{return nil}
  c,e:=p.g.Client();if e!=nil{return nil}
  if c.Session().AccountID!=account{return nil}
  rows:=c.AutopilotObservations()
  if p.g.Account()!=account||c.Session().AccountID!=account{return nil}
  if len(rows)>0{state,e=db.Observe(ctx,account,now,rows);if e!=nil{return e}}
- if !state.Settings.Enabled||state.Settings.Paused||!state.Settings.ReadRepair{return nil}
+ if !state.Settings.Enabled||state.Settings.Paused||!state.Settings.ReadRepair||state.ResourceBlock!=""{return nil}
  if e=repairStep(ctx,p,c,d,db,global,account,rows,now);e!=nil{return e}
  return autopilotGithubStep(ctx,p,c,gh,db,global,account,time.Now().UTC())
 }
@@ -37,7 +48,7 @@ func runAutopilot(ctx context.Context,profiles *profileManager,d *doctor,gh *aut
   case <-ctx.Done():return
   case wake:=<-autopilotWake:
    root:=profiles.lookup("default");p:=profiles.lookup(wake.Profile);if root==nil||p==nil||p.g.Account()!=wake.Account{continue}
-   work,cancel:=context.WithTimeout(ctx,60*time.Second);_=autopilotSweep(work,p,d,gh,autopilot.Store{DB:root.s.DB},time.Now().UTC());cancel()
+   work,cancel:=context.WithTimeout(ctx,60*time.Second);if e:=autopilotSweep(work,p,d,gh,autopilot.Store{DB:root.s.DB},time.Now().UTC());e!=nil&&work.Err()==nil{log.Print("Autopilot sweep incomplete; inspect account journal")};cancel()
   case <-ticker.C:
    root:=profiles.lookup("default");if root==nil{continue};global:=autopilot.Store{DB:root.s.DB}
    for _,row:=range profiles.list(){
@@ -45,7 +56,7 @@ func runAutopilot(ctx context.Context,profiles *profileManager,d *doctor,gh *aut
     id,_:=row["id"].(string);p:=profiles.lookup(id);if p==nil{continue}
     c,cancel:=context.WithTimeout(ctx,60*time.Second)
     // An unavailable store never causes an upstream retry or blocks another profile.
-    _=autopilotSweep(c,p,d,gh,global,time.Now().UTC());cancel()
+    if e:=autopilotSweep(c,p,d,gh,global,time.Now().UTC());e!=nil&&c.Err()==nil{log.Print("Autopilot sweep incomplete; inspect account journal")};cancel()
    }
   }
  }
@@ -67,7 +78,7 @@ func autopilotRoutes(mux *http.ServeMux,current func(*http.Request)*runtimeProfi
   if p.g.Account()!=account{fail(w,409,"account changed");return}
   status:="disabled"
   if s.Settings.Enabled{status="observing";if s.Settings.Paused{status="paused"}}
-  if _,e:=p.g.Client();e!=nil&&s.Settings.Enabled&&!s.Settings.Paused{status="blocked_auth"}
+  if _,e:=p.g.Client();e!=nil&&s.Settings.Enabled&&!s.Settings.Paused{status="blocked_auth"}else if s.Settings.Enabled&&!s.Settings.Paused&&s.ResourceBlock!=""{status="blocked_policy"}
   mode,promotion,capture:="observe_only","disabled","manual_only";if s.Settings.ReadRepair{mode="read_repair";promotion="bounded_feed_reels"};if s.Settings.CaptureConsent{capture="guarded_own_feed_reels"}
   evidence:=autopilotEvidence(p,account,s,time.Now().UTC())
   if p.g.Account()!=account{fail(w,409,"account changed");return}
