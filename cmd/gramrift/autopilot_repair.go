@@ -25,9 +25,12 @@ func repairResult(e error)string{
  }
 }
 func repairCandidate(p *runtimeProfile,account,operation,path string,now time.Time)(autopilot.Candidate,bool){
- report,e:=instagram.ReadWebCapture(p.dir,account)
- if e!=nil{return autopilot.Candidate{},false}
- return report.AutopilotCandidate(operation,path,now)
+ var best autopilot.Candidate;found:=false
+ for _,read:=range []func()(instagram.WebCaptureReport,error){
+  func()(instagram.WebCaptureReport,error){return instagram.ReadWebCapture(p.dir,account)},
+  func()(instagram.WebCaptureReport,error){return instagram.ReadAutopilotCapture(p.dir,account,operation,path)},
+ }{report,e:=read();if e!=nil{continue};v,ok:=report.AutopilotCandidate(operation,path,now);if ok&&(!found||v.CapturedAt.After(best.CapturedAt)){best=v;found=true}}
+ return best,found
 }
 func repairDrift(j autopilot.RepairJob,rows []autopilot.Observation,now time.Time)bool{
  for _,o:=range rows{
@@ -68,7 +71,7 @@ func repairMonitor(ctx context.Context,p *runtimeProfile,c *instagram.Client,db 
 func repairStep(ctx context.Context,p *runtimeProfile,c *instagram.Client,d *doctor,db,global autopilot.Store,account string,rows []autopilot.Observation,now time.Time)error{
  if !p.g.AutopilotCurrent(c,account){return nil}
  if e:=repairMonitor(ctx,p,c,db,account,rows,now);e!=nil{return e}
- s,e:=repairUpdate(ctx,db,account,func(x *autopilot.State)(bool,error){return x.Recover(now),nil})
+ s,e:=repairUpdate(ctx,db,account,func(x *autopilot.State)(bool,error){a:=x.Recover(now);b:=x.RecoverCaptures(now);return a||b,nil})
  if e!=nil||!s.Settings.Enabled||s.Settings.Paused||!s.Settings.ReadRepair{return e}
  for _,i:=range s.Incidents{
   if i.State!="waiting_evidence"||!autopilot.RepairAllowed(i.Operation,i.Path){continue}
@@ -107,7 +110,7 @@ func repairStep(ctx context.Context,p *runtimeProfile,c *instagram.Client,d *doc
   if !ready{return nil}
   return repairPromote(ctx,p,c,db,account,claimed,proof)
  }
- return nil
+ return autopilotCaptureStep(ctx,p,c,db,global,account,s,now)
 }
 func repairPromote(ctx context.Context,p *runtimeProfile,c *instagram.Client,db autopilot.Store,account string,j autopilot.RepairJob,proof *instagram.AutopilotProof)error{
  autopilotControlMu.Lock();defer autopilotControlMu.Unlock()
