@@ -28,6 +28,17 @@ func autopilotFixtureRoutes(mux *http.ServeMux,current func(*http.Request)*runti
   if p.g.Account()!=account{fail(w,409,"account changed");return nil,"",autopilot.State{},false}
   return p,account,s,true
  }
+ mux.HandleFunc("GET /app/autopilot/readiness",func(w http.ResponseWriter,r *http.Request){
+  if !admin(w,r){return};p:=current(r);account:=p.g.Account()
+  status:="blocked_auth";ready:=false
+  if !instagram.ValidThreadID(account){write(w,200,map[string]any{"service_alive":true,"ready":ready,"status":status});return}
+  s,e:=(autopilot.Store{DB:p.s.DB}).Read(r.Context(),account);if e!=nil{write(w,200,map[string]any{"service_alive":true,"ready":false,"status":"blocked_storage"});return}
+  now:=time.Now().UTC()
+  switch{case !s.Settings.Enabled:status="disabled";case now.Before(s.RateBlockedUntil):status="blocked_rate_limit";case s.Settings.Paused:status="paused";case s.ResourceBlock!="":status="blocked_policy";default:
+   if c,e:=p.g.Client();e==nil&&p.g.AutopilotCurrent(c,account){status="observing";if s.Settings.ReadRepair{status="read_repair"};ready=true}
+  }
+  write(w,200,map[string]any{"service_alive":true,"ready":ready,"status":status,"resource_block":s.ResourceBlock,"rate_blocked_until":s.RateBlockedUntil,"last_sweep":s.LastSweep,"metrics":s.Summary()})
+ })
  mux.HandleFunc("GET /app/autopilot/fixtures",func(w http.ResponseWriter,r *http.Request){
   _,_,s,ok:=load(w,r);if !ok{return}
   a,b,ok:=autopilotPage(r,len(s.Fixtures));if !ok{fail(w,400,"invalid pagination");return}
