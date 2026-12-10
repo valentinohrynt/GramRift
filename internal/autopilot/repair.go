@@ -17,10 +17,11 @@ const LeaseDuration=2*time.Minute
 var hexDigest=regexp.MustCompile(`^[a-f0-9]{64}$`)
 var readFlag=regexp.MustCompile(`^__relay_internal__pv__Polaris[A-Za-z0-9_]{1,96}relayprovider$`)
 
-// Only compiled, owner-verified initial Feed and dedicated Reels readers.
+// Only compiled, owner-verified Feed initial/pagination and dedicated Reels readers.
 // Other operations, alternate paths and mutation contracts require review.
 func RepairAllowed(op,path string)bool{
  return op=="PolarisProfilePostsQuery"&&path=="/api/graphql" ||
+ op=="PolarisProfilePostsTabContentQuery_connection"&&path=="/graphql/query" ||
  op=="PolarisProfileReelsTabContentQuery"&&path=="/graphql/query"
 }
 type Candidate struct{
