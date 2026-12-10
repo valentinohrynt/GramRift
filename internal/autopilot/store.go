@@ -26,7 +26,7 @@ func load(ctx context.Context,q queryer,account string)(State,error){
  if errors.Is(e,sql.ErrNoRows){return New(),nil}
  if e!=nil{return State{},e}
  var s State
- if len(b)>maxStateBytes||json.Unmarshal([]byte(b),&s)!=nil||s.Version!=Version||s.Settings.Validate()!=nil||len(s.Incidents)>MaxIncidents||len(s.Audit)>MaxAudit||!s.ValidJobs(){return State{},errors.New("Autopilot state unavailable")}
+ if len(b)>maxStateBytes||json.Unmarshal([]byte(b),&s)!=nil||s.Version!=Version||s.Settings.Validate()!=nil||len(s.Incidents)>MaxIncidents||len(s.Audit)>MaxAudit||!s.ValidJobs()||!s.ValidProposals(){return State{},errors.New("Autopilot state unavailable")}
  return s,nil
 }
 func (s Store) Read(ctx context.Context,account string)(State,error){return load(ctx,s.DB,account)}
@@ -35,7 +35,7 @@ func (s Store) change(ctx context.Context,account string,fn func(*State)(bool,er
  state,e:=load(ctx,tx,account);if e!=nil{return State{},e}
  changed,e:=fn(&state);if e!=nil{return State{},e}
  if !changed{return state,nil}
- if !state.ValidJobs(){return State{},errors.New("invalid repair state")}
+ if !state.ValidJobs()||!state.ValidProposals(){return State{},errors.New("invalid repair state")}
  b,e:=json.Marshal(state);if e!=nil||len(b)>maxStateBytes{return State{},errors.New("Autopilot state limit exceeded")}
  // No eviction of another account. An existing profile can be reused
  // for a bounded number of accounts; history is never silently discarded.
@@ -69,7 +69,7 @@ func(s Store) Update(ctx context.Context,account string,expected uint64,fn func(
  // deployment-wide budget. A consumed reservation is never refunded on crash.
 func(s Store) ReserveGlobal(ctx context.Context,kind string,now time.Time)(bool,error){
  var spacing time.Duration
- switch kind{case "probe":spacing=5*time.Minute;case "capture":spacing=30*time.Minute;case "doctor":spacing=15*time.Minute;default:return false,errors.New("invalid budget kind")}
+ switch kind{case "probe":spacing=5*time.Minute;case "capture":spacing=30*time.Minute;case "doctor":spacing=15*time.Minute;case "github":spacing=30*time.Minute;default:return false,errors.New("invalid budget kind")}
  res,e:=s.DB.ExecContext(ctx,"INSERT INTO autopilot_global_budget(kind,next) VALUES(?,?) ON CONFLICT(kind) DO UPDATE SET next=excluded.next WHERE autopilot_global_budget.next<=?",kind,now.Add(spacing).UnixMilli(),now.UnixMilli())
  if e!=nil{return false,e};n,e:=res.RowsAffected();return n==1,e
 }
