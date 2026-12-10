@@ -46,7 +46,11 @@ func protocolCenterRoutes(mux *http.ServeMux,current func(*http.Request)*runtime
   if len(in.Media)>2048{fail(w,400,"invalid post reference");return}
   if e:=current(r).g.ActivateCapturedDocument(r.Context(),in.Account,in.Operation,in.Path,in.Document,strings.TrimSpace(in.Media));e!=nil{
    if errors.Is(e,instagram.ErrValidationPostReference){fail(w,400,"Invalid post reference: paste a direct Instagram post/reel URL or numeric media ID. Do not paste a document ID.");return}
-   if errors.Is(e,instagram.ErrValidationPostRequired){fail(w,409,"Awaiting validation: paste the link of an existing post you own, or publish a test post and try again.");return}
+   if errors.Is(e,instagram.ErrValidationPostRequired){
+    if in.Operation=="PolarisProfileReelsTabContentQuery"{fail(w,409,"Reels validation pending: the dedicated reader returned no eligible own Reels. If you have no Reels, leave this candidate pending. Existing contracts are unchanged.");return}
+    if in.Operation=="PolarisProfilePostsQuery"||in.Operation=="PolarisProfilePostsTabContentQuery_connection"{fail(w,409,"Profile posts validation pending: no eligible own posts were returned. Existing contracts are unchanged.");return}
+    fail(w,409,"Post readback validation pending: no eligible existing owned post was found in the bounded profile lookup. If you have an existing post, use its direct link or receipt; otherwise leave this candidate pending. Existing contracts are unchanged.");return
+   }
    if instagram.SocialErrorCategory(e)=="GRAPHQL_REQUIRED_VARIABLE_CHANGED"{detail:=instagram.GraphQLDiagnosticSummary(e);fail(w,409,"Required GraphQL variable changed. "+detail+"; the active contract is unchanged.");return}
    if instagram.SocialErrorCategory(e)=="POST_UNAVAILABLE_OR_ID_MISMATCH"{fail(w,409,"Post identity not confirmed. Select the receipt of a post still visible on Instagram. The active contract is unchanged.");return}
    detail:=instagram.GraphQLDiagnosticSummary(e);if detail!=""{detail=" · "+detail}

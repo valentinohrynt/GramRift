@@ -2,17 +2,35 @@ param(
  [ValidateRange(1,65535)][int]$Port=18743,
  [ValidatePattern('^(default|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$')][string]$Profile="default",
  [string]$OutputFile=("gramrift-media-check-"+[DateTime]::UtcNow.ToString("yyyyMMddTHHmmssZ")+".json"),
+ [ValidateRange(15,90)][int]$TimeoutSeconds=35,
  [switch]$VerifyReceipt
 )
 $ErrorActionPreference="Stop"
 if(Test-Path -LiteralPath $OutputFile){throw "Choose a new report filename."}
-$credential=Get-Credential -Message "Local GramRift Basic Auth only (not Instagram credentials)"
-if(!$credential){throw "Local credentials required."}
+Write-Host "GramRift media check - no Instagram publishing or deletion."
+Write-Host "Enter LOCAL GramRift Basic Auth below (not Instagram credentials)."
+$username=Read-Host "GramRift username"
+if([string]::IsNullOrWhiteSpace($username)){throw "Local username required."}
+$password=Read-Host "GramRift password" -AsSecureString
+$credential=[System.Management.Automation.PSCredential]::new($username,$password)
 $token=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($credential.UserName+":"+$credential.GetNetworkCredential().Password))
 $headers=@{Authorization="Basic $token";"X-GramRift-Profile"=$Profile}
 $base="http://127.0.0.1:$Port"
 function Read-Local([string]$Path){
- Invoke-RestMethod -Method Get -Uri ($base+$Path) -Headers $headers -TimeoutSec 90
+ # Never print query values, credentials, or raw upstream responses.
+ $label=($Path -split '\?',2)[0]
+ $timeout=$TimeoutSeconds
+ if($label -in @("/app/status","/social/capabilities","/social/web/publish-receipts")){$timeout=10}
+ $timer=[System.Diagnostics.Stopwatch]::StartNew()
+ Write-Host ("[{0:HH:mm:ss}] Checking {1} (timeout {2}s)..." -f (Get-Date),$label,$timeout)
+ try{
+  $result=Invoke-RestMethod -Method Get -Uri ($base+$Path) -Headers $headers -TimeoutSec $timeout
+  Write-Host ("  Response received in {0:N1}s" -f $timer.Elapsed.TotalSeconds)
+  return $result
+ }catch{
+  Write-Host ("  Request failed after {0:N1}s (HTTP {1})" -f $timer.Elapsed.TotalSeconds,(Http-Code $_)) -ForegroundColor Yellow
+  throw
+ }
 }
 function Http-Code($Failure){
  try{if($Failure.Exception.Response){return [int]$Failure.Exception.Response.StatusCode}}catch{}
@@ -66,9 +84,11 @@ try {
    }
    if($mismatch -gt 0){$mode="identity_mismatch";$halt=$true}
    $steps.Add(@{step=$target.step;state=$mode;items=$rows.Count;ownership_mismatches=$mismatch;next_page=[bool]$data.cursor})
+   Write-Host ("  {0}: {1} ({2} items)" -f $target.step,$mode,$rows.Count)
   }catch{
    $steps.Add(@{step=$target.step;state="error";http_status=(Http-Code $_)})
    $halt=$true
+   Write-Host "Stopping upstream checks after a failed request; remaining steps will be marked not_run."
   }
  }
  if($VerifyReceipt -and !$halt){
@@ -86,12 +106,13 @@ try {
  }elseif($VerifyReceipt){$steps.Add(@{step="receipt_readback";state="not_run"})}
 }catch{
  $steps.Add(@{step="local_preflight";state="error";http_status=(Http-Code $_)})
+ Write-Host "Local preflight failed; check that GramRift is running, the credentials are correct, and the selected profile is connected." -ForegroundColor Yellow
 }finally{
  # Only categorical state and counts are exported. No account IDs,
  # media IDs, captions, URLs, API responses or credentials are included.
  $report=@{schema="gramrift.media-check";started_at=$start;finished_at=[DateTime]::UtcNow.ToString("o");steps=$steps.ToArray();acceptance="live_mutations_not_tested"}
  $report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $OutputFile -Encoding UTF8
- $headers.Clear();Remove-Variable token,credential -ErrorAction SilentlyContinue
+ $headers.Clear();Remove-Variable token,credential,password,username -ErrorAction SilentlyContinue
 }
 $steps | Format-Table step,state,items,http_status -AutoSize
 Write-Host "Report saved to $OutputFile. No Instagram publication or deletion was submitted."
