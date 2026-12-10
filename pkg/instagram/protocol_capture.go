@@ -93,13 +93,26 @@ func captureEndpoint(raw string,ws bool)string{
 // Only structural key names and primitive types, never actual values. Keys
 // outside the fixed identifier grammar are collapsed to a generic marker.
 func captureShape(v any,depth int)any{
- if depth>6{return "truncated"}
+ budget:=256;return captureShapeBounded(v,depth,&budget)
+}
+func captureShapeBounded(v any,depth int,budget *int)any{
+ if depth>10||*budget<=0{return "truncated"}
+ *budget--
  switch x:=v.(type){
  case map[string]any:
-  out:=map[string]any{};keys:=make([]string,0,len(x));for k:=range x{keys=append(keys,k)};sort.Strings(keys)
-  for i,k:=range keys{if i>=40{out["_truncated"]="true";break};if !captureField.MatchString(k)||!captureKeys[k]{out["_dynamic_key"]="redacted";continue};out[k]=captureShape(x[k],depth+1)}
+  out:=map[string]any{};keys:=make([]string,0,len(x))
+  for k:=range x{if captureField.MatchString(k)&&captureKeys[k]{keys=append(keys,k)}else{out["_dynamic_key"]="redacted"}}
+  sort.Slice(keys,func(i,j int)bool{a,b:=captureShapePriority(keys[i]),captureShapePriority(keys[j]);if a!=b{return a<b};return keys[i]<keys[j]})
+  for i,k:=range keys{if i>=40||*budget<=0{out["_truncated"]="true";break};out[k]=captureShapeBounded(x[k],depth+1,budget)}
   return out
- case []any:if len(x)==0{return []any{}};return []any{captureShape(x[0],depth+1)}
+ case []any:
+  out:=[]any{};seen:=map[string]bool{}
+  for i,item:=range x{
+   if i>=12||len(out)>=4||*budget<=0{break}
+   shape:=captureShapeBounded(item,depth+1,budget);b,_:=json.Marshal(shape);key:=string(b)
+   if !seen[key]{seen[key]=true;out=append(out,shape)}
+  }
+  return out
  case string:return "string"
  case bool:return "boolean"
  case float64,json.Number:return "number"
@@ -107,9 +120,19 @@ func captureShape(v any,depth int)any{
  default:return "redacted"
  }
 }
+func captureShapePriority(k string)int{
+ switch k{case "data","payload","items","edges","node","media","carousel_media","page_info","xdt_api__v1__feed__user_timeline_graphql_connection","xdt_api__v1__clips__user__connection_v2","xdt_api__v1__media__shortcode__web_info","incremental","status","error","errors","success":return 0}
+ switch k{case "pk","id","media_id","code","shortcode","owner","user","product_type","media_type","video_versions","image_versions2","children_metadata","upload_id":return 1}
+ return 2
+}
+// Compact oversized schemas rather than discarding all structural evidence.
+func compactCaptureShape(v any,depth int)any{
+ for _,n:=range []int{256,96,32}{budget:=n;s:=captureShapeBounded(v,depth,&budget);if b,_:=json.Marshal(s);len(b)<=8192{return s}}
+ return "truncated"
+}
 func captureJSON(s string)any{
  if len(s)>65536{return nil};var v any
- if json.Unmarshal([]byte(s),&v)!=nil{return nil};return captureShape(v,0)
+ if json.Unmarshal([]byte(s),&v)!=nil{return nil};return compactCaptureShape(v,0)
 }
 func captureForm(body string,r *captureRecord){
  if len(body)==0||len(body)>65536{r.BodyMissing=true;return}
@@ -238,9 +261,8 @@ func captureResponse(body []byte)(format string,shape any,status,issue string){
   m,ok:=chunk.(map[string]any);if !ok{continue}
   s,_:=m["status"].(string);switch s{case "ok","fail","error","pending","processing","completed":status=s}
  }
- if len(chunks)==1{return format,captureShape(chunks[0],0),status,""}
- shapes:=make([]any,0,len(chunks));for _,chunk:=range chunks{shapes=append(shapes,captureShape(chunk,0))}
- return format,shapes,status,""
+ if len(chunks)==1{return format,compactCaptureShape(chunks[0],0),status,""}
+ return format,compactCaptureShape(chunks,0),status,""
 }
 
 func(c *protocolCapture) finishResponses(){

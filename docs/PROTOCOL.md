@@ -123,3 +123,7 @@ A separate read-only Reels connection is implemented using the historical docume
 ### Persistent own-media identity hints
 
 Successful profile and individual post reads retain a bounded, account-local identity index (up to 2,000 entries, seven-day hint lifetime). It stores only media identifiers, type, observed shortcode and timestamp, not captions, raw responses or media URLs. The index assists individual post readback; it never authorizes destructive actions. Direct post/Reel URLs in the read-only media and comments routes now preserve their exact code and require a matching returned media identity. Existing numeric-only mutation inputs remain unchanged. Profile pagination cards deduplicate by observed owner and media PK. A stale or invalid index cannot prove current existence.
+
+### Structural capture and worker coverage
+
+Structural summaries now prioritize media and connection fields, preserve up to four distinct sampled array shapes (from at most twelve elements), and allow ten levels of bounded nesting. Oversized shapes are compacted rather than always discarded. This remains an anonymized sample, not a full raw HAR. The dedicated browser attempts to attach up to four first-party workers in addition to four extra tabs; successful and failed worker attachments are reported. Early traffic and unsupported target types can still be missed. Protocol Center explicitly separates local delete-path evidence from proven live mutation success.

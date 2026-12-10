@@ -12,19 +12,19 @@ import (
  "github.com/chromedp/cdproto/target"
 )
 
-// Observe additional visible Instagram tabs in the dedicated capture browser.
+// Observe additional first-party pages and workers in the dedicated capture browser.
 // Attachment is best effort: early navigation and worker traffic may precede
-// Network.enable. Workers are counted rather than silently assumed observed.
+// Network.enable. Skipped/failed targets are counted.
 type captureTargets struct{
  browser context.Context
  recorder *protocolCapture
  mu sync.Mutex
  pages map[target.ID]context.CancelFunc
- workers map[target.ID]bool
+ workers map[target.ID]context.CancelFunc
  skipped map[target.ID]bool
  closed bool
 }
-func newCaptureTargets(browser context.Context,r *protocolCapture)*captureTargets{return &captureTargets{browser:browser,recorder:r,pages:map[target.ID]context.CancelFunc{},workers:map[target.ID]bool{},skipped:map[target.ID]bool{}}}
+func newCaptureTargets(browser context.Context,r *protocolCapture)*captureTargets{return &captureTargets{browser:browser,recorder:r,pages:map[target.ID]context.CancelFunc{},workers:map[target.ID]context.CancelFunc{},skipped:map[target.ID]bool{}}}
 func capturePageURL(raw string)bool{
  u,e:=url.Parse(raw);return e==nil&&u.Scheme=="https"&&u.User==nil&&(u.Host=="www.instagram.com"||u.Host=="instagram.com"||u.Host=="i.instagram.com")
 }
@@ -42,17 +42,18 @@ func(t *captureTargets) consider(info *target.Info){
  if info==nil||!capturePageURL(info.URL){return}
  root:=chromedp.FromContext(t.browser);if root==nil||root.Target==nil||root.Target.TargetID==info.TargetID{return}
  t.mu.Lock();defer t.mu.Unlock();if t.closed{return}
- if info.Type!="page"{
-  if info.Type=="worker"||info.Type=="service_worker"||info.Type=="shared_worker"{
-   if !t.workers[info.TargetID]&&len(t.workers)<64{t.workers[info.TargetID]=true;t.recorder.mu.Lock();t.recorder.coverage.UnobservedWorkers++;t.recorder.mu.Unlock()}
-  }
-  return
+ isWorker:=info.Type=="worker"||info.Type=="service_worker"||info.Type=="shared_worker"
+ if info.Type!="page"&&!isWorker{return}
+ pool:=t.pages;if isWorker{pool=t.workers}
+ if _,ok:=pool[info.TargetID];ok{return}
+ if len(pool)>=4{
+  if !t.skipped[info.TargetID]&&len(t.skipped)<64{
+   t.skipped[info.TargetID]=true;t.recorder.mu.Lock()
+   if isWorker{t.recorder.coverage.UnobservedWorkers++}else{t.recorder.coverage.SkippedPages++}
+   t.recorder.mu.Unlock()
+  };return
  }
- if _,ok:=t.pages[info.TargetID];ok{return}
- if len(t.pages)>=4{
-  if !t.skipped[info.TargetID]&&len(t.skipped)<64{t.skipped[info.TargetID]=true;t.recorder.mu.Lock();t.recorder.coverage.SkippedPages++;t.recorder.mu.Unlock()};return
- }
- id:=info.TargetID;child,cancel:=chromedp.NewContext(t.browser,chromedp.WithTargetID(id));t.pages[id]=cancel
+ id:=info.TargetID;child,cancel:=chromedp.NewContext(t.browser,chromedp.WithTargetID(id));pool[id]=cancel
  response:=func(rid network.RequestID)([]byte,error){
   c:=chromedp.FromContext(child);if c==nil||c.Target==nil{return nil,ErrDrift}
   ctx,done:=context.WithTimeout(child,3*time.Second);defer done()
@@ -67,10 +68,10 @@ func(t *captureTargets) consider(info *target.Info){
  go func(){
   e:=chromedp.Run(child,network.Enable().WithMaxPostDataSize(65536))
   t.recorder.mu.Lock();defer t.recorder.mu.Unlock()
-  if e!=nil{t.recorder.coverage.PageAttachFailures++}else{t.recorder.coverage.AttachedPages++}
+  if isWorker{if e!=nil{t.recorder.coverage.WorkerAttachFailures++;t.recorder.coverage.UnobservedWorkers++}else{t.recorder.coverage.AttachedWorkers++}}else{if e!=nil{t.recorder.coverage.PageAttachFailures++}else{t.recorder.coverage.AttachedPages++}}
  }()
 }
 func(t *captureTargets) close(){
- t.mu.Lock();t.closed=true;rows:=[]context.CancelFunc{};for _,c:=range t.pages{rows=append(rows,c)};t.mu.Unlock()
+ t.mu.Lock();t.closed=true;rows:=[]context.CancelFunc{};for _,c:=range t.pages{rows=append(rows,c)};for _,c:=range t.workers{rows=append(rows,c)};t.mu.Unlock()
  for _,c:=range rows{c()}
 }

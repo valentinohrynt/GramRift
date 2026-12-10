@@ -22,6 +22,8 @@ type captureCoverage struct{
  AttachedPages int `json:"attached_pages"`
  PageAttachFailures int `json:"page_attach_failures"`
  UnobservedWorkers int `json:"unobserved_workers"`
+ AttachedWorkers int `json:"attached_workers"`
+ WorkerAttachFailures int `json:"worker_attach_failures"`
  SkippedPages int `json:"skipped_pages"`
 }
 func firstPartyAPI(raw string)bool{
