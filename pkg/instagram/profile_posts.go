@@ -37,7 +37,7 @@ func(c *Client) profilePosts(ctx context.Context,target,cursor string)(Object,er
  trace:=&adaptiveReadTrace{};readCtx:=context.WithValue(ctx,adaptiveReadTraceKey{},trace)
  raw,e:=c.socialQuery(readCtx,p,vars,Origin+"/"+username+"/");if e!=nil{return nil,e}
  if c.Session().AccountID!=account{return nil,ErrAuth}
- out,e:=decodeProfilePosts(raw,username,owner,cursor);c.observeReadDecode(p.Name,p.Path,e);if owner==account{c.recordOwnAutopilotRead(trace,e)};if e==nil{c.rememberMedia(out,account)};return out,e
+ out,e:=decodeProfilePosts(raw,username,owner,cursor);c.observeReadDecode(p.Name,p.Path,e);if owner==account&&e==nil&&len(out["items"].([]any))>0&&checkAutopilotPage(raw,out,"xdt_api__v1__feed__user_timeline_graphql_connection")==nil{c.recordOwnAutopilotRead(trace,e)};if e==nil{c.rememberMedia(out,account)};return out,e
 }
 
 func decodeProfilePosts(raw Object,username,owner,cursor string)(Object,error){
