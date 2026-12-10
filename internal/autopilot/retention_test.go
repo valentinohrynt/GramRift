@@ -40,3 +40,11 @@ func TestResourceBlockPreventsNewClaim(t *testing.T){
  s,_,_,now:=repairFixture(t);s.SetResourceBlock("memory_pressure",now)
  if _,e:=s.Claim(s.Jobs[0].ID,now);e==nil{t.Fatal("blocked resource claim succeeded")}
 }
+
+func TestGatewayRestrictionPersistsPause(t *testing.T){
+ s,_,_,now:=repairFixture(t)
+ if s.BlockConnection("DISCONNECTED",now){t.Fatal("ordinary disconnect classified as restriction")}
+ if !s.BlockConnection("RATE_LIMITED",now)||!s.Settings.Paused||s.Jobs[0].State!="blocked_rate_limit"{t.Fatal(s)}
+ if s.BlockConnection("RATE_LIMITED",now){t.Fatal("repeated restriction audit")}
+ if _,e:=s.Claim(s.Jobs[0].ID,now.Add(time.Hour));e==nil{t.Fatal("restriction bypass")}
+}
