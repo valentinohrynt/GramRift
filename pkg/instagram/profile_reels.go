@@ -27,7 +27,7 @@ func(c *Client) profileReels(ctx context.Context,target,cursor string)(Object,er
  raw,e:=c.socialQuery(readCtx,p,profileReelsVariables(name,cursor),Origin+"/"+name+"/reels/")
  if c.Session().AccountID!=account{return nil,ErrAuth}
  if e==nil{
-  out,decodeErr:=decodeProfileReels(raw,name,owner,cursor);c.observeReadDecode(p.Name,p.Path,decodeErr);if owner==account{c.recordOwnAutopilotRead(trace,decodeErr)}
+  out,decodeErr:=decodeProfileReels(raw,name,owner,cursor);c.observeReadDecode(p.Name,p.Path,decodeErr);if owner==account&&decodeErr==nil&&len(out["items"].([]any))>0&&checkAutopilotPage(raw,out,"xdt_api__v1__clips__user__connection_v2")==nil{c.recordOwnAutopilotRead(trace,decodeErr)}
   if decodeErr==nil{c.rememberMedia(out,account);out["notice"]="Loaded · dedicated profile Reels";return out,nil};e=decodeErr
  }
  // No fallback for authorization, throttling, transport or pagination
