@@ -29,9 +29,9 @@ func(s *State) CaptureFinish(id string,attempt int,result string,now time.Time)b
   if !s.Settings.Enabled||s.Settings.Paused||!s.Settings.ReadRepair||!s.Settings.CaptureConsent||i.State!="waiting_evidence"{result="cancelled"}
   if !oneOf(result,"captured","pending_evidence","retry_scheduled","blocked_auth","blocked_rate_limit","cancelled"){return false}
   p.LeaseUntil=time.Time{};p.At=now.UTC()
-  if result=="blocked_auth"||result=="blocked_rate_limit"{s.Settings.Paused=true;i.State=result;if result=="blocked_rate_limit"{s.ExtendRateBlock(now.Add(30*time.Minute),now)}}
+  if result=="blocked_auth"||result=="blocked_rate_limit"{s.Settings.Paused=true;i.State=result;if result=="blocked_rate_limit"{s.ExtendRateBlock(now.Add(s.Settings.Cooldown()),now)}}
   if result=="pending_evidence"||result=="retry_scheduled"{
-   if p.Attempts>=3{result="exhausted"}else{p.Next=now.Add(30*time.Minute*time.Duration(1<<(p.Attempts-1)))}
+   if p.Attempts>=3{result="exhausted"}else{p.Next=now.Add(s.Settings.RetryDelay(p.Attempts,i.ID))}
   }
   if result=="captured"{p.Next=now.Add(30*time.Minute)}
   p.State=result;s.Revision++;s.addAudit(i.ID,"capture_"+result,now);return true
@@ -43,7 +43,7 @@ func(s *State) RecoverCaptures(now time.Time)bool{
  for k:=range s.Incidents{
   i:=&s.Incidents[k];p:=&i.Capture
   if p.State!="collecting"{continue}
-  if !s.Settings.Enabled||s.Settings.Paused||!s.Settings.ReadRepair||!s.Settings.CaptureConsent||i.State!="waiting_evidence"{p.State="cancelled"}else if !now.Before(p.LeaseUntil){if p.Attempts>=3{p.State="exhausted"}else{p.State="retry_scheduled";p.Next=now.Add(30*time.Minute)}}else{continue}
+  if !s.Settings.Enabled||s.Settings.Paused||!s.Settings.ReadRepair||!s.Settings.CaptureConsent||i.State!="waiting_evidence"{p.State="cancelled"}else if !now.Before(p.LeaseUntil){if p.Attempts>=3{p.State="exhausted"}else{p.State="retry_scheduled";p.Next=now.Add(s.Settings.RetryDelay(p.Attempts,i.ID))}}else{continue}
   p.LeaseUntil=time.Time{};p.At=now.UTC();s.Revision++;s.addAudit(i.ID,"capture_"+p.State,now);changed=true
  }
  return changed
