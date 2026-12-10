@@ -35,6 +35,9 @@ func(c Candidate) Valid(now time.Time)bool{
  for k:=range c.Flags{if !readFlag.MatchString(k){return false}}
  return true
 }
+func(c Candidate) SameContract(other Candidate)bool{
+ if c.Operation!=other.Operation||c.Path!=other.Path||c.Document!=other.Document||len(c.Flags)!=len(other.Flags){return false};for k,v:=range c.Flags{if b,ok:=other.Flags[k];!ok||b!=v{return false}};return true
+}
 func(c Candidate) Digest()string{
  b,_:=json.Marshal(c);h:=sha256.Sum256(b);return hex.EncodeToString(h[:])
 }
@@ -74,7 +77,7 @@ func(s *State) job(id string)*RepairJob{
  return nil
 }
 func(s *State) eligible(j *RepairJob,now time.Time)bool{
- if !s.Settings.Enabled||s.Settings.Paused||!s.Settings.ReadRepair||!j.Candidate.Valid(now)||j.Digest!=j.Candidate.Digest()||j.Validator!=ValidatorVersion{return false}
+ if !s.Settings.Enabled||s.Settings.Paused||!s.Settings.ReadRepair||s.ResourceBlock!=""||!j.Candidate.Valid(now)||j.Digest!=j.Candidate.Digest()||j.Validator!=ValidatorVersion{return false}
  for _,i:=range s.Incidents{if i.ID==j.Incident&&i.State=="waiting_evidence"&&i.Operation==j.Candidate.Operation&&i.Path==j.Candidate.Path&&i.Revision==j.Base&& !j.Candidate.CapturedAt.Before(i.First){return true}}
  return false
 }
@@ -82,8 +85,8 @@ func(s *State) updateJob(j *RepairJob,state,reason string,now time.Time){
  j.State=state;j.Reason=reason;j.Updated=now.UTC();s.Revision++;s.addAudit(j.Incident,"repair_"+state,now)
 }
 func(s *State) Plan(incident string,c Candidate,base string,now time.Time)bool{
- if !s.Settings.Enabled||s.Settings.Paused||!s.Settings.ReadRepair||len(s.Jobs)>=MaxJobs||!hexDigest.MatchString(base)||!c.Valid(now){return false}
- for _,j:=range s.Jobs{if activeJob(j.State)||j.Incident==incident&&j.Digest==c.Digest(){return false}}
+ if !s.Settings.Enabled||s.Settings.Paused||!s.Settings.ReadRepair||s.ResourceBlock!=""||len(s.Jobs)>=MaxJobs||!hexDigest.MatchString(base)||!c.Valid(now){return false}
+ for _,j:=range s.Jobs{if activeJob(j.State)||j.Incident==incident&&j.Digest==c.Digest(){return false};if (j.State=="quarantined"||j.State=="rolled_back")&&j.Candidate.SameContract(c){return false}}
  var first time.Time
  for _,i:=range s.Incidents{if i.ID==incident&&i.State=="waiting_evidence"&&i.Operation==c.Operation&&i.Path==c.Path&&i.Revision==base&&!c.CapturedAt.Before(i.First){first=i.First;break}}
  if first.IsZero(){return false}
@@ -158,6 +161,7 @@ func(s *State) EndPromotion(id,result,revision string,now time.Time)error{
  case "promoted","promotion_reconciled":
   if !hexDigest.MatchString(revision)||revision==j.Base{return errors.New("invalid active revision")}
   j.Active=revision;j.PromotedAt=now.UTC();s.updateJob(j,"promoted",result,now)
+  for k:=range s.Incidents{if s.Incidents[k].ID==j.Incident{s.Incidents[k].State="promoted";s.Incidents[k].Last=now.UTC();s.Incidents[k].Count=0}}
  case "resolved_no_change","quarantined":
   s.updateJob(j,result,result,now)
  default:return errors.New("invalid promotion result")
@@ -172,6 +176,9 @@ func(s *State) Monitor(id,revision string,rows []Observation,now time.Time)bool{
  for _,o:=range rows{
   if !o.Valid()||o.Revision!=j.Active||o.Operation!=j.Candidate.Operation||o.Path!=j.Candidate.Path||o.Document!=j.Candidate.Document||o.At.After(now)||!o.At.After(j.PromotedAt)||!o.At.After(j.MonitorLast){continue}
   if o.Kind=="schema_drift"{s.updateJob(j,"quarantined","post_promotion_schema_drift",now);return true}
+  if j.State=="promoted"&&oneOf(o.Kind,"semantic_unconfirmed","other","auth","rate_limit"){
+   j.MonitorCount=0;j.MonitorFirst=time.Time{};j.MonitorLast=o.At;changed=true;continue
+  }
   if o.Kind=="semantic_ok"&&j.State=="promoted"{
    if j.MonitorCount==0{j.MonitorFirst=o.At}
    j.MonitorLast=o.At;j.MonitorCount++;changed=true
@@ -185,7 +192,7 @@ func(s *State) Monitor(id,revision string,rows []Observation,now time.Time)bool{
 func(s *State) RollbackResult(id,revision string,ok bool,now time.Time)bool{
  j:=s.job(id)
  if j==nil||(j.State!="promoted"&&j.State!="stable")||j.Active!=revision{return false}
- if ok{s.updateJob(j,"rolled_back","confirmed_schema_drift",now)}else{s.Settings.Paused=true;s.updateJob(j,"quarantined","rollback_unconfirmed",now)}
+ if ok{s.updateJob(j,"rolled_back","confirmed_schema_drift",now);for k:=range s.Incidents{if s.Incidents[k].ID==j.Incident{s.Incidents[k].State="rolled_back";s.Incidents[k].Last=now.UTC()}}}else{s.Settings.Paused=true;s.updateJob(j,"quarantined","rollback_unconfirmed",now)}
  return true
 }
 func(s State) ValidJobs()bool{
