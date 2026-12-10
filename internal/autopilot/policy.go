@@ -20,11 +20,13 @@ type Settings struct {
  Enabled bool `json:"enabled"`
  Paused bool `json:"paused"`
  ReadRepair bool `json:"read_repair"`
+ DoctorConsent bool `json:"doctor_consent"`
  Threshold int `json:"threshold"`
  WindowMinutes int `json:"window_minutes"`
 }
 func Defaults() Settings { return Settings{Threshold:3,WindowMinutes:15} }
 func (s Settings) Validate() error {
+ if s.DoctorConsent&&!s.ReadRepair{return errors.New("Doctor consent requires read repair")}
  if s.ReadRepair&&!s.Enabled{return errors.New("read repair requires enabled Autopilot")}
  if s.Threshold<3 || s.Threshold>10 || s.WindowMinutes<5 || s.WindowMinutes>60 {
   return errors.New("threshold must be 3–10; window 5–60 minutes")
