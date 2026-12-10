@@ -480,3 +480,8 @@ The Windows capture script writes incremental reports and captures sanitized con
 The Protocol Center status response includes the compiled read `contracts` catalog and completed-capture `candidates` including `feature`, `requires_owned_media`, `response_shape_available`, and `ambiguous`. These are candidates for live semantic validation, not automatically trusted contracts.
 
 `POST /social/web/story-delete` (admin only, experimental) accepts `account_id`, `media_id`, `confirm:true`, and `experimental:true`. Exact active Story ownership is checked before a single native submission. Success response is `submitted_unverified` with `readback` (not_observed, still_visible or unavailable); do not retry an uncertain operation. The contract requires live validation.
+
+
+### Chatbot integration capability handshake
+
+`GET /app/integration-capabilities` requires a valid profile-scoped Bearer API key. An optional `X-GramRift-Profile` must match the key's profile. It returns only `schema_version: 1`, `profile_id`, `scope` and boolean `capabilities` for `send_text`, `send_media`, `typing`, `read_receipts` and `comment_dm`. These are derived from the same authorization rules as the write routes. No session, message, credential or upstream request is exposed. Use a `send` key for DM and presence, and a separate `comment` key for consented comment DMs. A client should separately call `GET /app/status` and compare the expected account ID; this handshake alone does not establish connectivity, delivery or live protocol compatibility.
