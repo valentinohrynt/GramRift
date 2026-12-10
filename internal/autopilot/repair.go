@@ -147,7 +147,7 @@ func(s *State) Finish(id string,attempt int,result string,now time.Time)error{
  case "ok":
   if j.Checks==0{j.FirstCheck=now.UTC()}
   j.Checks++;j.LastCheck=now.UTC();j.Next=now.Add(ProbeSpacing)
-  if j.Checks>=s.Settings.CanaryChecks()&&now.Sub(j.FirstCheck)>=s.Settings.CanaryWindow(){s.updateJob(j,"ready","three_spaced_semantic_checks",now)}else{s.updateJob(j,"canary","",now)}
+  if j.Checks>=s.Settings.CanaryChecks()&&now.Sub(j.FirstCheck)>=s.Settings.CanaryWindow(){s.updateJob(j,"ready","spaced_semantic_checks",now)}else if j.Attempts>=6{s.updateJob(j,"quarantined","attempt_budget_exhausted",now)}else{s.updateJob(j,"canary","",now)}
  case "blocked_auth","blocked_rate_limit":
   s.Settings.Paused=true;if result=="blocked_rate_limit"{s.ExtendRateBlock(now.Add(s.Settings.Cooldown()),now)};s.updateJob(j,result,result,now)
  case "waiting_fixture":
