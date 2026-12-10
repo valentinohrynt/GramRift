@@ -65,7 +65,7 @@ func repairMonitor(ctx context.Context,p *runtimeProfile,c *instagram.Client,db 
  }
  return nil
 }
-func repairStep(ctx context.Context,p *runtimeProfile,c *instagram.Client,db,global autopilot.Store,account string,rows []autopilot.Observation,now time.Time)error{
+func repairStep(ctx context.Context,p *runtimeProfile,c *instagram.Client,d *doctor,db,global autopilot.Store,account string,rows []autopilot.Observation,now time.Time)error{
  if !p.g.AutopilotCurrent(c,account){return nil}
  if e:=repairMonitor(ctx,p,c,db,account,rows,now);e!=nil{return e}
  s,e:=repairUpdate(ctx,db,account,func(x *autopilot.State)(bool,error){return x.Recover(now),nil})
@@ -79,6 +79,7 @@ func repairStep(ctx context.Context,p *runtimeProfile,c *instagram.Client,db,glo
   next,e:=db.Update(ctx,account,s.Revision,func(x *autopilot.State)(bool,error){return x.Plan(i.ID,v,base,now),nil})
   if e!=nil{return e};s=next
  }
+ if ran,e:=autopilotDoctorStep(ctx,p,c,d,db,global,account,s,now);ran||e!=nil{return e}
  for _,j:=range s.Jobs{
   switch j.State{case "candidate_ready","canary","retry_scheduled":default:continue}
   if now.Before(j.Next)||now.Before(s.NextProbe)||!p.g.AutopilotCurrent(c,account){continue}
