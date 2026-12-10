@@ -105,8 +105,9 @@ func(c *Client) queryReferer(ctx context.Context,id,name string,vars Object,refe
 func(c *Client) queryAtPath(ctx context.Context,id,name string,vars Object,referer,path string)(result Object,err error){
  c.mu.Lock();defer c.mu.Unlock()
  probe,_:=ctx.Value(adaptiveProbeKey{}).(bool)
+ layout:="";if probe{layout=probeReadLayout(ctx,name,path,id)}
  if !probe&&c.adaptive!=nil{
-  var revision string;id,vars,revision=c.adaptive.resolveReadTracked(name,path,id,vars)
+  var revision string;id,vars,revision,layout=c.adaptive.resolveReadContract(name,path,id,vars)
   if trace,ok:=ctx.Value(adaptiveReadTraceKey{}).(*adaptiveReadTrace);ok&&trace!=nil{*trace=adaptiveReadTrace{name,path,id,revision}}
   defer func(){c.adaptive.observeRevision(name,path,id,revision,err);c.adaptive.rollbackOnDriftRevision(name,path,id,revision,err)}()
  }
@@ -125,6 +126,7 @@ func(c *Client) queryAtPath(ctx context.Context,id,name string,vars Object,refer
  if Int(m["error"])==1357001||Int(m["error"])==1357004{c.tokens=nil;return nil,fmt.Errorf("%w: expired page token; retry only after inspecting the operation",ErrDrift)}
  if m["error"]!=nil||m["errors"]!=nil{if isSocialQuery(name)||adaptiveAllowed(name,path){return nil,withGraphQLDiagnostic(classifySocialGraphQLError(m),m,name,vars)};return nil,fmt.Errorf("%w: %s returned GraphQL errors",ErrDrift,name)}
  if Obj(m["data"])==nil{return nil,fmt.Errorf("%w: missing data",ErrDrift)}
+ if layout!=""{m,e=normalizeReadLayout(m,name,path,layout);if e!=nil{return nil,e}}
  c.s.LastValidatedAt=time.Now().UTC()
  return m,nil
 }
