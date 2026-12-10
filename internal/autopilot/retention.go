@@ -25,6 +25,7 @@ func(s *State) Compact(now time.Time)bool{
  }
  s.Jobs=jobs
  incidents:=map[string]bool{}
+ for _,p:=range s.Proposals{if p.Source!=nil{incidents[p.Source.Incident]=true}}
  for _,j:=range s.Jobs{incidents[j.Incident]=true}
  kept:=s.Incidents[:0]
  for _,i:=range s.Incidents{
