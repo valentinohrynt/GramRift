@@ -29,7 +29,7 @@ func(s *State) CaptureFinish(id string,attempt int,result string,now time.Time)b
   if !s.Settings.Enabled||s.Settings.Paused||!s.Settings.ReadRepair||!s.Settings.CaptureConsent||i.State!="waiting_evidence"{result="cancelled"}
   if !oneOf(result,"captured","pending_evidence","retry_scheduled","blocked_auth","blocked_rate_limit","cancelled"){return false}
   p.LeaseUntil=time.Time{};p.At=now.UTC()
-  if result=="blocked_auth"||result=="blocked_rate_limit"{s.Settings.Paused=true;i.State=result}
+  if result=="blocked_auth"||result=="blocked_rate_limit"{s.Settings.Paused=true;i.State=result;if result=="blocked_rate_limit"{s.ExtendRateBlock(now.Add(30*time.Minute),now)}}
   if result=="pending_evidence"||result=="retry_scheduled"{
    if p.Attempts>=3{result="exhausted"}else{p.Next=now.Add(30*time.Minute*time.Duration(1<<(p.Attempts-1)))}
   }
