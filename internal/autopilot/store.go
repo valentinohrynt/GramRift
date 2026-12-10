@@ -10,6 +10,7 @@ import (
 
 const Schema = "CREATE TABLE IF NOT EXISTS autopilot_state (account TEXT PRIMARY KEY, body TEXT NOT NULL)"
 const GlobalSchema = "CREATE TABLE IF NOT EXISTS autopilot_global_budget (kind TEXT PRIMARY KEY, next INTEGER NOT NULL)"
+const DoctorSchema = "CREATE TABLE IF NOT EXISTS autopilot_doctor_usage (at INTEGER PRIMARY KEY)"
 const maxStateBytes = 512 << 10
 
 // Store reuses the account's profile SQLite database. A single transactional
@@ -71,4 +72,14 @@ func(s Store) ReserveGlobal(ctx context.Context,kind string,now time.Time)(bool,
  switch kind{case "probe":spacing=5*time.Minute;case "capture":spacing=30*time.Minute;case "doctor":spacing=15*time.Minute;default:return false,errors.New("invalid budget kind")}
  res,e:=s.DB.ExecContext(ctx,"INSERT INTO autopilot_global_budget(kind,next) VALUES(?,?) ON CONFLICT(kind) DO UPDATE SET next=excluded.next WHERE autopilot_global_budget.next<=?",kind,now.Add(spacing).UnixMilli(),now.UnixMilli())
  if e!=nil{return false,e};n,e:=res.RowsAffected();return n==1,e
+}
+
+func(s Store) ReserveDoctor(ctx context.Context,limit int,now time.Time)(bool,error){
+ if limit<1||limit>1000{return false,errors.New("invalid Doctor daily limit")}
+ tx,e:=s.DB.BeginTx(ctx,nil);if e!=nil{return false,e};defer tx.Rollback()
+ if _,e=tx.ExecContext(ctx,"DELETE FROM autopilot_doctor_usage WHERE at<=?",now.Add(-24*time.Hour).UnixMilli());e!=nil{return false,e}
+ var count int;if e=tx.QueryRowContext(ctx,"SELECT COUNT(*) FROM autopilot_doctor_usage").Scan(&count);e!=nil{return false,e}
+ if count>=limit{return false,nil}
+ if _,e=tx.ExecContext(ctx,"INSERT INTO autopilot_doctor_usage(at) VALUES(?)",now.UnixMilli());e!=nil{return false,e}
+ if e=tx.Commit();e!=nil{return false,e};return true,nil
 }
