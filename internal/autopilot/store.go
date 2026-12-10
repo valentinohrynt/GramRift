@@ -69,7 +69,7 @@ func(s Store) Update(ctx context.Context,account string,expected uint64,fn func(
  // deployment-wide budget. A consumed reservation is never refunded on crash.
 func(s Store) ReserveGlobal(ctx context.Context,kind string,now time.Time)(bool,error){
  var spacing time.Duration
- switch kind{case "probe":spacing=5*time.Minute;case "capture":spacing=30*time.Minute;case "doctor":spacing=15*time.Minute;case "github":spacing=30*time.Minute;default:return false,errors.New("invalid budget kind")}
+ switch kind{case "probe":spacing=5*time.Minute;case "capture":spacing=30*time.Minute;case "doctor":spacing=15*time.Minute;case "github","registry":spacing=30*time.Minute;default:return false,errors.New("invalid budget kind")}
  res,e:=s.DB.ExecContext(ctx,"INSERT INTO autopilot_global_budget(kind,next) VALUES(?,?) ON CONFLICT(kind) DO UPDATE SET next=excluded.next WHERE autopilot_global_budget.next<=?",kind,now.Add(spacing).UnixMilli(),now.UnixMilli())
  if e!=nil{return false,e};n,e:=res.RowsAffected();return n==1,e
 }
@@ -87,7 +87,7 @@ func(s Store) ReserveDoctor(ctx context.Context,limit int,now time.Time)(bool,er
 // DeferGlobal extends the existing durable shared budget after an upstream
 // outage or throttle. It never shortens an existing reservation.
 func(s Store) DeferGlobal(ctx context.Context,kind string,until time.Time)error{
- switch kind{case "probe","capture","doctor","github":default:return errors.New("invalid budget kind")}
+ switch kind{case "probe","capture","doctor","github","registry":default:return errors.New("invalid budget kind")}
  if until.IsZero(){return errors.New("invalid cooldown")}
  _,e:=s.DB.ExecContext(ctx,"INSERT INTO autopilot_global_budget(kind,next) VALUES(?,?) ON CONFLICT(kind) DO UPDATE SET next=MAX(autopilot_global_budget.next,excluded.next)",kind,until.UnixMilli())
  return e

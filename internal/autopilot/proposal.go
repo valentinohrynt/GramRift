@@ -76,7 +76,7 @@ func(s *State) ProposalPlan(now time.Time)bool{
  if !s.Settings.Enabled||s.Settings.Paused||!s.Settings.ReadRepair||!s.Settings.GithubConsent||s.ResourceBlock!=""{return false}
  changed:=false
  for _,j:=range s.Jobs{
-  if j.State!="stable"||j.Validator!=ValidatorVersion||len(s.Proposals)>=MaxProposals{continue}
+  if j.State!="stable"||j.Candidate.SharedCommit!=""||j.Validator!=ValidatorVersion||len(s.Proposals)>=MaxProposals{continue}
   found:=false;for _,p:=range s.Proposals{if p.ID==j.Digest||p.Candidate.SameContract(j.Candidate){found=true;break}}
   if found{continue}
   p:=Proposal{ID:j.Digest,Job:j.ID,Candidate:j.Candidate,Validator:j.Validator,PayloadVersion:4,State:"pending",Created:now.UTC(),Updated:now.UTC()}

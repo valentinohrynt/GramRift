@@ -24,12 +24,13 @@ func repairResult(e error)string{
  default:return "retry"
  }
 }
-func repairCandidate(p *runtimeProfile,account,operation,path string,now time.Time)(autopilot.Candidate,bool){
+func repairCandidate(p *runtimeProfile,account,operation,path string,now time.Time,shared ...bool)(autopilot.Candidate,bool){
  var best autopilot.Candidate;found:=false
  for _,read:=range []func()(instagram.WebCaptureReport,error){
   func()(instagram.WebCaptureReport,error){return instagram.ReadWebCapture(p.dir,account)},
   func()(instagram.WebCaptureReport,error){return instagram.ReadAutopilotCapture(p.dir,account,operation,path)},
  }{report,e:=read();if e!=nil{continue};v,ok:=report.AutopilotCandidate(operation,path,now);if ok&&(!found||v.CapturedAt.After(best.CapturedAt)){best=v;found=true}}
+ if len(shared)>0&&shared[0]{if v,ok:=sharedProtocolCandidate(p,account,operation,path,now);ok&&(!found||v.CapturedAt.After(best.CapturedAt)){best=v;found=true}}
  return best,found
 }
 func repairDrift(j autopilot.RepairJob,rows []autopilot.Observation,now time.Time)bool{
@@ -83,7 +84,7 @@ func repairStep(ctx context.Context,p *runtimeProfile,c *instagram.Client,d *doc
   if i.State!="waiting_evidence"||!autopilot.RepairAllowed(i.Operation,i.Path){continue}
   base:=c.AutopilotRevision(i.Operation,i.Path)
   if base==""||base!=i.Revision{continue}
-  v,ok:=repairCandidate(p,account,i.Operation,i.Path,now)
+  v,ok:=repairCandidate(p,account,i.Operation,i.Path,now,s.Settings.GithubConsent)
   if !ok||v.CapturedAt.Before(i.First)||c.AutopilotActive(v.Operation,v.Path,v.Document,v.Flags,v.ResponseLayout){continue}
   next,e:=db.Update(ctx,account,s.Revision,func(x *autopilot.State)(bool,error){return x.Plan(i.ID,v,base,now),nil})
   if e!=nil{return e};s=next
@@ -93,7 +94,7 @@ func repairStep(ctx context.Context,p *runtimeProfile,c *instagram.Client,d *doc
   switch j.State{case "candidate_ready","canary","retry_scheduled":default:continue}
   if now.Before(j.Next)||now.Before(s.NextProbe)||!p.g.AutopilotCurrent(c,account){continue}
   v:=j.Candidate
-  fresh,ok:=repairCandidate(p,account,v.Operation,v.Path,now)
+  fresh,ok:=repairCandidate(p,account,v.Operation,v.Path,now,s.Settings.GithubConsent)
   if !ok||fresh.Digest()!=j.Digest||c.AutopilotRevision(v.Operation,v.Path)!=j.Base{
    _,e=db.Update(ctx,account,s.Revision,func(x *autopilot.State)(bool,error){return x.CancelJob(j.ID,now),nil});return e
   }
@@ -122,7 +123,8 @@ func repairPromote(ctx context.Context,p *runtimeProfile,c *instagram.Client,db 
  autopilotControlMu.Lock();defer autopilotControlMu.Unlock()
  now:=time.Now().UTC()
  if ctx.Err()!=nil||!p.g.AutopilotCurrent(c,account){return ctx.Err()}
- fresh,ok:=repairCandidate(p,account,j.Candidate.Operation,j.Candidate.Path,now)
+ state,e:=db.Read(ctx,account);if e!=nil{return e}
+ fresh,ok:=repairCandidate(p,account,j.Candidate.Operation,j.Candidate.Path,now,state.Settings.GithubConsent)
  if !ok||fresh.Digest()!=j.Digest{return nil}
  // Commit intent BEFORE touching registry; a crash after activation is
  // reconciled on restart from the exact persisted candidate and base.

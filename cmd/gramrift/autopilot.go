@@ -61,6 +61,7 @@ func autopilotSweep(ctx context.Context,p *runtimeProfile,d *doctor,gh *autopilo
  }
  if !state.Settings.Enabled||state.Settings.Paused||!state.Settings.ReadRepair{return nil}
  if state.ResourceBlock!=""{return repairMonitor(ctx,p,c,db,account,rows,now)}
+ if state.Settings.GithubConsent&&gh.Configured(){syncSharedProtocols(ctx,p,c,gh,global,account,state,now)}
  if e=repairStep(ctx,p,c,d,db,global,account,rows,now);e!=nil{return e}
  return autopilotGithubStep(ctx,p,c,gh,db,global,account,time.Now().UTC())
 }
@@ -140,7 +141,7 @@ func autopilotEvidence(p *runtimeProfile,account string,s autopilot.State,now ti
  manual:=e==nil&&report.Complete&&!report.At.After(now)&&!report.At.Before(now.Add(-24*time.Hour))
  for _,i:=range s.Incidents{
   if i.State!="waiting_evidence"{continue}
-  if v,ok:=repairCandidate(p,account,i.Operation,i.Path,now);ok&&!v.CapturedAt.Before(i.First){
+  if v,ok:=repairCandidate(p,account,i.Operation,i.Path,now,s.Settings.GithubConsent);ok&&!v.CapturedAt.Before(i.First){
    out=append(out,map[string]any{"incident":i.ID,"operation":v.Operation,"path":v.Path,"doc_id":v.Document,"capture_at":v.CapturedAt,"evidence_digest":v.Digest(),"state":"pending_semantic_validation"});continue
   }
   if !manual||report.At.Before(i.First){continue}

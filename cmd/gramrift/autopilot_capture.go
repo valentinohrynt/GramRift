@@ -23,7 +23,7 @@ func autopilotCaptureStep(ctx context.Context,p *runtimeProfile,c *instagram.Cli
  for _,i:=range s.Incidents{
   if i.State!="waiting_evidence"||i.Capture.Attempts>=3||now.Before(i.Capture.Next)||!p.g.AutopilotCurrent(c,account){continue}
   base:=c.AutopilotRevision(i.Operation,i.Path);if base==""||base!=i.Revision{continue}
-  if v,ok:=repairCandidate(p,account,i.Operation,i.Path,now);ok&&!v.CapturedAt.Before(i.First){continue}
+  if v,ok:=repairCandidate(p,account,i.Operation,i.Path,now,s.Settings.GithubConsent);ok&&!v.CapturedAt.Before(i.First){continue}
   reserved,e:=global.ReserveGlobal(ctx,"capture",now);if e!=nil||!reserved{return e}
   claimed:=false
   _,e=db.Update(ctx,account,s.Revision,func(x *autopilot.State)(bool,error){claimed=x.CaptureClaim(i.ID,base,now);return claimed,nil})

@@ -103,7 +103,7 @@ func(a *AdaptiveRegistry) resolveReadContract(name,path,id string,vars Object)(s
  if a==nil{return id,vars,"",""};a.mu.Lock();defer a.mu.Unlock()
  revision:="";if autopilot.RepairAllowed(name,path){revision=a.revisionLocked(name,path)}
  if v,ok:=a.data.Active[adaptiveKey(name,path)];ok{return v.Document,mergePostFlags(name,vars,v.ReadFlags),revision,v.ResponseLayout}
- return id,vars,revision,""
+ return id,mergePostFlags(name,vars,autopilot.BaselineFlags(name,path,id)),revision,""
 }
 func(a *AdaptiveRegistry) activeDocument(name,path string)string{
  if a==nil{return ""};a.mu.Lock();defer a.mu.Unlock()
@@ -341,6 +341,7 @@ func(a *AdaptiveRegistry) revisionLocked(operation,path string)string{
 }
 func adaptiveRevision(operation,path string,v AdaptiveDocument,ok bool)string{
  baseline:=adaptiveBaseline(operation);if operation==profileReelsProfile.Name&&path==profileReelsProfile.Path{baseline=profileReelsProfile.Document}
+ if flags:=autopilot.BaselineFlags(operation,path,baseline);len(flags)>0{b,_:=json.Marshal(flags);h:=sha256.Sum256(b);baseline+=":"+hex.EncodeToString(h[:])}
  b,_:=json.Marshal(struct{Operation,Path,Baseline string;Validator int;Active bool;Document AdaptiveDocument}{operation,path,baseline,autopilot.ValidatorVersion,ok,v})
  h:=sha256.Sum256(b);return hex.EncodeToString(h[:])
 }

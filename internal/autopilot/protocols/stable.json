@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "validator_version": 1,
+  "contracts": [
+    {
+      "operation": "PolarisProfilePostsQuery",
+      "path": "/api/graphql",
+      "doc_id": "29255230140785580",
+      "published": false
+    },
+    {
+      "operation": "PolarisProfilePostsTabContentQuery_connection",
+      "path": "/graphql/query",
+      "doc_id": "29240983615539641",
+      "published": false
+    },
+    {
+      "operation": "PolarisProfileReelsTabContentQuery",
+      "path": "/graphql/query",
+      "doc_id": "26909206778772295",
+      "published": false
+    }
+  ]
+}

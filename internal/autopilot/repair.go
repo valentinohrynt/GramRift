@@ -32,8 +32,10 @@ type Candidate struct{
  CapturedAt time.Time `json:"captured_at"`
  StructureHash string `json:"structure_hash,omitempty"`
  ResponseLayout string `json:"response_layout,omitempty"`
+ SharedCommit string `json:"shared_commit,omitempty"`
 }
 func(c Candidate) Valid(now time.Time)bool{
+ if c.SharedCommit!=""&&(!gitSHA.MatchString(c.SharedCommit)||c.StructureHash==""){return false}
  if c.StructureHash!=""&&!hexDigest.MatchString(c.StructureHash){return false}
  if !LayoutAllowed(c.Operation,c.Path,c.ResponseLayout)||c.ResponseLayout!=""&&c.StructureHash==""{return false}
  if !RepairAllowed(c.Operation,c.Path)||!documentPattern.MatchString(c.Document)||c.CapturedAt.IsZero()||c.CapturedAt.After(now)||now.Sub(c.CapturedAt)>EvidenceLifetime||len(c.Flags)>24{return false}

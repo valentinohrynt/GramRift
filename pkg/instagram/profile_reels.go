@@ -4,13 +4,14 @@ import (
  "context"
  "errors"
  "strings"
+ "github.com/valentinohrynt/GramRift/internal/autopilot"
 )
 
 // Historical read-only reference (2026-06-21): parser-PC
 // docs/INSTAGRAM-API-RESEARCH.md and InstagramCometGraphql.ts.
 // The document and response connection are documented; the variable
 // template is provisional and must pass live semantic validation.
-var profileReelsProfile=socialReadProfile{"26909206778772295","PolarisProfileReelsTabContentQuery","/graphql/query"}
+var profileReelsProfile=socialReadProfile{autopilot.BaselineDocument("PolarisProfileReelsTabContentQuery","/graphql/query"),"PolarisProfileReelsTabContentQuery","/graphql/query"}
 func profileReelsVariables(username,cursor string)Object{
  var after any;if cursor!=""{after=cursor}
  return Object{"username":username,"after":after,"first":12,"data":Object{"count":12}}

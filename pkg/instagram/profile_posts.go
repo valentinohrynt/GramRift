@@ -4,14 +4,15 @@ import (
  "context"
  "fmt"
  "strings"
+ "github.com/valentinohrynt/GramRift/internal/autopilot"
 )
 
 // Observed authenticated web profile-grid pagination contract, reported in
 // OpenCLI issue #2456 (2026-10-04). No alternate session or device identity.
-var profilePostsProfile=socialReadProfile{"29240983615539641","PolarisProfilePostsTabContentQuery_connection","/graphql/query"}
+var profilePostsProfile=socialReadProfile{autopilot.BaselineDocument("PolarisProfilePostsTabContentQuery_connection","/graphql/query"),"PolarisProfilePostsTabContentQuery_connection","/graphql/query"}
 // Observed in completed feed capture 1796832445106. Initial grid and
 // cursor pagination use distinct operation contracts, not interchangeable IDs.
-var profileInitialPostsProfile=socialReadProfile{"29255230140785580","PolarisProfilePostsQuery","/api/graphql"}
+var profileInitialPostsProfile=socialReadProfile{autopilot.BaselineDocument("PolarisProfilePostsQuery","/api/graphql"),"PolarisProfilePostsQuery","/api/graphql"}
 func profileInitialPostsVariables(username string)Object{return Object{"username":username,"data":Object{"count":12,"include_reel_media_seen_timestamp":true,"include_relationship_info":true,"latest_besties_reel_media":true,"latest_reel_media":true}}}
 
 func profilePostsVariables(username,cursor string)Object{
