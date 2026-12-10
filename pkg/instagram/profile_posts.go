@@ -37,13 +37,15 @@ func(c *Client) profilePosts(ctx context.Context,target,cursor string)(Object,er
  trace:=&adaptiveReadTrace{};readCtx:=context.WithValue(ctx,adaptiveReadTraceKey{},trace)
  raw,e:=c.socialQuery(readCtx,p,vars,Origin+"/"+username+"/");if e!=nil{return nil,e}
  if c.Session().AccountID!=account{return nil,ErrAuth}
- out,e:=decodeProfilePosts(raw,username,owner,cursor);c.observeReadDecode(p.Name,p.Path,e);if owner==account&&e==nil&&len(out["items"].([]any))>0&&checkAutopilotPage(raw,out,"xdt_api__v1__feed__user_timeline_graphql_connection")==nil{c.recordOwnAutopilotRead(trace,e)};if e==nil{c.rememberMedia(out,account)};return out,e
+ out,e:=decodeProfilePosts(raw,username,owner,cursor);c.observeReadDecode(p.Name,p.Path,e);if owner==account{if e!=nil{c.recordOwnAutopilotRead(trace,e)}else if len(out["items"].([]any))>0&&checkAutopilotPage(raw,out,"xdt_api__v1__feed__user_timeline_graphql_connection")==nil{c.recordOwnAutopilotRead(trace,nil)}};if e==nil{c.rememberMedia(out,account)};return out,e
 }
+
+var errOwnReadShape=fmt.Errorf("%w: owned read response connection or page info missing",ErrDrift)
 
 func decodeProfilePosts(raw Object,username,owner,cursor string)(Object,error){
  root:=Obj(Obj(raw["data"])["xdt_api__v1__feed__user_timeline_graphql_connection"])
- edges,ok:=root["edges"].([]any);if !ok{return nil,fmt.Errorf("%w: profile posts connection missing",ErrDrift)}
- page:=Obj(root["page_info"]);more,ok:=page["has_next_page"].(bool);if !ok{return nil,fmt.Errorf("%w: profile posts page info missing",ErrDrift)}
+ edges,ok:=root["edges"].([]any);if !ok{return nil,errOwnReadShape}
+ page:=Obj(root["page_info"]);more,ok:=page["has_next_page"].(bool);if !ok{return nil,errOwnReadShape}
  items:=[]any{};seen:=map[string]bool{}
  if len(edges)>100{return nil,ErrDrift}
  for _,edge:=range edges{
