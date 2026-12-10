@@ -49,11 +49,11 @@ func(p Proposal) Valid()bool{
  return p.PR>=0
 }
 func(s *State) ProposalPlan(now time.Time)bool{
- if !s.Settings.Enabled||s.Settings.Paused||!s.Settings.ReadRepair||!s.Settings.GithubConsent{return false}
+ if !s.Settings.Enabled||s.Settings.Paused||!s.Settings.ReadRepair||!s.Settings.GithubConsent||s.ResourceBlock!=""{return false}
  changed:=false
  for _,j:=range s.Jobs{
   if j.State!="stable"||j.Validator!=ValidatorVersion||len(s.Proposals)>=MaxProposals{continue}
-  found:=false;for _,p:=range s.Proposals{if p.ID==j.Digest{found=true;break}}
+  found:=false;for _,p:=range s.Proposals{if p.ID==j.Digest||p.Candidate.SameContract(j.Candidate){found=true;break}}
   if found{continue}
   p:=Proposal{ID:j.Digest,Job:j.ID,Candidate:j.Candidate,Validator:j.Validator,State:"pending",Created:now.UTC(),Updated:now.UTC()}
   if !p.Valid(){continue};s.Proposals=append(s.Proposals,p);s.Revision++;s.addAudit(j.Incident,"github_proposal_pending",now);changed=true
@@ -63,7 +63,7 @@ func(s *State) ProposalPlan(now time.Time)bool{
 func(s *State) proposal(id string)*Proposal{for i:=range s.Proposals{if s.Proposals[i].ID==id{return &s.Proposals[i]}};return nil}
 func(s *State) ProposalClaim(id string,now time.Time)bool{
  p:=s.proposal(id)
- if p==nil||!s.Settings.Enabled||s.Settings.Paused||!s.Settings.ReadRepair||!s.Settings.GithubConsent||now.Before(p.Next)||p.Attempts>=3||!oneOf(p.State,"pending","retry_scheduled"){return false}
+ if p==nil||!s.Settings.Enabled||s.Settings.Paused||!s.Settings.ReadRepair||!s.Settings.GithubConsent||s.ResourceBlock!=""||now.Before(p.Next)||p.Attempts>=3||!oneOf(p.State,"pending","retry_scheduled"){return false}
  j:=s.job(p.Job);if j==nil||j.State!="stable"||j.Digest!=p.ID{return false}
  p.Attempts++;p.State="sending";p.Lease=now.Add(LeaseDuration);p.Updated=now.UTC();s.Revision++;s.addAudit(j.Incident,"github_proposal_sending",now);return true
 }
