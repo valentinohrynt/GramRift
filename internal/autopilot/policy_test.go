@@ -40,6 +40,7 @@ func TestScopeAndAuthThrottle(t *testing.T){
   if s.Apply(t0.Add(2*time.Minute),rows){t.Fatal("paused processed events")}
   c:=s.Settings;c.Paused=false
   now:=t0.Add(2*time.Minute)
+  if kind=="rate_limit"{if e:=s.Configure(s.Revision,c,now);e==nil{t.Fatal("premature rate-limit resume")};now=s.RateBlockedUntil}
   if e:=s.Configure(s.Revision,c,now);e!=nil{t.Fatal(e)}
   if s.Apply(now,rows){t.Fatal("old observations after resume")}
   if !s.Apply(now.Add(time.Minute),[]Observation{fixture(now.Add(time.Second),"schema_drift")})||s.Incidents[0].Count!=1{t.Fatal(s)}
