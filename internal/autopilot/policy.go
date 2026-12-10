@@ -19,11 +19,13 @@ const MaxObservations = 128
 type Settings struct {
  Enabled bool `json:"enabled"`
  Paused bool `json:"paused"`
+ ReadRepair bool `json:"read_repair"`
  Threshold int `json:"threshold"`
  WindowMinutes int `json:"window_minutes"`
 }
 func Defaults() Settings { return Settings{Threshold:3,WindowMinutes:15} }
 func (s Settings) Validate() error {
+ if s.ReadRepair&&!s.Enabled{return errors.New("read repair requires enabled Autopilot")}
  if s.Threshold<3 || s.Threshold>10 || s.WindowMinutes<5 || s.WindowMinutes>60 {
   return errors.New("threshold must be 3–10; window 5–60 minutes")
  }
@@ -66,6 +68,8 @@ type State struct {
  Cursor time.Time `json:"cursor"`
  Incidents []Incident `json:"incidents"`
  Audit []Audit `json:"audit"`
+ Jobs []RepairJob `json:"jobs,omitempty"`
+ NextProbe time.Time `json:"next_probe,omitempty"`
 }
 func New() State {return State{Version:Version,Settings:Defaults(),Incidents:[]Incident{},Audit:[]Audit{}}}
 func(s *State) addAudit(id,action string,now time.Time){
@@ -77,6 +81,7 @@ func(s *State) Configure(expected uint64,c Settings,now time.Time)error{
  if e:=c.Validate();e!=nil{return e}
  if s.Settings==c{return nil}
  s.Settings=c
+ if !c.Enabled||c.Paused||!c.ReadRepair{for i:=range s.Jobs{j:=&s.Jobs[i];if activeJob(j.State)&&j.State!="promoting"{j.LeaseUntil=time.Time{};s.updateJob(j,"cancelled","settings_changed",now)}}}
  // Do not retroactively act on observations made before consent or while paused.
  s.Cursor=now.UTC()
  // An interrupted streak must never count toward a later incident.
