@@ -17,7 +17,7 @@ func TestAutopilotManifestMatchesCaptureFlows(t *testing.T){
  for _,flow:=range expected{if !seen[flow]{t.Fatal("missing",flow)}}
 }
 func TestAutopilotNotAccessibleToRestrictedCredentials(t *testing.T){
- for _,path:=range []string{"/app/autopilot","/app/autopilot/settings","/app/autopilot/incidents","/app/autopilot/incidents/fixture","/app/autopilot/audit","/app/autopilot/pause","/app/autopilot/resume","/app/autopilot/run","/app/autopilot/jobs/fixture/cancel","/app/autopilot/jobs/fixture/rollback"}{
+ for _,path:=range []string{"/app/autopilot","/app/autopilot/settings","/app/autopilot/incidents","/app/autopilot/incidents/fixture","/app/autopilot/audit","/app/autopilot/pause","/app/autopilot/resume","/app/autopilot/run","/app/autopilot/jobs/fixture/cancel","/app/autopilot/jobs/fixture/rollback","/app/autopilot/operations","/app/autopilot/fixtures","/app/autopilot/fixtures/fixture/transition"}{
   for _,method:=range []string{http.MethodGet,http.MethodPut,http.MethodPost}{
    r:=httptest.NewRequest(method,path,nil)
    for _,scope:=range []string{"send","read","comment","social"}{if keyAllowed(appKey{Scope:scope},r){t.Fatal("API key unexpectedly authorized",scope,path,method)}}
