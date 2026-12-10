@@ -76,6 +76,7 @@ func openProfiles(ctx context.Context,dir string,settings *SettingsManager,g *ga
  return p,nil
 }
 func(p *profileManager) open(id,path string,c profileConfig)(*runtimeProfile,error){
+ _=instagram.CleanupAutopilotTemps(path)
  s,e:=store.Open(filepath.Join(path,"gateway.db"));if e!=nil{return nil,e}
  g:=gateway.New(p.root,path,p.settings.Get().Chrome,c.URL,s)
  v:=&runtimeProfile{id:id,dir:path,g:g,s:s,config:c};p.profiles[id]=v
