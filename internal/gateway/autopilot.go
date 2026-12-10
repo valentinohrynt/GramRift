@@ -3,6 +3,7 @@ package gateway
 import (
  "context"
  "errors"
+ "time"
 
  "github.com/valentinohrynt/GramRift/internal/autopilot"
  "github.com/valentinohrynt/GramRift/pkg/instagram"
@@ -48,4 +49,17 @@ func(g *Gateway) AutopilotCapture(ctx context.Context,c *instagram.Client,accoun
  if !g.AutopilotCurrent(c,account){return instagram.ErrAuth}
  if c.AutopilotRevision(op,path)!=base{return instagram.ErrDrift}
  return e
+}
+
+func(g *Gateway) ReviewCapturedDocument(ctx context.Context,account,operation,path,doc,ownMedia string)(instagram.ReadReviewReceipt,error){
+ c,e:=g.Client();if e!=nil{return instagram.ReadReviewReceipt{},e}
+ work,done,e:=g.beginAutopilot(ctx,c,account);if e!=nil{return instagram.ReadReviewReceipt{},e};defer done()
+ if c.RateLimitUntil().After(time.Now()){return instagram.ReadReviewReceipt{},instagram.ErrRate}
+ g.mu.RLock();dir:=g.dir;g.mu.RUnlock()
+ report,e:=instagram.ReadWebCapture(dir,account);if e!=nil{return instagram.ReadReviewReceipt{},instagram.ErrDrift}
+ candidate,ok:=report.FreshReadReviewEvidence(operation,path,time.Now().UTC())
+ if !ok||candidate.Document!=doc{return instagram.ReadReviewReceipt{},instagram.ErrDrift}
+ receipt,e:=c.ReviewCapturedRead(work,account,candidate,ownMedia)
+ if !g.AutopilotCurrent(c,account){return instagram.ReadReviewReceipt{},instagram.ErrAuth}
+ return receipt,e
 }
