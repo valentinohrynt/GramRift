@@ -32,7 +32,7 @@ func(k *keyStore) match(token string)(appKey,bool){
 }
 func keyAllowed(a appKey,r *http.Request)bool{
  p:=r.URL.Path;if path.Clean(p)!=p||strings.Contains(p,"\\"){return false};path:=p
- if r.Method=="GET"{if strings.HasPrefix(path,"/social/commerce/comments/")||strings.HasPrefix(path,"/social/web-commerce/comments/"){return true};if strings.HasPrefix(path,"/social/web/")||strings.HasPrefix(path,"/social/shared/")||strings.HasPrefix(path,"/social/meta/")||path=="/social/capabilities"||path=="/social/publisher/jobs"&&a.Scope=="social"{return true};switch path{case "/app/status","/app/info","/app/events","/app/event-feed","/chats","/chats/page","/api/v1/status","/api/v1/inbox","/api/v1/events":return true};return strings.HasPrefix(path,"/media/")||strings.HasPrefix(path,"/messages/")||strings.HasPrefix(path,"/chat/")&&(strings.HasSuffix(path,"/messages")||strings.HasSuffix(path,"/history"))||strings.HasPrefix(path,"/api/v1/threads/")}
+ if r.Method=="GET"{if strings.HasPrefix(path,"/social/commerce/comments/")||strings.HasPrefix(path,"/social/web-commerce/comments/"){return true};if strings.HasPrefix(path,"/social/web/")||strings.HasPrefix(path,"/social/shared/")||strings.HasPrefix(path,"/social/meta/")||path=="/social/capabilities"||path=="/social/publisher/jobs"&&a.Scope=="social"{return true};switch path{case "/app/integration-capabilities","/app/status","/app/info","/app/events","/app/event-feed","/chats","/chats/page","/api/v1/status","/api/v1/inbox","/api/v1/events":return true};return strings.HasPrefix(path,"/media/")||strings.HasPrefix(path,"/messages/")||strings.HasPrefix(path,"/chat/")&&(strings.HasSuffix(path,"/messages")||strings.HasSuffix(path,"/history"))||strings.HasPrefix(path,"/api/v1/threads/")}
  if r.Method=="POST"&&a.Scope=="social"{if strings.HasPrefix(path,"/social/web-commerce/comments/")&&strings.HasSuffix(path,"/dm"){return true};if strings.HasPrefix(path,"/social/commerce/comments/")&&strings.HasSuffix(path,"/private-reply"){return true};switch path{case "/social/web/action","/social/web/story-browser-action","/social/web/call-browser","/social/web/call-browser/stop","/social/web/note-action","/social/web/collection-action","/social/web/sticker-send","/social/web/publish-photo","/social/web/publish-resolve","/social/web/publish-cancel","/social/meta/comment","/social/publisher/jobs":return true};return strings.HasPrefix(path,"/social/publisher/jobs/")&&strings.HasSuffix(path,"/action")}
  if r.Method=="POST"&&a.Scope=="comment"{return strings.HasPrefix(path,"/social/web-commerce/comments/")&&strings.HasSuffix(path,"/dm")}
  if r.Method=="POST"&&a.Scope=="send"{switch path{case "/send/message","/send/media","/api/v1/messages/text","/chat/read","/chat/typing":return true}}
@@ -45,5 +45,18 @@ func(k *keyStore) middleware(next http.Handler,accounts []credentials)http.Handl
  // Scope and profile are server-enforced, and mutation origin checks remain in effect.
  if !sameOrigin(r)||!keyAllowed(a,r){fail(w,403,"API key scope denied");return}
  if id:=r.Header.Get("X-GramRift-Profile");id!=""&&id!=a.Profile{fail(w,403,"API key profile denied");return}
+ if r.Method=="GET"&&r.URL.Path=="/app/integration-capabilities"{
+  w.Header().Set("Cache-Control","no-store")
+  write(w,200,map[string]any{"schema_version":1,"profile_id":a.Profile,"scope":a.Scope,"capabilities":chatbotCapabilities(a)});return
+ }
  r=r.Clone(r.Context());r.Header.Set("X-GramRift-Profile",a.Profile);next.ServeHTTP(w,r)
 })}
+
+// Derive advertised write capabilities from the same policy used at request time.
+func chatbotCapabilities(a appKey) map[string]bool {
+ out:=map[string]bool{}
+ for name,p:=range map[string]string{"send_text":"/send/message","send_media":"/send/media","typing":"/chat/typing","read_receipts":"/chat/read","comment_dm":"/social/web-commerce/comments/123/dm"}{
+  r,e:=http.NewRequest(http.MethodPost,p,nil);out[name]=e==nil&&keyAllowed(a,r)
+ }
+ return out
+}
