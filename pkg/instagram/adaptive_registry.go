@@ -119,8 +119,7 @@ func(a *AdaptiveRegistry) observeRevision(name,path,id,revision string,e error){
  default:v.Failed++;v.State="transport_or_other"}
  a.health[k]=v
  if adaptiveAllowed(name,path)&&e!=nil{
-  kind:="other"
-  switch{case errors.Is(e,ErrAuth):kind="auth";case errors.Is(e,ErrRate):kind="rate_limit";case storySchemaFallback(e):kind="schema_drift"}
+  kind:=ClassifyAutopilotError(e,false)
   a.appendAutopilotObservation(name,path,id,kind,revision)
  }
 }
@@ -133,8 +132,9 @@ func(a *AdaptiveRegistry) observeSemantic(name,path string,e error){
  a.health[k]=v
  // Generic decoder failures can be identity mismatches or incomplete data;
  // only explicit schema errors are eligible for incident detection.
- kind:="semantic_unconfirmed"
- switch{case e==nil:kind="semantic_ok";case errors.Is(e,ErrAuth):kind="auth";case errors.Is(e,ErrRate):kind="rate_limit";case storySchemaFallback(e):kind="schema_drift"}
+ kind:=ClassifyAutopilotError(e,true)
+ // Exact own-account decoder drift is recorded separately with its revision.
+ if errors.Is(e,errOwnReadShape){kind="semantic_unconfirmed"}
  a.appendAutopilotObservation(name,path,v.Document,kind)
 }
 func(c *Client) observeReadDecode(operation,path string,e error){
