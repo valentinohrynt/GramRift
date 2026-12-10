@@ -51,16 +51,18 @@ func (m MediaIdentity) target()validationPostTarget{
 }
 // Bounded live profile scan. Stop on a match, rate/auth error, repeated
 // cursor or end of pages. A negative observation does not prove deletion.
-func(c *Client) findOwnProfileIdentity(ctx context.Context,account,pk,code string)(MediaIdentity,error){
+func(c *Client) findOwnProfileIdentity(ctx context.Context,account,pk,code string)(MediaIdentity,error){return c.findOwnMediaIdentity(ctx,account,pk,code,"")}
+func(c *Client) findOwnMediaIdentity(ctx context.Context,account,pk,code,kind string)(MediaIdentity,error){
  if !ValidThreadID(account)||c.Session().AccountID!=account{return MediaIdentity{},ErrAuth}
  cursor:="";seen:=map[string]bool{}
  for page:=0;page<3;page++{
-  raw,e:=c.profilePosts(ctx,account,cursor);if e!=nil{return MediaIdentity{},e}
+  var raw Object;var e error
+  if kind=="reel"{raw,e=c.profileReels(ctx,account,cursor)}else{raw,e=c.profilePosts(ctx,account,cursor)};if e!=nil{return MediaIdentity{},e}
   if c.Session().AccountID!=account{return MediaIdentity{},ErrAuth}
   rows,ok:=raw["items"].([]any);if !ok{return MediaIdentity{},ErrDrift}
   for _,r:=range rows{
    v:=Obj(r);if mediaRestricted(v){continue};m,e:=mediaIdentity(v);if e!=nil{return MediaIdentity{},e}
-   if m.Owner==account&&(pk==""||m.PK==pk)&&(code==""||m.Code==code)&&m.Code!=""{return m,nil}
+   if m.Owner==account&&(pk==""||m.PK==pk)&&(code==""||m.Code==code)&&(kind==""||m.Kind==kind)&&m.Code!=""{return m,nil}
   }
   cursor=Str(raw["next_max_id"]);if cursor==""{break}
   if seen[cursor]{return MediaIdentity{},ErrDrift};seen[cursor]=true

@@ -20,7 +20,7 @@ func(c *Client) VerifyPublishedWeb(ctx context.Context,kind,id string,observedCo
   // The own-profile grid is an independently usable read contract.
   // A matching media ID and owner are sufficient positive evidence;
   // absence on this bounded page is never evidence of deletion.
-  identity,readErr:=c.findOwnProfileIdentity(ctx,account,pk,"")
+  identity,readErr:=c.findOwnMediaIdentity(ctx,account,pk,"",kind)
   if c.Session().AccountID!=account{return nil,ErrAuth}
   if readErr==nil&&(kind!="reel"||identity.Kind=="reel"){
    result:=pendingPublication(kind,pk,account,"")
@@ -64,7 +64,7 @@ func publishedReadback(raw Object,kind,pk,account string)Object{
 func(c *Client) OwnedDeletionTarget(ctx context.Context,kind,id string)(string,error){
  switch kind{case "feed","reel","carousel":
   account:=c.Session().AccountID;parts:=strings.Split(id,"_");if !ValidSocialID(id)||len(parts)==2&&parts[1]!=account{return "",ErrRecipient}
-  m,e:=c.findOwnProfileIdentity(ctx,account,parts[0],"");if e!=nil{return "",e};if m.Kind!=kind{return "",ErrRecipient};return m.permalink(),nil
+  m,e:=c.findOwnMediaIdentity(ctx,account,parts[0],"",kind);if e!=nil{return "",e};if m.Kind!=kind{return "",ErrRecipient};return m.permalink(),nil
  case "story":default:return "",ErrDrift}
  out,e:=c.VerifyPublishedWeb(ctx,kind,id);if e!=nil{return "",e}
  if Str(out["status"])!="verified"||Str(out["permalink"])==""{return "",ErrRecipient}

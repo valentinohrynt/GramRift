@@ -45,12 +45,12 @@ func(c *Client) DeleteOwnedPost(ctx context.Context,account,kind,requested,forma
  if account!=c.Session().AccountID||!ValidThreadID(account)||!ValidSocialID(requested){return nil,ErrRecipient}
  parts:=strings.Split(requested,"_");if len(parts)==2&&parts[1]!=account{return nil,ErrRecipient}
  if kind!="feed"&&kind!="carousel"&&kind!="reel"{return nil,ErrDrift}
- m,e:=c.findOwnProfileIdentity(ctx,account,parts[0],"");if e!=nil{return nil,e}
+ m,e:=c.findOwnMediaIdentity(ctx,account,parts[0],"",kind);if e!=nil{return nil,e}
  path,e:=ownedDeletePath(m,account,kind,format);if e!=nil{return nil,e}
  e=c.submitOwnedPostDelete(ctx,account,path,m.permalink())
  if e!=nil{return nil,e}
  result:=Object{"status":"submitted_unverified","outcome_unknown":true,"verification_required":true,"media_id":m.PK,"readback":"unavailable"}
- _,e=c.findOwnProfileIdentity(ctx,account,m.PK,"")
+ _,e=c.findOwnMediaIdentity(ctx,account,m.PK,"",kind)
  if e==nil{result["readback"]="still_visible"}else if e==ErrValidationPostRequired{result["readback"]="not_observed_on_bounded_profile"}
  return result,nil
 }

@@ -30,6 +30,7 @@ func(c *Client) SocialRead(ctx context.Context,kind,id,cursor string)(Object,err
  case "feed":path="/api/v1/feed/timeline/"
  case "profile":name,e:=SocialUsername(id);if e!=nil{return nil,e};u,e:=c.LookupUser(ctx,name);if e!=nil{return nil,e};return Object{"user":u},nil
  case "user-feed":return c.profilePosts(ctx,id,cursor)
+ case "user-reels":return c.profileReels(ctx,id,cursor)
  case "media":return c.postWeb(ctx,id)
  case "comments":if !ValidSocialID(id){return nil,errors.New("media ID required")};path="/api/v1/media/"+strings.Split(id,"_")[0]+"/comments/";q.Set("count","20")
  case "viewers":if !ValidSocialID(id){return nil,errors.New("story ID required")};path="/api/v1/media/"+id+"/list_reel_media_viewer/"

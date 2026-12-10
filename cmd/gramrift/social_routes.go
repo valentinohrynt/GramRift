@@ -54,10 +54,11 @@ func(s *socialService) routes(mux *http.ServeMux,current func(*http.Request)*run
   }
   write(w,200,map[string]any{"source":"experimental_web","owners":owners});return
  }
- if (kind=="profile"||kind=="user-feed"||kind=="user-stories"||kind=="viewers")&&id==""{fail(w,400,"select a username or story first");return};if kind=="media"||kind=="comments"{id,e=instagram.SocialMediaID(id);if e!=nil{fail(w,400,e.Error());return}}
+ if (kind=="profile"||kind=="user-feed"||kind=="user-reels"||kind=="user-stories"||kind=="viewers")&&id==""{fail(w,400,"select a username or story first");return};if kind=="media"||kind=="comments"{id,e=instagram.SocialMediaID(id);if e!=nil{fail(w,400,e.Error());return}}
  if kind=="viewers"{if !instagram.ValidSocialID(id){fail(w,400,"select an active story you own");return};own,e:=c.SocialRead(r.Context(),"user-stories",account,"");if e!=nil{fail(w,502,"own story ownership unavailable: "+instagram.SocialErrorCategory(e));return};found:=false;for _,item:=range instagram.SocialContent(own,account){if item["id"]==id{found=true}};if !found{fail(w,403,"only confirmed own story viewers");return}}
  raw,e:=c.SocialRead(r.Context(),kind,id,cursor);if e!=nil{if errors.Is(e,instagram.ErrRate){fail(w,429,"Instagram rate limited; stop requests")}else{detail:=instagram.GraphQLDiagnosticSummary(e);if detail!=""{detail=" · "+detail};fail(w,502,"Instagram "+kind+": "+instagram.SocialErrorCategory(e)+detail+"; no retry or alternate identity attempted")};return};if account!=p.g.Account(){fail(w,409,"account changed");return}
  out:=map[string]any{"source":"experimental_web","cursor":instagram.Str(raw["next_max_id"]),"items":[]instagram.Object{}}
+ if kind=="user-reels"{out["notice"]=instagram.Str(raw["notice"])}
  switch kind{case "stories","viewers":out["users"]=instagram.SocialUsers(raw);if kind=="stories"{out["items"]=instagram.SocialContent(raw,account)}
  case "comments":out["items"]=instagram.SocialComments(raw)
  case "notifications":out["items"]=instagram.SocialNotifications(raw)

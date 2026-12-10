@@ -58,6 +58,8 @@ func AdaptiveReadContracts()[]AdaptiveReadContract{
  return []AdaptiveReadContract{
   {profileInitialPostsProfile.Name,profileInitialPostsProfile.Path,"Profile posts initial page",false},
   {profilePostsProfile.Name,profilePostsProfile.Path,"Profile posts pagination",false},
+  {profileReelsProfile.Name,profileReelsProfile.Path,"Profile Reels",false},
+  {profileReelsProfile.Name,"/api/graphql","Profile Reels (API path)",false},
   {modernStoryReadProfile.Name,modernStoryReadProfile.Path,"Stories",false},
   {postReadProfile.Name,postReadProfile.Path,"Post readback",true},
   {postActionReadProfile.Name,postActionReadProfile.Path,"Post readback alternative",true},
@@ -192,6 +194,11 @@ func(c *Client) ValidateAdaptive(ctx context.Context,operation,path,doc,ownMedia
  case stickerTrayProfile.Name:
   raw,e:=c.queryAtPath(probe,doc,operation,Object{"search_query":""},InboxURL,path);if e!=nil{return e}
   if _,e=decodeStickerTray(raw);e!=nil{return e}
+ case profileReelsProfile.Name:
+  username,e:=c.profileUsername(ctx,account);if e!=nil{return e}
+  raw,e:=c.queryAtPath(probe,doc,operation,mergePostFlags(operation,profileReelsVariables(username,""),flags),Origin+"/"+username+"/reels/",path);if e!=nil{return e}
+  decoded,e:=decodeProfileReels(raw,username,account,"");if e!=nil{return e}
+  if len(decoded["items"].([]any))==0{return ErrValidationPostRequired}
  case profilePostsProfile.Name,profileInitialPostsProfile.Name:
   username,e:=c.profileUsername(ctx,account);if e!=nil{return e}
   vars:=profilePostsVariables(username,"");if operation==profileInitialPostsProfile.Name{vars=profileInitialPostsVariables(username)}
