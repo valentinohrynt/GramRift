@@ -23,6 +23,7 @@ import (
 func autopilotCaptureFlow(op,path string)string{
  if !autopilot.RepairAllowed(op,path){return ""}
  if op==profileInitialPostsProfile.Name{return "feed"}
+ if op==profilePostsProfile.Name{return "feed-page"}
  return "reels"
 }
 func autopilotCaptureFile(dir,account,op,path string)string{
@@ -32,7 +33,7 @@ func autopilotCaptureFile(dir,account,op,path string)string{
 }
 func autopilotNavigation(username,op,path string)string{
  if !usernamePattern.MatchString(username){return ""}
- switch autopilotCaptureFlow(op,path){case "feed":return Origin+"/"+username+"/";case "reels":return Origin+"/"+username+"/reels/"}
+ switch autopilotCaptureFlow(op,path){case "feed","feed-page":return Origin+"/"+username+"/";case "reels":return Origin+"/"+username+"/reels/"}
  return ""
 }
 func captureAuthPage(raw string)bool{
