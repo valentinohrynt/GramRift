@@ -166,7 +166,10 @@ func(s *State) Finish(id string,attempt int,result string,now time.Time)error{
 func(s *State) BeginPromotion(id string,attempt int,now time.Time,target ...string)error{
  j:=s.job(id)
  if j==nil||!s.eligible(j,now)||j.State!="ready"||j.Attempts!=attempt||j.Checks<3||now.Sub(j.FirstCheck)<2*ProbeSpacing||now.Sub(j.LastCheck)>2*time.Minute||now.Before(j.LastCheck){return errors.New("promotion prerequisites not met")}
- if len(target)>1||len(target)==1&&!hexDigest.MatchString(target[0]){return errors.New("invalid promotion target")}
+ if len(target)>1||len(target)==1&&(!hexDigest.MatchString(target[0])||target[0]==j.Base){return errors.New("invalid promotion target")}
+ // Persisted counters alone cannot authorize a promotion: require three
+ // consecutive matching successful receipts, each separated by the policy.
+ if !j.ConfirmedReceipts(now){return errors.New("semantic receipt sequence incomplete")}
  if len(target)==1{j.PromotionTarget=target[0]}
  s.updateJob(j,"promoting","",now);return nil
 }
@@ -252,4 +255,17 @@ func(s *State) FinishManualRollback(id,revision string,now time.Time)error{
   s.Settings.Paused=true;s.updateJob(j,"quarantined","rollback_unconfirmed",now)
  }
  return nil
+}
+
+// ConfirmedReceipts checks the exact evidence and baseline from the current
+// canary streak. Interrupted attempts create gaps and cannot be counted.
+func(j RepairJob) ConfirmedReceipts(now time.Time)bool{
+ if len(j.Receipts)<3{return false}
+ rows:=j.Receipts[len(j.Receipts)-3:]
+ for i,r:=range rows{
+  if r.Result!="ok"||r.Digest!=j.Digest||r.Base!=j.Base||r.Validator!=ValidatorVersion||r.At.IsZero()||r.At.After(now){return false}
+  if i>0&&(r.Attempt!=rows[i-1].Attempt+1||r.At.Sub(rows[i-1].At)<ProbeSpacing){return false}
+ }
+ last:=rows[2]
+ return last.Attempt==j.Attempts&&last.At.Equal(j.LastCheck)&&now.Sub(last.At)<=2*time.Minute
 }
