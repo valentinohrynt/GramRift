@@ -25,7 +25,7 @@ func(g *Gateway) beginAutopilot(ctx context.Context,c *instagram.Client,account 
 func(g *Gateway) CancelAutopilot(){g.mu.RLock();cancel:=g.autopilotCancel;g.mu.RUnlock();if cancel!=nil{cancel()}}
 func(g *Gateway) AutopilotProbe(ctx context.Context,c *instagram.Client,account string,v autopilot.Candidate,base string)(*instagram.AutopilotProof,error){
  work,done,e:=g.beginAutopilot(ctx,c,account);if e!=nil{return nil,e};defer done()
- proof,e:=c.ProbeAutopilotRead(work,account,v.Operation,v.Path,v.Document,base,v.Flags)
+ proof,e:=c.ProbeAutopilotRead(work,account,v.Operation,v.Path,v.Document,base,v.Flags,v.ResponseLayout)
  if !g.AutopilotCurrent(c,account){return nil,instagram.ErrAuth}
  return proof,e
 }
