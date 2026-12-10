@@ -93,15 +93,20 @@ func(a *AdaptiveRegistry) resolve(name,path,id string)string{
  if v,ok:=a.data.Active[adaptiveKey(name,path)];ok{return v.Document};return id
 }
 func(a *AdaptiveRegistry) resolveRead(name,path,id string,vars Object)(string,Object){
- if a==nil{return id,vars};a.mu.Lock();defer a.mu.Unlock()
- if v,ok:=a.data.Active[adaptiveKey(name,path)];ok{return v.Document,mergePostFlags(name,vars,v.ReadFlags)}
- return id,vars
+ doc,resolved,_:=a.resolveReadTracked(name,path,id,vars);return doc,resolved
+}
+func(a *AdaptiveRegistry) resolveReadTracked(name,path,id string,vars Object)(string,Object,string){
+ if a==nil{return id,vars,""};a.mu.Lock();defer a.mu.Unlock()
+ revision:="";if autopilot.RepairAllowed(name,path){revision=a.revisionLocked(name,path)}
+ if v,ok:=a.data.Active[adaptiveKey(name,path)];ok{return v.Document,mergePostFlags(name,vars,v.ReadFlags),revision}
+ return id,vars,revision
 }
 func(a *AdaptiveRegistry) activeDocument(name,path string)string{
  if a==nil{return ""};a.mu.Lock();defer a.mu.Unlock()
  return a.data.Active[adaptiveKey(name,path)].Document
 }
-func(a *AdaptiveRegistry) observe(name,path,id string,e error){
+func(a *AdaptiveRegistry) observe(name,path,id string,e error){a.observeRevision(name,path,id,"",e)}
+func(a *AdaptiveRegistry) observeRevision(name,path,id,revision string,e error){
  if a==nil||!captureOperation.MatchString(name)||!docPattern.MatchString(id){return}
  if path!="/api/graphql"&&path!="/graphql/query"&&path!="/api/v1/web/graphql"{return}
  a.mu.Lock();defer a.mu.Unlock();k:=adaptiveKey(name,path);v:=a.health[k]
@@ -116,7 +121,7 @@ func(a *AdaptiveRegistry) observe(name,path,id string,e error){
  if adaptiveAllowed(name,path)&&e!=nil{
   kind:="other"
   switch{case errors.Is(e,ErrAuth):kind="auth";case errors.Is(e,ErrRate):kind="rate_limit";case storySchemaFallback(e):kind="schema_drift"}
-  a.appendAutopilotObservation(name,path,id,kind)
+  a.appendAutopilotObservation(name,path,id,kind,revision)
  }
 }
 func(a *AdaptiveRegistry) observeSemantic(name,path string,e error){
@@ -178,9 +183,12 @@ func(a *AdaptiveRegistry) Rollback(name,path string)error{
 }
 // Only explicit schema mismatches trigger local rollback. No network retry,
 // mutation, session refresh or bypass of account restrictions is performed.
-func(a *AdaptiveRegistry) rollbackOnDrift(name,path,id string,e error){
+func(a *AdaptiveRegistry) rollbackOnDrift(name,path,id string,e error){a.rollbackOnDriftRevision(name,path,id,"",e)}
+func(a *AdaptiveRegistry) rollbackOnDriftRevision(name,path,id,revision string,e error){
  if !adaptiveAllowed(name,path)||!storySchemaFallback(e){return}
- a.mu.Lock();defer a.mu.Unlock();_ =a.rollbackLocked(name,path,id)
+ a.mu.Lock();defer a.mu.Unlock()
+ if revision!=""&&a.revisionLocked(name,path)!=revision{return}
+ _ =a.rollbackLocked(name,path,id)
 }
 type adaptiveProbeKey struct{}
 func(c *Client) AdaptiveSnapshot()Object{if c.adaptive==nil{return Object{"available":false}};return c.adaptive.Snapshot()}
@@ -269,10 +277,11 @@ func(a *AdaptiveRegistry) observeHTTP(method,path string,e error){
 
 // Called with registry mutex held. Only fixed operation/path/document and
 // categorical evidence are retained, never request or response content.
-func(a *AdaptiveRegistry) appendAutopilotObservation(name,path,id,kind string){
+func(a *AdaptiveRegistry) appendAutopilotObservation(name,path,id,kind string,revisions ...string){
  now:=time.Now().UTC()
  if n:=len(a.autopilotObservations);n>0&&!now.After(a.autopilotObservations[n-1].At){now=a.autopilotObservations[n-1].At.Add(time.Nanosecond)}
- row:=autopilot.Observation{Operation:name,Path:path,Document:id,Kind:kind,At:now}
+ revision:="";if len(revisions)>0{revision=revisions[0]}
+ row:=autopilot.Observation{Operation:name,Path:path,Document:id,Kind:kind,At:now,Revision:revision}
  if !row.Valid(){return}
  if len(a.autopilotObservations)>=autopilot.MaxObservations{
   copy(a.autopilotObservations,a.autopilotObservations[1:])
@@ -352,4 +361,19 @@ func checkAutopilotDisjoint(a,b Object)error{
   for _,raw:=range rows{v,e:=mediaIdentity(Obj(raw));if e!=nil||seen[v.PK]{return ErrDrift};seen[v.PK]=true}
  }
  return nil
+}
+
+type adaptiveReadTraceKey struct{}
+type adaptiveReadTrace struct{Operation,Path,Document,Revision string}
+func(c *Client) recordOwnAutopilotRead(trace *adaptiveReadTrace,e error){
+ if e!=nil||trace==nil||trace.Revision==""||c.adaptive==nil||!autopilot.RepairAllowed(trace.Operation,trace.Path){return}
+ a:=c.adaptive;a.mu.Lock();defer a.mu.Unlock()
+ a.appendAutopilotObservation(trace.Operation,trace.Path,trace.Document,"semantic_ok",trace.Revision)
+}
+func(c *Client) RollbackAutopilotRevision(operation,path,revision string)error{
+ if c.adaptive==nil||!autopilot.RepairAllowed(operation,path)||revision==""{return ErrDrift}
+ a:=c.adaptive;a.mu.Lock();defer a.mu.Unlock()
+ if a.revisionLocked(operation,path)!=revision{return ErrDrift}
+ if a.data.Active[adaptiveKey(operation,path)].Document==""{return ErrDrift}
+ return a.rollbackLocked(operation,path,"")
 }
