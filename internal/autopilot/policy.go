@@ -91,6 +91,7 @@ type State struct {
  Proposals []Proposal `json:"proposals,omitempty"`
  ResourceBlock string `json:"resource_block,omitempty"`
  LastSweep time.Time `json:"last_sweep,omitempty"`
+ RateBlockedUntil time.Time `json:"rate_blocked_until,omitempty"`
 }
 func New() State {return State{Version:Version,Settings:Defaults(),Incidents:[]Incident{},Audit:[]Audit{}}}
 func(s *State) addAudit(id,action string,now time.Time){
@@ -100,6 +101,7 @@ func(s *State) addAudit(id,action string,now time.Time){
 func(s *State) Configure(expected uint64,c Settings,now time.Time)error{
  if s.Revision!=expected{return errors.New("settings revision changed")}
  if e:=c.Validate();e!=nil{return e}
+ if c.Enabled&&!c.Paused&&now.Before(s.RateBlockedUntil){return errors.New("upstream cooldown is still active")}
  if s.Settings==c{return nil}
  s.Settings=c
  s.RecoverCaptures(now)
@@ -134,7 +136,7 @@ func(s *State) Apply(now time.Time, observations []Observation)bool {
   case "auth","rate_limit":
    // Pause the whole account until explicit administrator review; never retry.
    s.Settings.Paused=true
-   state:="blocked_auth";if o.Kind=="rate_limit"{state="blocked_rate_limit"}
+   state:="blocked_auth";if o.Kind=="rate_limit"{state="blocked_rate_limit";s.ExtendRateBlock(now.Add(30*time.Minute),now)}
    for i:=range s.Incidents{if s.Incidents[i].State=="detected"||s.Incidents[i].State=="waiting_evidence"{s.Incidents[i].State=state}}
    s.addAudit("",state,now)
    s.Revision++
@@ -166,4 +168,11 @@ func(s *State) Apply(now time.Time, observations []Observation)bool {
  }
  if changed{s.Revision++}
  return changed
+}
+
+// A persisted rate-limit stop survives disconnect/restart and cannot be
+// shortened by administrator resume or a subsequent shorter Retry-After.
+func(s *State) ExtendRateBlock(until,now time.Time)bool{
+ if !until.After(now)||!until.After(s.RateBlockedUntil){return false}
+ s.RateBlockedUntil=until.UTC();s.Revision++;s.addAudit("","rate_limit_cooldown",now);return true
 }
