@@ -195,7 +195,7 @@ func(s *State) Monitor(id,revision string,rows []Observation,now time.Time)bool{
  for _,o:=range rows{
   if !o.Valid()||o.Revision!=j.Active||o.Operation!=j.Candidate.Operation||o.Path!=j.Candidate.Path||o.Document!=j.Candidate.Document||o.At.After(now)||!o.At.After(j.PromotedAt)||!o.At.After(j.MonitorLast){continue}
   if o.Kind=="schema_drift"{s.updateJob(j,"quarantined","post_promotion_schema_drift",now);return true}
-  if j.State=="promoted"&&oneOf(o.Kind,"semantic_unconfirmed","other","auth","rate_limit"){
+  if j.State=="promoted"&&oneOf(o.Kind,"semantic_unconfirmed","other","auth","rate_limit","identity_mismatch","empty_data","network","upstream_outage","permission","cancelled"){
    j.MonitorCount=0;j.MonitorFirst=time.Time{};j.MonitorLast=o.At;changed=true;continue
   }
   if o.Kind=="semantic_ok"&&j.State=="promoted"{
