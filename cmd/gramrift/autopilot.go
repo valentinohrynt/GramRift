@@ -35,6 +35,9 @@ func runAutopilot(ctx context.Context,profiles *profileManager,d *doctor,gh *aut
  for{
   select{
   case <-ctx.Done():return
+  case wake:=<-autopilotWake:
+   root:=profiles.lookup("default");p:=profiles.lookup(wake.Profile);if root==nil||p==nil||p.g.Account()!=wake.Account{continue}
+   work,cancel:=context.WithTimeout(ctx,60*time.Second);_=autopilotSweep(work,p,d,gh,autopilot.Store{DB:root.s.DB},time.Now().UTC());cancel()
   case <-ticker.C:
    root:=profiles.lookup("default");if root==nil{continue};global:=autopilot.Store{DB:root.s.DB}
    for _,row:=range profiles.list(){
@@ -53,6 +56,7 @@ func autopilotRoutes(mux *http.ServeMux,current func(*http.Request)*runtimeProfi
   if !sameOrigin(r){fail(w,403,"origin denied");return false}
   w.Header().Set("Cache-Control","no-store");return true
  }
+ autopilotMoreRoutes(mux,current,admin)
  mux.HandleFunc("GET /app/autopilot",func(w http.ResponseWriter,r *http.Request){
   if !admin(w,r){return};p:=current(r);account:=p.g.Account()
   if !instagram.ValidThreadID(account){
@@ -67,7 +71,7 @@ func autopilotRoutes(mux *http.ServeMux,current func(*http.Request)*runtimeProfi
   mode,promotion,capture:="observe_only","disabled","manual_only";if s.Settings.ReadRepair{mode="read_repair";promotion="bounded_feed_reels"};if s.Settings.CaptureConsent{capture="guarded_own_feed_reels"}
   evidence:=autopilotEvidence(p,account,s,time.Now().UTC())
   if p.g.Account()!=account{fail(w,409,"account changed");return}
-  write(w,200,map[string]any{"status":status,"state":s,"mode":mode,"capture":capture,"promotion":promotion,"coverage":autopilot.Manifest(),"candidate_hints":evidence})
+  write(w,200,map[string]any{"status":status,"state":s,"mode":mode,"capture":capture,"promotion":promotion,"github_configured":gh.Configured(),"coverage":autopilot.Manifest(),"candidate_hints":evidence})
  })
  mux.HandleFunc("PUT /app/autopilot/settings",func(w http.ResponseWriter,r *http.Request){
   if !admin(w,r){return};p:=current(r)
@@ -93,9 +97,13 @@ func autopilotEvidence(p *runtimeProfile,account string,s autopilot.State,now ti
  out:=[]map[string]any{}
  if !s.Settings.Enabled||s.Settings.Paused{return out}
  report,e:=instagram.ReadWebCapture(p.dir,account)
- if e!=nil||!report.Complete||report.At.After(now)||report.At.Before(now.Add(-24*time.Hour)){return out}
+ manual:=e==nil&&report.Complete&&!report.At.After(now)&&!report.At.Before(now.Add(-24*time.Hour))
  for _,i:=range s.Incidents{
-  if i.State!="waiting_evidence"||report.At.Before(i.First){continue}
+  if i.State!="waiting_evidence"{continue}
+  if v,ok:=repairCandidate(p,account,i.Operation,i.Path,now);ok&&!v.CapturedAt.Before(i.First){
+   out=append(out,map[string]any{"incident":i.ID,"operation":v.Operation,"path":v.Path,"doc_id":v.Document,"capture_at":v.CapturedAt,"evidence_digest":v.Digest(),"state":"pending_semantic_validation"});continue
+  }
+  if !manual||report.At.Before(i.First){continue}
   doc:=report.UniqueDocument(i.Operation,i.Path)
   if doc==""{continue}
   for _,r:=range report.ReadCandidates(){
