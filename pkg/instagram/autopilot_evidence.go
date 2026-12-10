@@ -30,7 +30,9 @@ func(v WebCaptureReport) FreshReadReviewEvidence(operation,path string,now time.
   if r.Operation!=operation||r.Endpoint!=path{continue}
   if r.Document!=doc||r.Method!="POST"||r.HTTPStatus!=200||r.BodyMissing||r.Shape==nil||r.ResponseShape==nil||r.ResponseIssue!=""||!validPostFlags(operation,r.ReadFlags){return autopilot.Candidate{},false}
   if r.ResponseStatus!=""&&r.ResponseStatus!="ok"&&r.ResponseStatus!="completed"{return autopilot.Candidate{},false}
-  if seen&&!sameReadFlags(c.Flags,r.ReadFlags){return autopilot.Candidate{},false}
+  layout,ok:=capturedResponseLayout(operation,path,r.ResponseShape);if !ok{return autopilot.Candidate{},false}
+  if seen&&(!sameReadFlags(c.Flags,r.ReadFlags)||c.ResponseLayout!=layout){return autopilot.Candidate{},false}
+  c.ResponseLayout=layout
   // Hash the existing sanitized structural metadata locally; do not export
   // capture bodies or shapes to external providers.
   if e:=enc.Encode(struct{Shape,Response any;Status string;At int64}{r.Shape,r.ResponseShape,r.ResponseStatus,r.AtMS});e!=nil{return autopilot.Candidate{},false}
