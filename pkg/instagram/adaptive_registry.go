@@ -408,3 +408,26 @@ func(p *AutopilotProof) TargetRevision()string{
  v:=p.document;v.Action="activate"
  return adaptiveRevision(v.Operation,v.Path,v,true)
 }
+
+type ReadReviewReceipt struct{
+ Operation string `json:"operation"`
+ Path string `json:"path"`
+ Document string `json:"doc_id"`
+ Digest string `json:"evidence_digest"`
+ BaseRevision string `json:"base_revision"`
+ Validator int `json:"validator_version"`
+ At time.Time `json:"at"`
+ Status string `json:"status"`
+}
+// ReviewCapturedRead uses existing deterministic semantic validators without
+// creating an activation proof or changing an active adaptive document.
+func(c *Client) ReviewCapturedRead(ctx context.Context,account string,v autopilot.Candidate,ownMedia string)(ReadReviewReceipt,error){
+ if c.adaptive==nil||!adaptiveAllowed(v.Operation,v.Path)||!docPattern.MatchString(v.Document)||!validPostFlags(v.Operation,v.Flags)||v.CapturedAt.IsZero()||v.CapturedAt.After(time.Now())||time.Since(v.CapturedAt)>autopilot.EvidenceLifetime||v.StructureHash==""{return ReadReviewReceipt{},ErrDrift}
+ if c.Session().AccountID!=account||!ValidThreadID(account){return ReadReviewReceipt{},ErrAuth}
+ a:=c.adaptive;a.mu.Lock();base:=a.revisionLocked(v.Operation,v.Path);a.mu.Unlock()
+ if e:=c.probeAdaptive(ctx,v.Operation,v.Path,v.Document,ownMedia,true,v.Flags);e!=nil{return ReadReviewReceipt{},e}
+ if c.Session().AccountID!=account{return ReadReviewReceipt{},ErrAuth}
+ a.mu.Lock();unchanged:=a.revisionLocked(v.Operation,v.Path)==base;a.mu.Unlock()
+ if !unchanged{return ReadReviewReceipt{},ErrDrift}
+ return ReadReviewReceipt{v.Operation,v.Path,v.Document,v.Digest(),base,autopilot.ValidatorVersion,time.Now().UTC(),"review_only"},nil
+}
