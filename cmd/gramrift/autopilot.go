@@ -32,12 +32,16 @@ func autopilotSweep(ctx context.Context,p *runtimeProfile,d *doctor,gh *autopilo
   a:=s.Compact(now);b:=s.SetResourceBlock(reason,now);return a||b,nil
  });if e!=nil{return e}
  if state.Settings.Paused{return nil}
- c,e:=p.g.Client();if e!=nil{return nil}
+ c,e:=p.g.Client();if e!=nil{
+  status,_:=p.g.Status()["state"].(string)
+  _,e=db.Update(ctx,account,state.Revision,func(s *autopilot.State)(bool,error){return s.BlockConnection(status,now),nil});return e
+ }
  if c.Session().AccountID!=account{return nil}
  rows:=c.AutopilotObservations()
  if p.g.Account()!=account||c.Session().AccountID!=account{return nil}
  if len(rows)>0{state,e=db.Observe(ctx,account,now,rows);if e!=nil{return e}}
- if !state.Settings.Enabled||state.Settings.Paused||!state.Settings.ReadRepair||state.ResourceBlock!=""{return nil}
+ if !state.Settings.Enabled||state.Settings.Paused||!state.Settings.ReadRepair{return nil}
+ if state.ResourceBlock!=""{return repairMonitor(ctx,p,c,db,account,rows,now)}
  if e=repairStep(ctx,p,c,d,db,global,account,rows,now);e!=nil{return e}
  return autopilotGithubStep(ctx,p,c,gh,db,global,account,time.Now().UTC())
 }
