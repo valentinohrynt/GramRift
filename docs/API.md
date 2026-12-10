@@ -65,6 +65,8 @@ Optional multipart fields: voice=true (M4A), reply_to_message_id. No captions. F
 
 ## Webhooks
 
+**Quick setup:** Open Webhooks, select the connected account, paste the receiver URL, and click Save webhook. The signing secret is created automatically when needed; existing secrets and event selections are retained. Test saved webhook is optional. No scoped API key is needed to receive webhook events. REST API clients may use Basic Auth or optional scoped keys. If the receiver verifies HMAC, configure it with the matching secret available under Advanced webhook settings; never disable verification on a public receiver just to simplify setup.
+
 | Event | Meaning |
 | --- | --- |
 | `message` | Incoming message; outgoing if enabled |
