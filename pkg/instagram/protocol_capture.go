@@ -36,6 +36,8 @@ type captureRecord struct{
  ResponseStatus string `json:"response_status,omitempty"`
  ResponseIssue string `json:"response_issue,omitempty"`
  DeletePath string `json:"delete_path_template,omitempty"`
+ DeleteHost string `json:"delete_host,omitempty"`
+ DeletePathEnding string `json:"delete_path_ending,omitempty"`
  DeletePathShape string `json:"delete_path_shape,omitempty"`
  MediaIDFormat string `json:"media_id_format,omitempty"`
  ReadFlags map[string]bool `json:"read_feature_flags,omitempty"`
@@ -168,7 +170,7 @@ func(c *protocolCapture) listenFrom(scope string,ev any,response func(network.Re
   p:=captureEndpoint(v.Request.URL,false);if p==""{if firstPartyAPI(v.Request.URL){c.coverage.UnclassifiedAPI++};return}
   c.coverage.ObservedHTTP++
   row:=captureRecord{Method:v.Request.Method,Endpoint:p}
-  if v.Request.Method=="POST"||v.Request.Method=="DELETE"{row.DeletePath,row.MediaIDFormat=captureDeleteTemplate(v.Request.URL);if strings.HasSuffix(p,"/delete"){row.DeletePathShape=captureDeletePathShape(v.Request.URL)}}
+  if v.Request.Method=="POST"||v.Request.Method=="DELETE"{row.DeletePath,row.MediaIDFormat=captureDeleteTemplate(v.Request.URL);if row.DeletePath!=""{if u,e:=url.Parse(v.Request.URL);e==nil{row.DeleteHost=u.Host;row.DeletePathEnding="none";if strings.HasSuffix(u.Path,"/"){row.DeletePathEnding="slash"}}};if strings.HasSuffix(p,"/delete"){row.DeletePathShape=captureDeletePathShape(v.Request.URL)}}
   if strings.Contains(p,"/rupload_"){
    for k,val:=range v.Request.Headers{if strings.EqualFold(k,"X-Instagram-Rupload-Params"){if raw,ok:=val.(string);ok{row.Shape=captureJSON(raw)}}}
   }else if v.Request.Method=="GET"{

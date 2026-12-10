@@ -714,7 +714,7 @@ document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{if(el('navDia
 
 
 
-let socialMetaEnabled=false,socialAccount="",socialGeneration=0,socialShareItem=null;let socialTab=0,socialCursor='',socialPath='',socialParams={},socialBusy=false;
+let socialMetaEnabled=false,socialDeleteContracts={},socialAccount="",socialGeneration=0,socialShareItem=null;let socialTab=0,socialCursor='',socialPath='',socialParams={},socialBusy=false;
 
 function renderWebWatch(v){el('webWatchEnabled').checked=!!v.enabled;el('webWatchInterval').value=v.interval_seconds||180;el('webWatchPosts').value=(v.posts||[]).map(x=>x.id).join('\n');el('webWatchStatus').textContent=(v.enabled?'Enabled':'Disabled')+' · '+(v.posts||[]).map(x=>x.id+': '+x.status).join(' · ')}
 async function loadWebWatchSettings(){try{renderWebWatch(await api('/app/web-commerce/settings'))}catch(e){el('webWatchStatus').textContent=e.message}}
@@ -736,7 +736,7 @@ function socialMode(tab,autoTray=true,persist=true){stopMedia(el('socialItems'),
 }
 async function loadSocial(requested=socialPages[activeRoute]??socialTab){
  const previous=savedSocial(),generation=++socialGeneration;
- try{const v=await api('/social/capabilities');if(page!=='socialPage'||generation!==socialGeneration)return;socialMetaEnabled=!!v.meta_enabled;socialAccount=v.account_id||account;el('socialCapability').textContent='Web session: '+v.web_state+' · Meta adapter: '+(socialMetaEnabled?'configured':'optional, disabled')}
+ try{const v=await api('/social/capabilities');if(page!=='socialPage'||generation!==socialGeneration)return;socialMetaEnabled=!!v.meta_enabled;socialDeleteContracts=v.native_delete_contracts||{};socialAccount=v.account_id||account;el('socialCapability').textContent='Web session: '+v.web_state+' · Meta adapter: '+(socialMetaEnabled?'configured':'optional, disabled')}
  catch(e){if(page!=='socialPage'||generation!==socialGeneration)return;el('socialCapability').textContent=e.message}
  const same=previous&&previous.account&&socialAccount===previous.account;
  socialMode(requested,false,false);
@@ -856,10 +856,10 @@ function renderSocial(box,v,append=false){if(!append){stopMedia(box,true);box.re
  if(box===el('socialItems')&&[0,1,2,8].includes(socialTab)&&v.source==='experimental_web'&&item.id&&item.attachments&&item.type!=='ephemeral'&&item.user_id===account&&accessRole==='admin'){const kind=isStory?'story':item.media_kind==='carousel'?'carousel':/clip|reel/i.test(item.product_type||'')?'reel':'feed',del=node('button','','Delete in Instagram · capture');del.type='button';del.onclick=()=>startOwnedDeleteCapture(item,kind,del);c.append(del);if(kind!=='story'){
  const check=node('button','','Check visibility'),status=node('p','muted');status.setAttribute('role','status');check.type='button';
  check.onclick=async()=>{const p=profile,a=account;check.disabled=true;status.textContent='Checking own profile…';try{
- const result=await api('/social/web/owned-media-presence?account_id='+encodeURIComponent(a)+'&media_id='+encodeURIComponent(String(item.id)),'GET',undefined,p);
- if(p===profile&&a===account)status.textContent=result.status==='visible'?'Visible on your Instagram profile · media ID confirmed':'Not observed on the current profile page. This does not prove deletion.';
+ const result=await api('/social/web/owned-media-presence?account_id='+encodeURIComponent(a)+'&media_id='+encodeURIComponent(String(item.id))+'&kind='+encodeURIComponent(kind),'GET',undefined,p);
+ if(p===profile&&a===account)status.textContent=result.status==='visible'?'Visible on your Instagram profile · media ID confirmed':'Not observed within the bounded profile read. This does not prove deletion.';
  }catch(e){if(p===profile&&a===account)status.textContent=e.message}finally{check.disabled=false}};
- c.append(check,status);const native=node('button','','Delete '+kind+' (experimental)');native.type='button';native.onclick=()=>deleteOwnedPost(item,kind,native);c.append(native)
+ c.append(check,status);const native=node('button','','Delete '+kind+' (experimental)');native.type='button';native.disabled=!socialDeleteContracts[kind];native.title=native.disabled?'Exact local delete contract evidence missing; use Open in Instagram or targeted manual capture.':'Experimental native deletion; explicit confirmation required';native.onclick=()=>deleteOwnedPost(item,kind,native);c.append(native);if(native.disabled)c.append(node('small','muted','Native delete awaiting exact local contract evidence.'))
  }if(kind==='story'){const nativeDelete=node('button','','Delete Story (experimental)');nativeDelete.type='button';nativeDelete.onclick=()=>deleteOwnedStory(item,nativeDelete);c.append(nativeDelete)}}
  if(box===el('socialItems')&&socialTab===4&&v.source==='meta_graph'&&item.id){const bar=node('div','row');for(const action of ['reply','private DM','hide','unhide','delete']){const b=node('button','',action);b.onclick=async()=>{const text=action==='reply'||action==='private DM'?prompt(action==='private DM'?'Private DM to this commenter (one reply per comment)':'Reply text'):'';if(text===null||!confirm('Confirm '+action+'?'))return;try{if(action==='private DM'){const v=await api('/social/commerce/comments/'+encodeURIComponent(item.id)+'/private-reply','POST',{text,confirm:true});el('socialResult').textContent='Private reply: '+v.state+(v.message_id?' · message ID received':' · not confirmed');el('socialResult').dataset.state=v.state==='acknowledged'?'success':'error'}else{await api('/social/meta/comment','POST',{id:item.id,action,text,confirm:true});el('socialResult').textContent='Meta response received; verify.'}}catch(e){el('socialResult').textContent=e.message}};bar.append(b)}c.append(bar)}box.append(c)}
  if(!rows.length&&!users.length&&!v.user&&!append)box.append(node('p','muted','No supported content returned. Permissions or protocol may limit results.'))

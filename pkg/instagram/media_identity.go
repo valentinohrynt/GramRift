@@ -62,7 +62,7 @@ func(c *Client) findOwnMediaIdentity(ctx context.Context,account,pk,code,kind st
   rows,ok:=raw["items"].([]any);if !ok{return MediaIdentity{},ErrDrift}
   for _,r:=range rows{
    v:=Obj(r);if mediaRestricted(v){continue};m,e:=mediaIdentity(v);if e!=nil{return MediaIdentity{},e}
-   if m.Owner==account&&(pk==""||m.PK==pk)&&(code==""||m.Code==code)&&(kind==""||m.Kind==kind)&&m.Code!=""{return m,nil}
+   if m.Owner==account&&(pk==""||m.PK==pk)&&(code==""||m.Code==code)&&(kind==""||m.Kind==kind)&&(pk!=""||m.Code!=""){return m,nil}
   }
   cursor=Str(raw["next_max_id"]);if cursor==""{break}
   if seen[cursor]{return MediaIdentity{},ErrDrift};seen[cursor]=true

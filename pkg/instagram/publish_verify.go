@@ -25,7 +25,7 @@ func(c *Client) VerifyPublishedWeb(ctx context.Context,kind,id string,observedCo
   if readErr==nil&&(kind!="reel"||identity.Kind=="reel"){
    result:=pendingPublication(kind,pk,account,"")
    result["status"]="verified";result["verification_required"]=false;delete(result,"verification_reason")
-   result["verification_source"]="own_profile";result["permalink"]=identity.permalink();result["media_code"]=identity.Code
+   result["verification_source"]="own_profile";if link:=identity.permalink();link!=""{result["permalink"]=link;result["media_code"]=identity.Code}
    return result,nil
   }
   if errors.Is(readErr,ErrValidationPostRequired)||readErr==nil{gridResult="OWN_PROFILE_NO_EXACT_MATCH"}else if errors.Is(readErr,ErrRate)||errors.Is(readErr,ErrAuth)||!errors.Is(readErr,ErrDrift){
@@ -47,13 +47,13 @@ func publishedReadback(raw Object,kind,pk,account string)Object{
  result:=pendingPublication(kind,pk,account,"media not yet visible in readback")
  for _,v:=range SocialContent(raw,account){
   parts:=strings.Split(Str(v["id"]),"_");if parts[0]!=pk||Str(v["user_id"])!=account||len(parts)==2&&parts[1]!=account{continue}
-  if kind=="reel"&&!strings.Contains(strings.ToLower(Str(v["product_type"])),"clip")&&!strings.Contains(strings.ToLower(Str(v["product_type"])),"reel"){continue}
+  if kind=="feed"||kind=="carousel"||kind=="reel"{if Str(v["media_kind"])!=kind{continue}}
   result["status"]="verified";result["verification_required"]=false;delete(result,"verification_reason")
   if kind=="story"||kind=="story-video"{
    if name:=Str(v["username"]);usernamePattern.MatchString(name){result["permalink"]=Origin+"/stories/"+name+"/"+pk+"/"}
   }else{
-   code:=Str(v["shortcode"]);if !validationPostToken.MatchString(code){code,_=socialShortcode(pk)}
-   if validationPostToken.MatchString(code){path:="p";if kind=="reel"{path="reel"};result["permalink"]=Origin+"/"+path+"/"+code+"/"}
+   code:=Str(v["shortcode"])
+   if validationPostToken.MatchString(code){path:="p";if kind=="reel"{path="reel"};result["permalink"]=Origin+"/"+path+"/"+code+"/";result["media_code"]=code}
   }
   break
  }
@@ -64,27 +64,29 @@ func publishedReadback(raw Object,kind,pk,account string)Object{
 func(c *Client) OwnedDeletionTarget(ctx context.Context,kind,id string)(string,error){
  switch kind{case "feed","reel","carousel":
   account:=c.Session().AccountID;parts:=strings.Split(id,"_");if !ValidSocialID(id)||len(parts)==2&&parts[1]!=account{return "",ErrRecipient}
-  m,e:=c.findOwnMediaIdentity(ctx,account,parts[0],"",kind);if e!=nil{return "",e};if m.Kind!=kind{return "",ErrRecipient};return m.permalink(),nil
+  m,e:=c.findOwnMediaIdentity(ctx,account,parts[0],"",kind);if e!=nil{return "",e};if m.Kind!=kind||m.permalink()==""{return "",ErrRecipient};return m.permalink(),nil
  case "story":default:return "",ErrDrift}
  out,e:=c.VerifyPublishedWeb(ctx,kind,id);if e!=nil{return "",e}
  if Str(out["status"])!="verified"||Str(out["permalink"])==""{return "",ErrRecipient}
  return Str(out["permalink"]),nil
 }
 
-// CheckOwnedProfileMedia reads the connected account's profile grid once.
+// CheckOwnedProfileMedia performs a bounded live profile or Reels read.
 // This verifies current presence, not who originally published the item.
 // It does not create or modify publication receipts or replay a mutation.
-func(c *Client) CheckOwnedProfileMedia(ctx context.Context,account,id string)(Object,error){
+func(c *Client) CheckOwnedProfileMedia(ctx context.Context,account,id string,kinds ...string)(Object,error){
  if !ValidThreadID(account)||account!=c.Session().AccountID{return nil,ErrAuth}
  if !ValidSocialID(id){return nil,ErrRecipient}
  parts:=strings.Split(id,"_");if len(parts)==2&&parts[1]!=account{return nil,ErrRecipient}
- raw,e:=c.SocialRead(ctx,"user-feed",account,"");if e!=nil{return nil,e}
+ kind:="";if len(kinds)>0{kind=kinds[0]};if kind!=""&&kind!="feed"&&kind!="carousel"&&kind!="reel"{return nil,ErrRecipient}
+ out:=Object{"status":"not_observed","media_id":parts[0],"source":"own_profile"}
+ m,e:=c.findOwnMediaIdentity(ctx,account,parts[0],"",kind)
  if c.Session().AccountID!=account{return nil,ErrAuth}
- return ownedProfileMediaPresence(raw,account,parts[0]),nil
+ if errors.Is(e,ErrValidationPostRequired){return out,nil};if e!=nil{return nil,e}
+ out["status"]="visible";if link:=m.permalink();link!=""{out["permalink"]=link};return out,nil
 }
 func ownedProfileMediaPresence(raw Object,account,pk string)Object{
- v:=publishedReadback(raw,"feed",pk,account)
  out:=Object{"status":"not_observed","media_id":pk,"source":"own_profile"}
- if v["status"]=="verified"{out["status"]="visible";if link:=Str(v["permalink"]);link!=""{out["permalink"]=link}}
+ rows,_:=raw["items"].([]any);for _,r:=range rows{m,e:=mediaIdentity(Obj(r));if e==nil&&!mediaRestricted(Obj(r))&&m.Owner==account&&m.PK==pk{out["status"]="visible";if link:=m.permalink();link!=""{out["permalink"]=link};break}}
  return out
 }

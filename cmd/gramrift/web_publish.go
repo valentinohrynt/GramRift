@@ -67,7 +67,7 @@ func(s *socialService) webPublishRoutes(mux *http.ServeMux,current func(*http.Re
   if !instagram.ValidThreadID(account)||r.URL.Query().Get("account_id")!=account||!instagram.ValidSocialID(id){fail(w,400,"matching connected account and media ID required");return}
   if !s.lock(p.id){fail(w,409,"social worker busy");return};defer s.unlock(p.id)
   c,e:=p.g.Client();if e!=nil{fail(w,409,"web session unavailable");return}
-  out,e:=c.CheckOwnedProfileMedia(r.Context(),account,id)
+  out,e:=c.CheckOwnedProfileMedia(r.Context(),account,id,r.URL.Query().Get("kind"))
   if e!=nil{if errors.Is(e,instagram.ErrRate){fail(w,429,"Instagram rate limited; stop requests")}else{fail(w,502,"Own profile read: "+instagram.SocialErrorCategory(e))};return}
   if p.g.Account()!=account{fail(w,409,"account changed");return};write(w,200,out)
  })

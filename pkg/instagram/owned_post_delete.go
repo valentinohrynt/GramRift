@@ -15,7 +15,7 @@ func deleteEvidence(v WebCaptureReport,kind string)string{
  if !v.Complete||v.Flow!=kind+"-delete"{return ""}
  found:=""
  for _,r:=range v.Records{
-  if r.Method!="POST"||r.HTTPStatus!=200||r.DeletePath!=ownedDeleteTemplate||r.ResponseShape==nil{continue}
+  if r.Method!="POST"||r.HTTPStatus!=200||r.DeletePath!=ownedDeleteTemplate||r.DeleteHost!="www.instagram.com"||r.DeletePathEnding!="slash"||r.ResponseShape==nil||r.ResponseStatus=="fail"||r.ResponseStatus=="error"{continue}
   if r.MediaIDFormat!="numeric"&&r.MediaIDFormat!="numeric_with_owner"{continue}
   if found!=""&&found!=r.MediaIDFormat{return ""};found=r.MediaIDFormat
  }
@@ -34,7 +34,7 @@ func OwnedDeleteCapabilities(dir,account string)map[string]string{
  return out
 }
 func ownedDeletePath(m MediaIdentity,account,kind,format string)(string,error){
- if m.Owner!=account||!ValidThreadID(account)||m.Kind!=kind||!ValidThreadID(m.PK){return "",ErrRecipient}
+ if m.Owner!=account||!ValidThreadID(account)||m.Kind!=kind||!ValidThreadID(m.PK)||m.permalink()==""{return "",ErrRecipient}
  id:=m.PK
  if format=="numeric_with_owner"{
   if m.ID!=m.PK+"_"+account{return "",ErrRecipient};id=m.ID

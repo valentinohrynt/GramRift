@@ -127,3 +127,7 @@ Successful profile and individual post reads retain a bounded, account-local ide
 ### Structural capture and worker coverage
 
 Structural summaries now prioritize media and connection fields, preserve up to four distinct sampled array shapes (from at most twelve elements), and allow ten levels of bounded nesting. Oversized shapes are compacted rather than always discarded. This remains an anonymized sample, not a full raw HAR. The dedicated browser attempts to attach up to four first-party workers in addition to four extra tabs; successful and failed worker attachments are reported. Early traffic and unsupported target types can still be missed. Protocol Center explicitly separates local delete-path evidence from proven live mutation success.
+
+### Final media consistency checks
+
+Visibility checks now use bounded profile/Reels reads for the selected media kind. Verification requires the exact media kind, but a known PK and owner can establish presence even when the observed shortcode is absent; no synthetic permalink is emitted. The native delete control is disabled when local evidence is absent. Delete evidence additionally records the fixed first-party host and trailing-slash category, rejecting a mismatch to the compiled adapter or an explicit failed response. Older reports missing those metadata cannot establish readiness. Destructive targets must have an observed permalink and fresh ownership confirmation. A ready path still does not prove live mutation acceptance.

@@ -83,5 +83,5 @@ func(c *Client) resolveOwnedValidationTarget(ctx context.Context,account,input s
    if len(p)!=2||(p[0]!="p"&&p[0]!="reel"&&p[0]!="tv")||!validationPostToken.MatchString(p[1]){return validationPostTarget{},ErrValidationPostReference};code=p[1]
   }
  }
- m,e:=c.findOwnProfileIdentity(ctx,account,pk,code);if e!=nil{return validationPostTarget{},e};return m.target(),nil
+ m,e:=c.findOwnProfileIdentity(ctx,account,pk,code);if e!=nil{return validationPostTarget{},e};if m.Code==""{return validationPostTarget{},ErrValidationPostRequired};return m.target(),nil
 }

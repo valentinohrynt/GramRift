@@ -56,8 +56,8 @@ func(c *Client) postWeb(ctx context.Context,id string)(Object,error){
  if c.mediaIndex!=nil&&(len(parts)==1||parts[1]==account){if m,ok:=c.mediaIndex.lookup(parts[0]);ok{return c.postWebWithCode(ctx,m.PK+"_"+m.Owner,m.Code)}}
  if len(parts)==2&&parts[1]==account{
   identity,e:=c.findOwnProfileIdentity(ctx,parts[1],parts[0],"")
-  if e==nil{return c.postWebWithCode(ctx,id,identity.Code)}
-  if !errors.Is(e,ErrValidationPostRequired){return nil,e}
+  if e==nil&&identity.Code!=""{return c.postWebWithCode(ctx,id,identity.Code)}
+  if e!=nil&&!errors.Is(e,ErrValidationPostRequired){return nil,e}
  }
  code,e:=socialShortcode(id);if e!=nil{return nil,e};return c.postWebWithCode(ctx,id,code)
 }
