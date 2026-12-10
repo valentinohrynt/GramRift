@@ -240,7 +240,7 @@ func(c *Client) probeAdaptive(ctx context.Context,operation,path,doc,ownMedia st
    }
   }
  case profilePostsProfile.Name,profileInitialPostsProfile.Name:
-  username,e:=c.profileUsername(ctx,account);if e!=nil{return e}
+  username,e:=c.profileUsername(probe,account);if e!=nil{return e}
   vars:=profilePostsVariables(username,"");if operation==profileInitialPostsProfile.Name{vars=profileInitialPostsVariables(username)}
   raw,e:=c.queryAtPath(probe,doc,operation,mergePostFlags(operation,vars,flags),Origin+"/"+username+"/",path);if e!=nil{return e}
   decoded,e:=decodeProfilePosts(raw,username,account,"");if e!=nil{return e}
@@ -248,7 +248,21 @@ func(c *Client) probeAdaptive(ctx context.Context,operation,path,doc,ownMedia st
    if strict{return ErrValidationPostRequired}
    return errors.New("owned media required to validate profile posts contract")
   }
-  if strict{if e=checkAutopilotPage(raw,decoded,"xdt_api__v1__feed__user_timeline_graphql_connection");e!=nil{return e}}
+  if strict{
+   if e=checkAutopilotPage(raw,decoded,"xdt_api__v1__feed__user_timeline_graphql_connection");e!=nil{return e}
+   // Initial Feed and pagination use distinct compiled operations.
+   // Validate the next page using the known pagination contract, never
+   // invent cursor variables for the initial-page document.
+   if cursor:=Str(decoded["next_max_id"]);cursor!=""{
+    pg:=profilePostsProfile;pageVars:=profilePostsVariables(username,cursor)
+    pageDoc,pageVars:=c.adaptive.resolveRead(pg.Name,pg.Path,pg.Document,pageVars)
+    raw2,e:=c.queryAtPath(probe,pageDoc,pg.Name,pageVars,Origin+"/"+username+"/",pg.Path);if e!=nil{return e}
+    next,e:=decodeProfilePosts(raw2,username,account,cursor);if e!=nil{return e}
+    if len(next["items"].([]any))==0{return ErrValidationPostRequired}
+    if e=checkAutopilotPage(raw2,next,"xdt_api__v1__feed__user_timeline_graphql_connection");e!=nil{return e}
+    if e=checkAutopilotDisjoint(decoded,next);e!=nil{return e}
+   }
+  }
  default:return ErrDrift
  }
  if c.Session().AccountID!=account{return ErrAuth}
@@ -369,9 +383,11 @@ func checkAutopilotDisjoint(a,b Object)error{
 type adaptiveReadTraceKey struct{}
 type adaptiveReadTrace struct{Operation,Path,Document,Revision string}
 func(c *Client) recordOwnAutopilotRead(trace *adaptiveReadTrace,e error){
- if e!=nil||trace==nil||trace.Revision==""||c.adaptive==nil||!autopilot.RepairAllowed(trace.Operation,trace.Path){return}
+ if trace==nil||trace.Revision==""||c.adaptive==nil||!autopilot.RepairAllowed(trace.Operation,trace.Path){return}
+ kind:="semantic_ok"
+ if e!=nil{if !errors.Is(e,errOwnReadShape){return};kind="schema_drift"}
  a:=c.adaptive;a.mu.Lock();defer a.mu.Unlock()
- a.appendAutopilotObservation(trace.Operation,trace.Path,trace.Document,"semantic_ok",trace.Revision)
+ a.appendAutopilotObservation(trace.Operation,trace.Path,trace.Document,kind,trace.Revision)
 }
 func(c *Client) RollbackAutopilotRevision(operation,path,revision string)error{
  if c.adaptive==nil||!autopilot.RepairAllowed(operation,path)||revision==""{return ErrDrift}
