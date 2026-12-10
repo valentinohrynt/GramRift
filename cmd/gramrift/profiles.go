@@ -100,7 +100,7 @@ func(p *profileManager) list()[]map[string]any{
  sort.Slice(out,func(i,j int)bool{a,b:=out[i]["id"].(string),out[j]["id"].(string);if a=="default"{return b!="default"};if b=="default"{return false};return a<b});return out
 }
 func(p *profileManager) configureChrome(chrome string){p.mu.RLock();defer p.mu.RUnlock();for id,v:=range p.profiles{if id!="default"{v.g.Configure(chrome,v.get().URL)}}}
-func(p *profileManager) stop(){p.mu.RLock();defer p.mu.RUnlock();for _,v:=range p.profiles{v.g.Stop()}}
+func(p *profileManager) stop(){p.mu.RLock();defer p.mu.RUnlock();for _,v:=range p.profiles{cancelAutopilotSweep(v);v.g.Stop()}}
 type profileContextKey struct{}
 
 func(p *profileManager) startWorker(v *runtimeProfile){
@@ -111,7 +111,7 @@ func(p *profileManager) archive(id string,archive bool)error{
  if id=="default"||!profileID.MatchString(id){return errors.New("only additional profiles can be archived")}
  p.mu.Lock();defer p.mu.Unlock();v:=p.profiles[id];if v==nil{return errors.New("profile not found")}
  v.mu.Lock();defer v.mu.Unlock();c:=v.config;if c.Archived==archive{return nil}
- if archive{if e:=v.g.Retire();e!=nil{return e}}
+ if archive{cancelAutopilotSweep(v);if e:=v.g.Retire();e!=nil{return e}}
  c.Archived=archive
  if e:=writeProfile(v.dir,c);e!=nil{if archive{v.g.Unretire()};return e}
  v.config=c
