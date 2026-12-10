@@ -69,7 +69,7 @@ func autopilotMoreRoutes(mux *http.ServeMux,current func(*http.Request)*runtimeP
    client,e:=p.g.Client();if e!=nil||!p.g.AutopilotCurrent(client,account)||client.AutopilotRevision(job.Candidate.Operation,job.Candidate.Path)!=job.Active{fail(w,409,"exact active revision required");return}
    v,e:=db.Update(r.Context(),account,*in.Revision,func(x *autopilot.State)(bool,error){e:=x.BeginManualRollback(job.ID,job.Active,time.Now().UTC());return e==nil,e})
    if e!=nil{fail(w,409,"rollback intent rejected");return}
-   p.g.CancelAutopilot()
+   cancelAutopilotSweep(p)
    _=p.g.AutopilotRollback(client,account,job.Candidate.Operation,job.Candidate.Path,job.Active)
    revision:=client.AutopilotRevision(job.Candidate.Operation,job.Candidate.Path)
    v,e=db.Update(r.Context(),account,v.Revision,func(x *autopilot.State)(bool,error){e:=x.FinishManualRollback(job.ID,revision,time.Now().UTC());return e==nil,e})
@@ -79,14 +79,14 @@ func autopilotMoreRoutes(mux *http.ServeMux,current func(*http.Request)*runtimeP
   if action=="cancel"{
    cancelled:=false
    v,e:=db.Update(r.Context(),account,*in.Revision,func(x *autopilot.State)(bool,error){cancelled=x.CancelJob(r.PathValue("id"),time.Now().UTC());return cancelled,nil})
-   if e!=nil||!cancelled{fail(w,409,"job no longer cancellable");return};p.g.CancelAutopilot();write(w,200,v);return
+   if e!=nil||!cancelled{fail(w,409,"job no longer cancellable");return};cancelAutopilotSweep(p);write(w,200,v);return
   }
   cfg:=s.Settings
   if !cfg.Enabled{fail(w,409,"Autopilot disabled");return}
   cfg.Paused=action=="pause"
   if !cfg.Paused{c,e:=p.g.Client();if e!=nil||c.Session().AccountID!=account{fail(w,409,"matching connected account required");return}}
   v,e:=db.Configure(r.Context(),account,*in.Revision,cfg,time.Now().UTC());if e!=nil{fail(w,409,"settings changed");return}
-  if cfg.Paused{p.g.CancelAutopilot()};write(w,200,v)
+  if cfg.Paused{cancelAutopilotSweep(p)};write(w,200,v)
  }}
  mux.HandleFunc("POST /app/autopilot/pause",control("pause"))
  mux.HandleFunc("POST /app/autopilot/resume",control("resume"))
