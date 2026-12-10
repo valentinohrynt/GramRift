@@ -7,7 +7,7 @@ const Retention=30*24*time.Hour
 // contracts (stored separately), pending/unknown proposals and their jobs,
 // active incidents, and all in-flight work. No gateway data is deleted.
 func(s *State) Compact(now time.Time)bool{
- cutoff:=now.Add(-Retention)
+ cutoff:=now.Add(-s.Settings.RetentionPeriod())
  changed:=false
  proposals:=s.Proposals[:0]
  for _,p:=range s.Proposals{
