@@ -9,6 +9,7 @@ import (
 )
 
 const Schema = "CREATE TABLE IF NOT EXISTS autopilot_state (account TEXT PRIMARY KEY, body TEXT NOT NULL)"
+const GlobalSchema = "CREATE TABLE IF NOT EXISTS autopilot_global_budget (kind TEXT PRIMARY KEY, next INTEGER NOT NULL)"
 const maxStateBytes = 512 << 10
 
 // Store reuses the account's profile SQLite database. A single transactional
@@ -61,4 +62,13 @@ func(s Store) Update(ctx context.Context,account string,expected uint64,fn func(
   if v.Revision!=expected{return false,errors.New("Autopilot state revision changed")}
   return fn(v)
  })
+}
+
+ // ReserveGlobal is called against the default profile DB for a durable
+ // deployment-wide budget. A consumed reservation is never refunded on crash.
+func(s Store) ReserveGlobal(ctx context.Context,kind string,now time.Time)(bool,error){
+ var spacing time.Duration
+ switch kind{case "probe":spacing=5*time.Minute;case "capture":spacing=30*time.Minute;case "doctor":spacing=15*time.Minute;default:return false,errors.New("invalid budget kind")}
+ res,e:=s.DB.ExecContext(ctx,"INSERT INTO autopilot_global_budget(kind,next) VALUES(?,?) ON CONFLICT(kind) DO UPDATE SET next=excluded.next WHERE autopilot_global_budget.next<=?",kind,now.Add(spacing).UnixMilli(),now.UnixMilli())
+ if e!=nil{return false,e};n,e:=res.RowsAffected();return n==1,e
 }
