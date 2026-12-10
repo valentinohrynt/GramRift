@@ -81,6 +81,7 @@ type State struct {
  NextProbe time.Time `json:"next_probe,omitempty"`
  NextCapture time.Time `json:"next_capture,omitempty"`
  Proposals []Proposal `json:"proposals,omitempty"`
+ ResourceBlock string `json:"resource_block,omitempty"`
 }
 func New() State {return State{Version:Version,Settings:Defaults(),Incidents:[]Incident{},Audit:[]Audit{}}}
 func(s *State) addAudit(id,action string,now time.Time){
