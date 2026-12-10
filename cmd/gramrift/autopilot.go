@@ -7,6 +7,7 @@ import (
  "encoding/json"
  "net/http"
  "runtime"
+ "sync"
  "log"
  "time"
 
@@ -21,12 +22,25 @@ func autopilotResourceStatus(dir string)string{
  n:=func(k string)uint64{v,_:=m[k].(uint64);return v}
  return autopilot.ResourceStatus(autopilot.ResourceSample{DiskTotal:n("disk_total_bytes"),DiskAvailable:n("disk_available_bytes"),MemoryTotal:n("system_memory_bytes"),MemoryAvailable:n("system_memory_available_bytes"),Heap:heap.HeapAlloc})
 }
+var autopilotSweepMu sync.Mutex
+var autopilotSweepCancels=map[*runtimeProfile]context.CancelFunc{}
+func cancelAutopilotSweep(p *runtimeProfile){
+ autopilotSweepMu.Lock();cancel:=autopilotSweepCancels[p];autopilotSweepMu.Unlock();if cancel!=nil{cancel()};p.g.CancelAutopilot()
+}
 func autopilotSweep(ctx context.Context,p *runtimeProfile,d *doctor,gh *autopilot.GitHubClient,global autopilot.Store,now time.Time,forced ...bool)error{
+ ctx,cancel:=context.WithCancel(ctx);defer cancel()
+ autopilotSweepMu.Lock();autopilotSweepCancels[p]=cancel;autopilotSweepMu.Unlock()
+ defer func(){autopilotSweepMu.Lock();delete(autopilotSweepCancels,p);autopilotSweepMu.Unlock()}()
  account:=p.g.Account()
  if !instagram.ValidThreadID(account){return nil}
  db:=autopilot.Store{DB:p.s.DB}
  state,e:=db.Read(ctx,account);if e!=nil{return e}
- if !state.Settings.Enabled{return nil}
+ // Previously authorized, persisted local intents may need reconciliation
+ // even while paused or disabled. No new upstream work is allowed here.
+ if !state.Settings.Enabled||state.Settings.Paused{
+  if client,e:=p.g.Client();e==nil&&p.g.AutopilotCurrent(client,account){return reconcileAutopilotIntents(ctx,p,client,db,account,now)}
+  return nil
+ }
  if (len(forced)==0||!forced[0])&&!state.LastSweep.IsZero()&&now.Sub(state.LastSweep)<state.Settings.SweepInterval(){return nil}
  reason:="";if state.Settings.ReadRepair{reason=autopilotResourceStatus(p.dir)}
  state,e=db.Update(ctx,account,state.Revision,func(s *autopilot.State)(bool,error){
@@ -103,9 +117,10 @@ func autopilotRoutes(mux *http.ServeMux,current func(*http.Request)*runtimeProfi
    c,e:=p.g.Client();if e!=nil||c.Session().AccountID!=in.Account{fail(w,409,"matching connected account required");return}
   }
   autopilotControlMu.Lock();defer autopilotControlMu.Unlock()
+  previous,e:=(autopilot.Store{DB:p.s.DB}).Read(r.Context(),in.Account);if e!=nil{fail(w,503,"Autopilot store unavailable");return}
   s,e:=(autopilot.Store{DB:p.s.DB}).Configure(r.Context(),in.Account,*in.Revision,in.Settings,time.Now().UTC())
   if e!=nil{fail(w,409,"settings changed or store unavailable; reload");return}
-  if !in.Settings.Enabled||in.Settings.Paused||!in.Settings.ReadRepair||!in.Settings.CaptureConsent{p.g.CancelAutopilot()}
+  if previous.Settings!=in.Settings{cancelAutopilotSweep(p)}
   if p.g.Account()!=in.Account{fail(w,409,"account changed; only original account settings saved");return}
   write(w,200,s)
  })
