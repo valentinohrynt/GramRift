@@ -78,7 +78,7 @@ func(s *State) AdvanceFixture(id string,in FixtureTransition,now time.Time)(Fixt
   if now.Before(f.Updated){return FixtureEvidence{},errors.New("fixture timestamp conflict")}
   switch in.Action{
   case "start":
-   if f.State!="authorized"||!now.Before(f.Expires)||in.Outcome!=""||in.Digest!=""{return FixtureEvidence{},errors.New("fixture not startable")}
+   if f.State!="authorized"||!now.Before(f.Expires)||now.Before(s.RateBlockedUntil)||in.Outcome!=""||in.Digest!=""{return FixtureEvidence{},errors.New("fixture not startable")}
    f.State="started"
   case "result":
    if f.State!="started"||!oneOf(in.Outcome,"acknowledged","rejected","unknown")||!hexDigest.MatchString(in.Digest){return FixtureEvidence{},errors.New("fixture result rejected")}
