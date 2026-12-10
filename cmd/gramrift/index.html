@@ -1050,7 +1050,7 @@ async function loadAutopilot(){
   el('autopilotPause').textContent=s.paused?'Resume':'Pause';
   el('autopilotEnable').disabled=autopilotBusy||!a;
   el('autopilotPause').disabled=autopilotBusy||!s.enabled||!a;
-  el('autopilotJournal').textContent=JSON.stringify({incidents:v.state.incidents,audit:v.state.audit},null,2);
+  el('autopilotJournal').textContent=JSON.stringify({incidents:v.state.incidents,candidate_hints:v.candidate_hints||[],coverage:v.coverage||[],audit:v.state.audit},null,2);
  }catch(e){
   if(g!==autopilotGeneration||p!==profile||a!==account||page!=='protocolCenterPage')return;
   el('autopilotStatus').textContent=e.message;el('autopilotJournal').textContent='';
