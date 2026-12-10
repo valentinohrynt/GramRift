@@ -63,9 +63,10 @@ func repairMonitor(ctx context.Context,p *runtimeProfile,c *instagram.Client,db 
   }else if repairDrift(j,rows,now)&&(revision==j.Active||revision==j.Base){
    // Native registry may already have rolled back on the original response.
    // Otherwise perform one exact revision CAS rollback. No upstream request.
-   ok:=revision==j.Base
-   if revision==j.Active{ok=p.g.AutopilotRollback(c,account,v.Operation,v.Path,j.Active)==nil}
-   s,e=db.Update(ctx,account,s.Revision,func(x *autopilot.State)(bool,error){return x.RollbackResult(j.ID,j.Active,ok,now),nil})
+   // Persist intent before local rollback, even for an automatic regression.
+   s,e=db.Update(ctx,account,s.Revision,func(x *autopilot.State)(bool,error){err:=x.BeginAutomaticRollback(j.ID,j.Active,now);return err==nil,err});if e!=nil{return e}
+   if revision==j.Active{_ =p.g.AutopilotRollback(c,account,v.Operation,v.Path,j.Active);revision=c.AutopilotRevision(v.Operation,v.Path)}
+   s,e=db.Update(ctx,account,s.Revision,func(x *autopilot.State)(bool,error){err:=x.FinishManualRollback(j.ID,revision,now);return err==nil,err})
   }else{
    s,e=db.Update(ctx,account,s.Revision,func(x *autopilot.State)(bool,error){return x.Monitor(j.ID,revision,rows,now),nil})
   }
@@ -108,7 +109,7 @@ func repairStep(ctx context.Context,p *runtimeProfile,c *instagram.Client,d *doc
   proof,err:=p.g.AutopilotProbe(probe,c,account,v,j.Base);cancel()
   finished:=time.Now().UTC()
   s,e=repairUpdate(ctx,db,account,func(x *autopilot.State)(bool,error){
-   err:=x.Finish(claimed.ID,claimed.Attempts,repairResult(err),finished);return err==nil,err
+   result:=repairResult(err);e:=x.Finish(claimed.ID,claimed.Attempts,result,finished);if e==nil&&result=="blocked_rate_limit"{x.ExtendRateBlock(c.RateLimitUntil(),finished)};return e==nil,e
   })
   if e!=nil||proof==nil||err!=nil{return e}
   ready:=false;for _,r:=range s.Jobs{if r.ID==j.ID&&r.State=="ready"{ready=true;break}}
