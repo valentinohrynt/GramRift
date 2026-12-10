@@ -2,7 +2,12 @@ name: Host maintenance checks
 on:
   push:
     branches: [main]
+    paths: ['scripts/**', 'compose*.yaml', 'compose*.yml', '.github/workflows/host-scripts.yml']
   pull_request:
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
