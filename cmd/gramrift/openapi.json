@@ -4156,6 +4156,69 @@
           }
         }
       }
+    },
+    "/app/autopilot/jobs/{id}/rollback": {
+      "post": {
+        "summary": "Restore previous read contract for exact active repair revision",
+        "description": "Administrator only; current account and state revision, explicit confirmation, matching active contract required. Local rollback only; persists intent before registry modification.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "account_id",
+                  "revision",
+                  "confirm"
+                ],
+                "properties": {
+                  "account_id": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,40}$"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "confirm": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated state"
+          },
+          "202": {
+            "description": "Queued run"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "409": {
+            "description": "State, account or revision changed"
+          }
+        }
+      }
     }
   }
 }
