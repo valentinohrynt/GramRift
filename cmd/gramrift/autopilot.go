@@ -1,0 +1,76 @@
+package main
+
+import (
+ "context"
+ "net/http"
+ "time"
+
+ "github.com/valentinohrynt/GramRift/internal/autopilot"
+ "github.com/valentinohrynt/GramRift/pkg/instagram"
+)
+
+// A passive sweep uses the already connected client's bounded local ring.
+// It never opens a browser, refreshes a session, calls Instagram or changes
+// the adaptive registry. The DB transaction checks consent again at commit.
+func autopilotSweep(ctx context.Context,p *runtimeProfile,now time.Time)error{
+ account:=p.g.Account()
+ if !instagram.ValidThreadID(account){return nil}
+ db:=autopilot.Store{DB:p.s.DB}
+ state,e:=db.Read(ctx,account);if e!=nil{return e}
+ if !state.Settings.Enabled||state.Settings.Paused{return nil}
+ c,e:=p.g.Client();if e!=nil{return nil}
+ if c.Session().AccountID!=account{return nil}
+ rows:=c.AutopilotObservations()
+ if len(rows)==0||p.g.Account()!=account||c.Session().AccountID!=account{return nil}
+ _,e=db.Observe(ctx,account,now,rows);return e
+}
+func runAutopilot(ctx context.Context,profiles *profileManager){
+ ticker:=time.NewTicker(time.Minute);defer ticker.Stop()
+ for{
+  select{
+  case <-ctx.Done():return
+  case <-ticker.C:
+   for _,row:=range profiles.list(){
+    if ctx.Err()!=nil{return}
+    id,_:=row["id"].(string);p:=profiles.lookup(id);if p==nil{continue}
+    c,cancel:=context.WithTimeout(ctx,3*time.Second)
+    // An unavailable store never causes an upstream retry or blocks another profile.
+    _=autopilotSweep(c,p,time.Now().UTC());cancel()
+   }
+  }
+ }
+}
+func autopilotRoutes(mux *http.ServeMux,current func(*http.Request)*runtimeProfile){
+ admin:=func(w http.ResponseWriter,r *http.Request)bool{
+  if _,ok:=requestOperator(r);ok{fail(w,403,"administrator required");return false}
+  if !sameOrigin(r){fail(w,403,"origin denied");return false}
+  w.Header().Set("Cache-Control","no-store");return true
+ }
+ mux.HandleFunc("GET /app/autopilot",func(w http.ResponseWriter,r *http.Request){
+  if !admin(w,r){return};p:=current(r);account:=p.g.Account()
+  if !instagram.ValidThreadID(account){
+   write(w,200,map[string]any{"status":"blocked_auth","state":autopilot.New(),"mode":"observe_only","capture":"manual_only","promotion":"disabled"});return
+  }
+  s,e:=(autopilot.Store{DB:p.s.DB}).Read(r.Context(),account)
+  if e!=nil{fail(w,503,"Autopilot store unavailable");return}
+  if p.g.Account()!=account{fail(w,409,"account changed");return}
+  status:="disabled"
+  if s.Settings.Enabled{status="observing";if s.Settings.Paused{status="paused"}}
+  if _,e:=p.g.Client();e!=nil&&s.Settings.Enabled&&!s.Settings.Paused{status="blocked_auth"}
+  write(w,200,map[string]any{"status":status,"state":s,"mode":"observe_only","capture":"manual_only","promotion":"disabled"})
+ })
+ mux.HandleFunc("PUT /app/autopilot/settings",func(w http.ResponseWriter,r *http.Request){
+  if !admin(w,r){return};p:=current(r)
+  var in struct{Account string `json:"account_id"`;Revision *uint64 `json:"revision"`;Settings autopilot.Settings `json:"settings"`;Consent bool `json:"confirm"`}
+  if safeInput(r,&in)!=nil||!in.Consent||in.Revision==nil||!instagram.ValidThreadID(in.Account)||in.Account!=p.g.Account()||in.Settings.Validate()!=nil{
+   fail(w,400,"matching account, revision, valid settings and confirmation required");return
+  }
+  if in.Settings.Enabled&&!in.Settings.Paused{
+   c,e:=p.g.Client();if e!=nil||c.Session().AccountID!=in.Account{fail(w,409,"matching connected account required");return}
+  }
+  s,e:=(autopilot.Store{DB:p.s.DB}).Configure(r.Context(),in.Account,*in.Revision,in.Settings,time.Now().UTC())
+  if e!=nil{fail(w,409,"settings changed or store unavailable; reload");return}
+  if p.g.Account()!=in.Account{fail(w,409,"account changed; only original account settings saved");return}
+  write(w,200,s)
+ })
+}
