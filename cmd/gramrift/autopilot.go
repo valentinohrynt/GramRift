@@ -55,6 +55,9 @@ func autopilotSweep(ctx context.Context,p *runtimeProfile,d *doctor,gh *autopilo
  rows:=c.AutopilotObservations()
  if p.g.Account()!=account||c.Session().AccountID!=account{return nil}
  if len(rows)>0{state,e=db.Observe(ctx,account,now,rows);if e!=nil{return e}}
+ if until:=c.RateLimitUntil();until.After(now){
+  state,e=db.Update(ctx,account,state.Revision,func(x *autopilot.State)(bool,error){a:=x.BlockConnection("RATE_LIMITED",now);b:=x.ExtendRateBlock(until,now);return a||b,nil});return e
+ }
  if !state.Settings.Enabled||state.Settings.Paused||!state.Settings.ReadRepair{return nil}
  if state.ResourceBlock!=""{return repairMonitor(ctx,p,c,db,account,rows,now)}
  if e=repairStep(ctx,p,c,d,db,global,account,rows,now);e!=nil{return e}
