@@ -63,10 +63,10 @@ func autopilotRoutes(mux *http.ServeMux,current func(*http.Request)*runtimeProfi
   status:="disabled"
   if s.Settings.Enabled{status="observing";if s.Settings.Paused{status="paused"}}
   if _,e:=p.g.Client();e!=nil&&s.Settings.Enabled&&!s.Settings.Paused{status="blocked_auth"}
-  mode,promotion:="observe_only","disabled";if s.Settings.ReadRepair{mode="read_repair";promotion="bounded_feed_reels"}
+  mode,promotion,capture:="observe_only","disabled","manual_only";if s.Settings.ReadRepair{mode="read_repair";promotion="bounded_feed_reels"};if s.Settings.CaptureConsent{capture="guarded_own_feed_reels"}
   evidence:=autopilotEvidence(p,account,s,time.Now().UTC())
   if p.g.Account()!=account{fail(w,409,"account changed");return}
-  write(w,200,map[string]any{"status":status,"state":s,"mode":mode,"capture":"manual_only","promotion":promotion,"coverage":autopilot.Manifest(),"candidate_hints":evidence})
+  write(w,200,map[string]any{"status":status,"state":s,"mode":mode,"capture":capture,"promotion":promotion,"coverage":autopilot.Manifest(),"candidate_hints":evidence})
  })
  mux.HandleFunc("PUT /app/autopilot/settings",func(w http.ResponseWriter,r *http.Request){
   if !admin(w,r){return};p:=current(r)
@@ -80,6 +80,7 @@ func autopilotRoutes(mux *http.ServeMux,current func(*http.Request)*runtimeProfi
   autopilotControlMu.Lock();defer autopilotControlMu.Unlock()
   s,e:=(autopilot.Store{DB:p.s.DB}).Configure(r.Context(),in.Account,*in.Revision,in.Settings,time.Now().UTC())
   if e!=nil{fail(w,409,"settings changed or store unavailable; reload");return}
+  if !in.Settings.Enabled||in.Settings.Paused||!in.Settings.ReadRepair||!in.Settings.CaptureConsent{p.g.CancelAutopilot()}
   if p.g.Account()!=in.Account{fail(w,409,"account changed; only original account settings saved");return}
   write(w,200,s)
  })
