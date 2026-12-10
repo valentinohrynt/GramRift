@@ -225,7 +225,7 @@ func(c *Client) probeAdaptive(ctx context.Context,operation,path,doc,ownMedia st
   raw,e:=c.queryAtPath(probe,doc,operation,Object{"search_query":""},InboxURL,path);if e!=nil{return e}
   if _,e=decodeStickerTray(raw);e!=nil{return e}
  case profileReelsProfile.Name:
-  username,e:=c.profileUsername(ctx,account);if e!=nil{return e}
+  username,e:=c.profileUsername(probe,account);if e!=nil{return e}
   raw,e:=c.queryAtPath(probe,doc,operation,mergePostFlags(operation,profileReelsVariables(username,""),flags),Origin+"/"+username+"/reels/",path);if e!=nil{return e}
   decoded,e:=decodeProfileReels(raw,username,account,"");if e!=nil{return e}
   if len(decoded["items"].([]any))==0{return ErrValidationPostRequired}
@@ -234,6 +234,7 @@ func(c *Client) probeAdaptive(ctx context.Context,operation,path,doc,ownMedia st
    if cursor:=Str(decoded["next_max_id"]);cursor!=""{
     raw2,e:=c.queryAtPath(probe,doc,operation,mergePostFlags(operation,profileReelsVariables(username,cursor),flags),Origin+"/"+username+"/reels/",path);if e!=nil{return e}
     next,e:=decodeProfileReels(raw2,username,account,cursor);if e!=nil{return e}
+    if len(next["items"].([]any))==0{return ErrValidationPostRequired}
     if e=checkAutopilotPage(raw2,next,"xdt_api__v1__clips__user__connection_v2");e!=nil{return e}
     if e=checkAutopilotDisjoint(decoded,next);e!=nil{return e}
    }
@@ -299,7 +300,8 @@ func(c *Client) AutopilotObservations()[]autopilot.Observation{
 // and observed flags). The default sentinel is scoped to operation and path.
 func(a *AdaptiveRegistry) revisionLocked(operation,path string)string{
  v,ok:=a.data.Active[adaptiveKey(operation,path)]
- b,_:=json.Marshal(struct{Operation,Path string;Active bool;Document AdaptiveDocument}{operation,path,ok,v})
+ baseline:=adaptiveBaseline(operation);if operation==profileReelsProfile.Name&&path==profileReelsProfile.Path{baseline=profileReelsProfile.Document}
+ b,_:=json.Marshal(struct{Operation,Path,Baseline string;Validator int;Active bool;Document AdaptiveDocument}{operation,path,baseline,autopilot.ValidatorVersion,ok,v})
  h:=sha256.Sum256(b);return hex.EncodeToString(h[:])
 }
 func(c *Client) AutopilotRevision(operation,path string)string{
@@ -327,7 +329,7 @@ type AutopilotProof struct{
 }
 func(c *Client) ProbeAutopilotRead(ctx context.Context,account,operation,path,doc,base string,flags map[string]bool)(*AutopilotProof,error){
  if !autopilot.RepairAllowed(operation,path)||!validPostFlags(operation,flags)||!docPattern.MatchString(doc)||base==""||c.AutopilotRevision(operation,path)!=base{return nil,ErrDrift}
- if c.Session().AccountID!=account||!ValidThreadID(account){return nil,ErrAuth}
+ sess:=c.Session();if sess.AccountID!=account||!ValidThreadID(account)||!sess.Valid()||!sess.CookieExpiresAt.IsZero()&&!time.Now().Before(sess.CookieExpiresAt){return nil,ErrAuth}
  copyFlags:=map[string]bool{};for k,v:=range flags{copyFlags[k]=v};if len(copyFlags)==0{copyFlags=nil}
  if e:=c.probeAdaptive(ctx,operation,path,doc,"",true,copyFlags);e!=nil{return nil,e}
  if c.Session().AccountID!=account{return nil,ErrAuth}
@@ -339,7 +341,8 @@ func(c *Client) ProbeAutopilotRead(ctx context.Context,account,operation,path,do
 // forged by JSON or Doctor. The scheduler must additionally satisfy its
 // persistent canary and consent policy before calling this method.
 func(c *Client) PromoteAutopilotProof(proof *AutopilotProof)(string,error){
- if proof==nil||proof.client!=c||proof.registry==nil||proof.registry!=c.adaptive||proof.account!=c.Session().AccountID||time.Since(proof.checked)<0||time.Since(proof.checked)>2*time.Minute{return "",ErrDrift}
+ if proof==nil||proof.client!=c||proof.registry==nil||proof.registry!=c.adaptive||time.Since(proof.checked)<0||time.Since(proof.checked)>2*time.Minute{return "",ErrDrift}
+ sess:=c.Session();if proof.account!=sess.AccountID||!sess.Valid()||!sess.CookieExpiresAt.IsZero()&&!time.Now().Before(sess.CookieExpiresAt){return "",ErrAuth}
  a:=c.adaptive;a.mu.Lock();defer a.mu.Unlock();v:=proof.document
  if !autopilot.RepairAllowed(v.Operation,v.Path)||a.revisionLocked(v.Operation,v.Path)!=proof.base{return "",ErrDrift}
  if v.Operation==profileReelsProfile.Name&&v.Path==profileReelsProfile.Path&&a.data.Active[adaptiveKey(v.Operation,"/api/graphql")].Document!=""{return "",ErrDrift}
