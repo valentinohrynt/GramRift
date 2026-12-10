@@ -78,7 +78,7 @@ func Operations() []OperationCoverage {
  write("story.delete","story-delete","POST /social/web/story-delete","")
  read("feed.timeline","feed","GET /social/web/{kind}","feed")
  add("feed.own-initial","feed","GET /social/web/{kind}","user-feed; own initial page","read","bounded_read_repair")
- read("feed.pagination","feed","GET /social/web/{kind}","user-feed; pagination")
+ add("feed.pagination","feed","GET /social/web/{kind}","user-feed; own pagination","read","bounded_read_repair")
  read("feed.detail","feed","GET /social/web/{kind}","media")
  read("feed.comments","feed","GET /social/web/{kind}","comments")
  read("people.profile","people","GET /social/web/{kind}","profile")
