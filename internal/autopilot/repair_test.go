@@ -86,3 +86,21 @@ func TestRepairPersistentGlobalBudget(t *testing.T){
  ok,e=s.ReserveGlobal(ctx,"probe",now.Add(time.Minute));if e!=nil||ok{t.Fatal("restart refunded reservation",ok,e)}
  ok,e=s.ReserveGlobal(ctx,"probe",now.Add(5*time.Minute));if e!=nil||!ok{t.Fatal(ok,e)}
 }
+
+func TestPromotionIntentAndValidationReceipts(t *testing.T){
+ s,_,_,now:=repairFixture(t)
+ id:=s.Jobs[0].ID
+ for i:=1;i<=3;i++{
+  j,e:=s.Claim(id,now);if e!=nil{t.Fatal(e)}
+  if e=s.Finish(id,j.Attempts,"ok",now.Add(time.Second));e!=nil{t.Fatal(e)}
+  now=now.Add(ProbeSpacing+time.Second)
+ }
+ now=now.Add(-ProbeSpacing)
+ target:=strings.Repeat("b",64)
+ if len(s.Jobs[0].Receipts)!=3||!s.ValidJobs(){t.Fatal("invalid receipt ledger")}
+ if e:=s.BeginPromotion(id,3,now,target);e!=nil{t.Fatal(e)}
+ if e:=s.EndPromotion(id,"promotion_reconciled",strings.Repeat("c",64),now);e==nil{t.Fatal("unrelated activation accepted")}
+ if e:=s.EndPromotion(id,"promoted",target,now);e!=nil{t.Fatal(e)}
+ if e:=s.BeginManualRollback(id,target,now);e!=nil{t.Fatal(e)}
+ if e:=s.FinishManualRollback(id,s.Jobs[0].Base,now);e!=nil||s.Jobs[0].State!="rolled_back"{t.Fatal(s.Jobs[0],e)}
+}
