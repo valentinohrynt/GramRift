@@ -15,7 +15,7 @@ import (
 // A passive sweep uses the already connected client's bounded local ring.
 // It never opens a browser, refreshes a session, calls Instagram or changes
 // the adaptive registry. The DB transaction checks consent again at commit.
-func autopilotSweep(ctx context.Context,p *runtimeProfile,now time.Time)error{
+func autopilotSweep(ctx context.Context,p *runtimeProfile,global autopilot.Store,now time.Time)error{
  account:=p.g.Account()
  if !instagram.ValidThreadID(account){return nil}
  db:=autopilot.Store{DB:p.s.DB}
@@ -24,8 +24,10 @@ func autopilotSweep(ctx context.Context,p *runtimeProfile,now time.Time)error{
  c,e:=p.g.Client();if e!=nil{return nil}
  if c.Session().AccountID!=account{return nil}
  rows:=c.AutopilotObservations()
- if len(rows)==0||p.g.Account()!=account||c.Session().AccountID!=account{return nil}
- _,e=db.Observe(ctx,account,now,rows);return e
+ if p.g.Account()!=account||c.Session().AccountID!=account{return nil}
+ if len(rows)>0{state,e=db.Observe(ctx,account,now,rows);if e!=nil{return e}}
+ if !state.Settings.Enabled||state.Settings.Paused||!state.Settings.ReadRepair{return nil}
+ return repairStep(ctx,p,c,db,global,account,rows,now)
 }
 func runAutopilot(ctx context.Context,profiles *profileManager){
  ticker:=time.NewTicker(time.Minute);defer ticker.Stop()
@@ -33,12 +35,13 @@ func runAutopilot(ctx context.Context,profiles *profileManager){
   select{
   case <-ctx.Done():return
   case <-ticker.C:
+   root:=profiles.lookup("default");if root==nil{continue};global:=autopilot.Store{DB:root.s.DB}
    for _,row:=range profiles.list(){
     if ctx.Err()!=nil{return}
     id,_:=row["id"].(string);p:=profiles.lookup(id);if p==nil{continue}
-    c,cancel:=context.WithTimeout(ctx,3*time.Second)
+    c,cancel:=context.WithTimeout(ctx,60*time.Second)
     // An unavailable store never causes an upstream retry or blocks another profile.
-    _=autopilotSweep(c,p,time.Now().UTC());cancel()
+    _=autopilotSweep(c,p,global,time.Now().UTC());cancel()
    }
   }
  }
@@ -60,9 +63,10 @@ func autopilotRoutes(mux *http.ServeMux,current func(*http.Request)*runtimeProfi
   status:="disabled"
   if s.Settings.Enabled{status="observing";if s.Settings.Paused{status="paused"}}
   if _,e:=p.g.Client();e!=nil&&s.Settings.Enabled&&!s.Settings.Paused{status="blocked_auth"}
+  mode,promotion:="observe_only","disabled";if s.Settings.ReadRepair{mode="read_repair";promotion="bounded_feed_reels"}
   evidence:=autopilotEvidence(p,account,s,time.Now().UTC())
   if p.g.Account()!=account{fail(w,409,"account changed");return}
-  write(w,200,map[string]any{"status":status,"state":s,"mode":"observe_only","capture":"manual_only","promotion":"disabled","coverage":autopilot.Manifest(),"candidate_hints":evidence})
+  write(w,200,map[string]any{"status":status,"state":s,"mode":mode,"capture":"manual_only","promotion":promotion,"coverage":autopilot.Manifest(),"candidate_hints":evidence})
  })
  mux.HandleFunc("PUT /app/autopilot/settings",func(w http.ResponseWriter,r *http.Request){
   if !admin(w,r){return};p:=current(r)
@@ -73,6 +77,7 @@ func autopilotRoutes(mux *http.ServeMux,current func(*http.Request)*runtimeProfi
   if in.Settings.Enabled&&!in.Settings.Paused{
    c,e:=p.g.Client();if e!=nil||c.Session().AccountID!=in.Account{fail(w,409,"matching connected account required");return}
   }
+  autopilotControlMu.Lock();defer autopilotControlMu.Unlock()
   s,e:=(autopilot.Store{DB:p.s.DB}).Configure(r.Context(),in.Account,*in.Revision,in.Settings,time.Now().UTC())
   if e!=nil{fail(w,409,"settings changed or store unavailable; reload");return}
   if p.g.Account()!=in.Account{fail(w,409,"account changed; only original account settings saved");return}
