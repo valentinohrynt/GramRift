@@ -7,6 +7,7 @@ import (
  "net/url"
  "os"
  "path/filepath"
+ "regexp"
  "strings"
  "sync/atomic"
  "time"
@@ -181,4 +182,13 @@ func(c *Client) CaptureAutopilotRead(ctx context.Context,dir,executable,account,
  v:=WebCaptureReport{Schema:webCaptureSchema,Flow:autopilotCaptureFlow(op,path),At:recorder.started.UTC(),Complete:true,Records:rows,Coverage:&coverage}
  if _,ok:=v.AutopilotCandidate(op,path,time.Now().UTC());!ok{return ErrDrift}
  return saveAutopilotCapture(dir,account,op,path,v)
+}
+
+var autopilotTempName=regexp.MustCompile(`^\.autopilot-(browser|capture)-[0-9]+$`)
+// Run only during profile startup under the data-directory lock. Residual
+// temporary browser directories from a crash are never reused.
+func CleanupAutopilotTemps(dir string)error{
+ entries,e:=os.ReadDir(dir);if e!=nil{return e}
+ for _,entry:=range entries{if autopilotTempName.MatchString(entry.Name()){if e=os.RemoveAll(filepath.Join(dir,entry.Name()));e!=nil{return e}}}
+ return nil
 }
