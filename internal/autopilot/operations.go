@@ -31,6 +31,7 @@ func Operations() []OperationCoverage {
  write:=func(id,flow,route,variant string){add(id,flow,route,variant,"write","manual_fixture_only")}
  rec:=func(id,flow,route,variant string){add(id,flow,route,variant,"reconcile","manual_reconciliation_only")}
  read("inbox.list","inbox","GET /chats","")
+ read("social.capabilities","all","GET /social/capabilities","local capability metadata")
  read("inbox.page","inbox","GET /chats/page","")
  read("inbox.v1","inbox","GET /api/v1/inbox","")
  read("dm.thread","messages","GET /chat/{key}/messages","")
@@ -45,17 +46,17 @@ func Operations() []OperationCoverage {
  write("dm.text","messages","POST /send/message","")
  write("dm.text-v1","messages","POST /api/v1/messages/text","")
  write("dm.new","messages","POST /send/new","")
- for _,v:=range []string{"image","video","voice","attachment"}{write("dm.media-"+v,"messages","POST /send/media",v)}
+ for _,v:=range []string{"image","video","voice","audio"}{write("dm.media-"+v,"messages","POST /send/media",v)}
  write("dm.forward-text","messages","POST /send/forward-text","")
  write("dm.forward-media","messages","POST /send/forward-media","")
  write("dm.native-share","messages","POST /send/native-share","")
- write("dm.message-action","message-actions","POST /chat/message-action","")
+ for _,v:=range []string{"edit","unsend","reaction"}{write("dm.message-"+v,"message-actions","POST /chat/message-action",v)}
  write("dm.iris-reaction","message-actions","POST /chat/iris-action","reaction")
  write("dm.iris-share","messages","POST /chat/iris-action","share")
  write("presence.iris-typing","presence","POST /chat/iris-action","typing")
  write("dm.read","message-actions","POST /chat/read","")
  write("dm.mute","message-actions","POST /chat/mute","")
- write("dm.group-action","groups","POST /chat/group-action","")
+ for _,v:=range []string{"create","rename","add","promote","demote","nickname","nickname-permission","remove"}{write("dm.group-"+v,"groups","POST /chat/group-action",v)}
  read("requests.list","requests","GET /chats/requests","")
  write("requests.approve","requests","POST /chat/request/approve","")
  write("requests.decline","requests","POST /chat/request/decline","")
