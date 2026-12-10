@@ -149,7 +149,7 @@ func(s *State) Finish(id string,attempt int,result string,now time.Time)error{
   j.Checks++;j.LastCheck=now.UTC();j.Next=now.Add(ProbeSpacing)
   if j.Checks>=3&&now.Sub(j.FirstCheck)>=2*ProbeSpacing{s.updateJob(j,"ready","three_spaced_semantic_checks",now)}else{s.updateJob(j,"canary","",now)}
  case "blocked_auth","blocked_rate_limit":
-  s.Settings.Paused=true;s.updateJob(j,result,result,now)
+  s.Settings.Paused=true;if result=="blocked_rate_limit"{s.ExtendRateBlock(now.Add(30*time.Minute),now)};s.updateJob(j,result,result,now)
  case "waiting_fixture":
   s.updateJob(j,result,"owned_media_required",now)
  case "retry":
