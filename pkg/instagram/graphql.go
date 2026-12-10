@@ -45,6 +45,8 @@ func (c *Client) sessionLocked() Session {
  return s
 }
 func (c *Client) Session() Session {c.mu.Lock();defer c.mu.Unlock();return c.sessionLocked()}
+// RateLimitUntil exposes only the local cooldown timestamp, never response data.
+func(c *Client) RateLimitUntil()time.Time{c.mu.Lock();defer c.mu.Unlock();return c.rateUntil.UTC()}
 // upstreamHTTPError retains only the status code, never private response content.
 type upstreamHTTPError struct{status int}
 func(e *upstreamHTTPError) Error()string{return fmt.Sprintf("Instagram HTTP %d",e.status)}
