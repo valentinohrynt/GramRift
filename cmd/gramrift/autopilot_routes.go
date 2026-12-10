@@ -84,6 +84,7 @@ func autopilotMoreRoutes(mux *http.ServeMux,current func(*http.Request)*runtimeP
   cfg:=s.Settings
   if !cfg.Enabled{fail(w,409,"Autopilot disabled");return}
   cfg.Paused=action=="pause"
+  if !cfg.Paused&&time.Now().Before(s.RateBlockedUntil){fail(w,409,"upstream rate-limit cooldown still active");return}
   if !cfg.Paused{c,e:=p.g.Client();if e!=nil||c.Session().AccountID!=account{fail(w,409,"matching connected account required");return}}
   v,e:=db.Configure(r.Context(),account,*in.Revision,cfg,time.Now().UTC());if e!=nil{fail(w,409,"settings changed");return}
   if cfg.Paused{cancelAutopilotSweep(p)};write(w,200,v)
