@@ -487,3 +487,7 @@ The Protocol Center status response includes the compiled read `contracts` catal
 ### Chatbot integration capability handshake
 
 `GET /app/integration-capabilities` requires a valid profile-scoped Bearer API key. An optional `X-GramRift-Profile` must match the key's profile. It returns only `schema_version: 1`, `profile_id`, `scope` and boolean `capabilities` for `send_text`, `send_media`, `typing`, `read_receipts` and `comment_dm`. These are derived from the same authorization rules as the write routes. No session, message, credential or upstream request is exposed. Use a `send` key for DM and presence, and a separate `comment` key for consented comment DMs. A client should separately call `GET /app/status` and compare the expected account ID; this handshake alone does not establish connectivity, delivery or live protocol compatibility.
+
+## Chatbot pairing
+
+The administrator can create a profile-scoped `chatbot` integration key through `/app/keys`. It permits DM text/media, read receipt, typing and exact username operations plus the existing observed-comment DM route, not arbitrary social mutations or administration. Basic Auth administrators can call `POST /app/chatbot/watch` during pairing: it preserves an existing watcher (including paused configurations), otherwise discovers up to three owned posts once and uses the existing 180-second watcher. No new worker or historical replay. `comment.received` is included in fresh default webhook subscriptions; explicitly selected subscriptions remain unchanged.

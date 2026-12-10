@@ -36,7 +36,7 @@ type Filter struct{allowed map[string]bool;Outgoing bool}
 func NewFilter(raw,outgoing string)(Filter,error){
  b,e:=strconv.ParseBool(outgoing);if e!=nil{return Filter{},errors.New("INSTAGRAM_WEBHOOK_INCLUDE_OUTGOING must be true or false")}
  f:=Filter{map[string]bool{},b}
- if strings.TrimSpace(raw)==""{raw="message,message.deleted,stream.resnapshot"}
+ if strings.TrimSpace(raw)==""{raw="message,message.deleted,stream.resnapshot,comment.received"}
  for _,v:=range strings.Split(raw,","){v=strings.ToLower(strings.TrimSpace(v));switch v{case "message","message.deleted","stream.resnapshot","message.reaction","message.edited","chat.typing","message.read","message.unread","comment.received":f.allowed[v]=true;default:return Filter{},fmt.Errorf("unsupported webhook event %q",v)}}
  return f,nil
 }

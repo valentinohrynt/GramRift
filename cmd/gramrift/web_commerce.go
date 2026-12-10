@@ -49,7 +49,29 @@ func sendObservedCommentDM(ctx context.Context,db *store.Store,client webComment
  result,mid:="unknown","";raw,e:=client.SendNew(ctx,name,author,text);if e==nil{mid=instagram.Str(raw["message_id"]);if mid!=""&&len(mid)<=512{result="acknowledged"}}
  persist,cancel:=context.WithTimeout(context.Background(),3*time.Second);defer cancel();if e=db.CompletePrivateReply(persist,account,namespace,id,result,mid);e!=nil{return store.PrivateReply{State:"unknown"},e};return db.PrivateReplyStatus(persist,account,namespace,id)
 }
+// Pairing-only setup; reuses the existing bounded watcher. Never scans old comments.
 func(s *socialService) webCommerceRoutes(mux *http.ServeMux,current func(*http.Request)*runtimeProfile){
+ mux.HandleFunc("POST /app/chatbot/watch",func(w http.ResponseWriter,r *http.Request){
+  p:=current(r);if !s.lock(p.id){fail(w,409,"social worker busy");return};defer s.unlock(p.id)
+  account:=p.g.Account();if !instagram.ValidThreadID(account){fail(w,409,"connect Instagram first");return}
+  old,e:=loadWebWatch(p);if e!=nil{fail(w,500,"watch configuration unavailable");return}
+  if meta,e:=loadMeta(p.dir);e!=nil||meta.Enabled&&meta.AppSecret!=""{fail(w,409,"existing Meta comment callback; watcher unchanged");return}
+  if old.Account==account&&old.Enabled&&len(old.Posts)>0{write(w,200,old);return}
+  if len(old.Posts)>0{write(w,200,old);return}
+  c,e:=p.g.Client();if e!=nil{fail(w,409,"web session not connected");return}
+  q,cancel:=context.WithTimeout(r.Context(),20*time.Second);defer cancel()
+  raw,e:=c.SocialRead(q,"user-feed",account,"");if e!=nil{fail(w,502,"own post discovery unavailable");return}
+  posts:=[]string{};seen:=map[string]bool{}
+  for _,v:=range instagram.SocialContent(raw,account){
+   id:=strings.Split(instagram.Str(v["id"]),"_")[0]
+   if instagram.Str(v["user_id"])==account&&instagram.ValidThreadID(id)&&!seen[id]{posts=append(posts,id);seen[id]=true}
+   if len(posts)==3{break}
+  }
+  if p.g.Account()!=account{fail(w,409,"account changed");return}
+  if len(posts)==0{write(w,200,webWatchConfig{Account:account,Interval:180,Posts:[]webWatchEntry{}});return}
+  next,e:=normalizeWatch(old,account,true,180,posts,time.Now().Unix());if e!=nil{fail(w,400,"invalid discovered posts");return}
+  if e=saveWebWatch(p,next);e!=nil{fail(w,500,"cannot save watch settings");return};write(w,200,next)
+ })
  mux.HandleFunc("GET /app/web-commerce/settings",func(w http.ResponseWriter,r *http.Request){p:=current(r);c,e:=loadWebWatch(p);if e!=nil{fail(w,500,"watch configuration unavailable");return};write(w,200,c)})
  mux.HandleFunc("PUT /app/web-commerce/settings",func(w http.ResponseWriter,r *http.Request){p:=current(r);if !s.lock(p.id){fail(w,409,"social worker busy");return};defer s.unlock(p.id);var in struct{Enabled bool `json:"enabled"`;Interval int `json:"interval_seconds"`;Posts []string `json:"posts"`};if safeInput(r,&in)!=nil{fail(w,400,"invalid watch configuration");return};old,e:=loadWebWatch(p);if e!=nil{fail(w,500,"watch configuration unavailable");return};c,e:=normalizeWatch(old,p.g.Account(),in.Enabled,in.Interval,in.Posts,time.Now().Unix());if e!=nil{fail(w,400,e.Error());return};if c.Enabled{meta,e:=loadMeta(p.dir);if e!=nil||meta.Enabled&&meta.AppSecret!=""{fail(w,409,"disable the Meta comment callback before enabling web comment watch");return}};if e=saveWebWatch(p,c);e!=nil{fail(w,500,"cannot save watch settings");return};write(w,200,c)})
  mux.HandleFunc("GET /social/web-commerce/comments/{id}",func(w http.ResponseWriter,r *http.Request){p:=current(r);id:=r.PathValue("id");if !instagram.ValidThreadID(id){fail(w,400,"comment ID required");return};v,e:=s.webCommerceContext(r.Context(),p,id);if e==sql.ErrNoRows{fail(w,404,"comment not observed for this account");return};if e!=nil{fail(w,502,"comment context unavailable");return};write(w,200,v)})
