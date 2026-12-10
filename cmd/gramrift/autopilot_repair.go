@@ -58,7 +58,7 @@ func repairMonitor(ctx context.Context,p *runtimeProfile,c *instagram.Client,db 
    // Crash recovery: never replay promotion. Only reconcile an exact
    // already-active document, otherwise quarantine and demand new evidence.
    result:="quarantined"
-   if j.PromotionTarget!=""&&revision==j.PromotionTarget&&revision!=j.Base&&c.AutopilotActive(v.Operation,v.Path,v.Document,v.Flags){result="promotion_reconciled"}
+   if j.PromotionTarget!=""&&revision==j.PromotionTarget&&revision!=j.Base&&c.AutopilotActive(v.Operation,v.Path,v.Document,v.Flags,v.ResponseLayout){result="promotion_reconciled"}
    s,e=db.Update(ctx,account,s.Revision,func(x *autopilot.State)(bool,error){return true,x.EndPromotion(j.ID,result,revision,now)})
   }else if repairDrift(j,rows,now)&&(revision==j.Active||revision==j.Base){
    // Native registry may already have rolled back on the original response.
@@ -84,7 +84,7 @@ func repairStep(ctx context.Context,p *runtimeProfile,c *instagram.Client,d *doc
   base:=c.AutopilotRevision(i.Operation,i.Path)
   if base==""||base!=i.Revision{continue}
   v,ok:=repairCandidate(p,account,i.Operation,i.Path,now)
-  if !ok||v.CapturedAt.Before(i.First)||c.AutopilotActive(v.Operation,v.Path,v.Document,v.Flags){continue}
+  if !ok||v.CapturedAt.Before(i.First)||c.AutopilotActive(v.Operation,v.Path,v.Document,v.Flags,v.ResponseLayout){continue}
   next,e:=db.Update(ctx,account,s.Revision,func(x *autopilot.State)(bool,error){return x.Plan(i.ID,v,base,now),nil})
   if e!=nil{return e};s=next
  }
