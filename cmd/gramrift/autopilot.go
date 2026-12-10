@@ -15,7 +15,7 @@ import (
 // A passive sweep uses the already connected client's bounded local ring.
 // It never opens a browser, refreshes a session, calls Instagram or changes
 // the adaptive registry. The DB transaction checks consent again at commit.
-func autopilotSweep(ctx context.Context,p *runtimeProfile,d *doctor,global autopilot.Store,now time.Time)error{
+func autopilotSweep(ctx context.Context,p *runtimeProfile,d *doctor,gh *autopilot.GitHubClient,global autopilot.Store,now time.Time)error{
  account:=p.g.Account()
  if !instagram.ValidThreadID(account){return nil}
  db:=autopilot.Store{DB:p.s.DB}
@@ -27,9 +27,10 @@ func autopilotSweep(ctx context.Context,p *runtimeProfile,d *doctor,global autop
  if p.g.Account()!=account||c.Session().AccountID!=account{return nil}
  if len(rows)>0{state,e=db.Observe(ctx,account,now,rows);if e!=nil{return e}}
  if !state.Settings.Enabled||state.Settings.Paused||!state.Settings.ReadRepair{return nil}
- return repairStep(ctx,p,c,d,db,global,account,rows,now)
+ if e=repairStep(ctx,p,c,d,db,global,account,rows,now);e!=nil{return e}
+ return autopilotGithubStep(ctx,p,c,gh,db,global,account,time.Now().UTC())
 }
-func runAutopilot(ctx context.Context,profiles *profileManager,d *doctor){
+func runAutopilot(ctx context.Context,profiles *profileManager,d *doctor,gh *autopilot.GitHubClient){
  ticker:=time.NewTicker(time.Minute);defer ticker.Stop()
  for{
   select{
@@ -41,12 +42,12 @@ func runAutopilot(ctx context.Context,profiles *profileManager,d *doctor){
     id,_:=row["id"].(string);p:=profiles.lookup(id);if p==nil{continue}
     c,cancel:=context.WithTimeout(ctx,60*time.Second)
     // An unavailable store never causes an upstream retry or blocks another profile.
-    _=autopilotSweep(c,p,d,global,time.Now().UTC());cancel()
+    _=autopilotSweep(c,p,d,gh,global,time.Now().UTC());cancel()
    }
   }
  }
 }
-func autopilotRoutes(mux *http.ServeMux,current func(*http.Request)*runtimeProfile){
+func autopilotRoutes(mux *http.ServeMux,current func(*http.Request)*runtimeProfile,gh *autopilot.GitHubClient){
  admin:=func(w http.ResponseWriter,r *http.Request)bool{
   if _,ok:=requestOperator(r);ok{fail(w,403,"administrator required");return false}
   if !sameOrigin(r){fail(w,403,"origin denied");return false}
@@ -55,7 +56,7 @@ func autopilotRoutes(mux *http.ServeMux,current func(*http.Request)*runtimeProfi
  mux.HandleFunc("GET /app/autopilot",func(w http.ResponseWriter,r *http.Request){
   if !admin(w,r){return};p:=current(r);account:=p.g.Account()
   if !instagram.ValidThreadID(account){
-   write(w,200,map[string]any{"status":"blocked_auth","state":autopilot.New(),"mode":"observe_only","capture":"manual_only","promotion":"disabled","coverage":autopilot.Manifest()});return
+   write(w,200,map[string]any{"status":"blocked_auth","state":autopilot.New(),"mode":"observe_only","capture":"manual_only","promotion":"disabled","github_configured":gh.Configured(),"coverage":autopilot.Manifest()});return
   }
   s,e:=(autopilot.Store{DB:p.s.DB}).Read(r.Context(),account)
   if e!=nil{fail(w,503,"Autopilot store unavailable");return}
