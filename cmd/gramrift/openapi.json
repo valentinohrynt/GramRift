@@ -633,6 +633,53 @@
         }
       }
     },
+    "/send/message/status": {
+      "get": {
+        "summary": "Look up a text send without submitting another message",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._~-]{8,128}$"
+            }
+          },
+          {
+            "name": "account_id",
+            "in": "query",
+            "required": true,
+            "description": "Expected Instagram account ID for the selected profile",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Acknowledged with message_id, or outcome unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["state"],
+                  "properties": {
+                    "state": {"type": "string", "enum": ["acknowledged", "unknown"]},
+                    "message_id": {"type": "string"}
+                  }
+                }
+              }
+            }
+          },
+          "202": {"description": "Send in progress"},
+          "400": {"description": "Invalid key or missing account ID"},
+          "404": {"description": "Send was not found"},
+          "409": {"description": "Profile belongs to a different account or has no saved session"},
+          "503": {"description": "Send journal unavailable"}
+        }
+      }
+    },
     "/send/media": {
       "post": {
         "summary": "Send media",

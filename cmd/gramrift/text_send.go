@@ -63,10 +63,7 @@ func sendTextHandler(w http.ResponseWriter, r *http.Request, profile *runtimePro
 		fail(w, http.StatusBadRequest, "Idempotency-Key must contain 8–128 letters, digits or . _ ~ -")
 		return
 	}
-	account := profile.g.Account()
-	if account == "" {
-		account, _ = profile.g.SessionInfo()["account_id"].(string)
-	}
+	account := textSendAccount(profile)
 	client, session, err := profile.g.ClientSession()
 	var submit func(context.Context, string) (instagram.Object, error)
 	if err == nil && client.Session().AccountID == account {
@@ -77,14 +74,61 @@ func sendTextHandler(w http.ResponseWriter, r *http.Request, profile *runtimePro
 	sendTextOnce(w, r, profile.s, account, keys[0], input, session, submit)
 }
 
+func textSendAccount(profile *runtimeProfile) string {
+	account := profile.g.Account()
+	if account == "" {
+		account, _ = profile.g.SessionInfo()["account_id"].(string)
+	}
+	return account
+}
+
+func textSendKeyHash(key string) string {
+	digest := sha256.Sum256([]byte(key))
+	return hex.EncodeToString(digest[:])
+}
+
+func textSendStatus(w http.ResponseWriter, r *http.Request, db *store.Store, account string) {
+	keys := r.Header.Values("Idempotency-Key")
+	if len(keys) != 1 || !textKeyPattern.MatchString(keys[0]) {
+		fail(w, http.StatusBadRequest, "valid Idempotency-Key required")
+		return
+	}
+	expected := r.URL.Query().Get("account_id")
+	if expected == "" {
+		fail(w, http.StatusBadRequest, "account_id required")
+		return
+	}
+	if account != expected {
+		fail(w, http.StatusConflict, "Instagram account does not match this profile")
+		return
+	}
+	record, err := db.FindTextSend(r.Context(), account, textSendKeyHash(keys[0]))
+	if errors.Is(err, sql.ErrNoRows) {
+		fail(w, http.StatusNotFound, "send not found")
+		return
+	}
+	if err != nil {
+		fail(w, http.StatusServiceUnavailable, "send journal unavailable")
+		return
+	}
+	result := map[string]string{"state": record.State}
+	if record.State == "sending" {
+		write(w, http.StatusAccepted, result)
+		return
+	}
+	if record.State == "acknowledged" {
+		result["message_id"] = record.MessageID
+	}
+	write(w, http.StatusOK, result)
+}
+
 func sendTextOnce(w http.ResponseWriter, r *http.Request, db *store.Store, account, key string, input textSendInput,
 	session context.Context, submit func(context.Context, string) (instagram.Object, error)) {
 	if account == "" {
 		fail(w, http.StatusConflict, "DM stream is not connected")
 		return
 	}
-	keyDigest := sha256.Sum256([]byte(key))
-	keyHash := hex.EncodeToString(keyDigest[:])
+	keyHash := textSendKeyHash(key)
 	body, _ := json.Marshal([3]string{input.Thread, input.Text, input.Reply})
 	requestDigest := sha256.Sum256(body)
 	requestHash := hex.EncodeToString(requestDigest[:])

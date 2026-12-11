@@ -77,6 +77,8 @@ The optional `Idempotency-Key` header works on `POST /send/message` and `POST /a
 
 Requests without the header retain the existing behavior. The key is scoped to the profile and Instagram account. Acknowledgement is separate from delivery and read receipts.
 
+To check an existing attempt without initiating a send, call `GET /send/message/status?account_id=YOUR_ACCOUNT_ID` with the same `Idempotency-Key` and a send-scoped key or administrator credentials for that profile. The response is `200` with `state: "acknowledged"` and `message_id` when confirmed, `202` with `state: "sending"` during the request, or `200` with `state: "unknown"` when unconfirmed. A key absent from the journal returns `404`, and an account mismatch returns `409`. The lookup only reads the local journal, including when the session has a saved identity and is disconnected.
+
 ### Media
 
 ~~~bash

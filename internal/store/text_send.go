@@ -16,14 +16,15 @@ const textSendSchema = `CREATE TABLE IF NOT EXISTS text_sends (
 type TextSend struct {
 	RequestHash string
 	State       string
+	MessageID   string
 	Response    json.RawMessage
 }
 
 func (s *Store) FindTextSend(ctx context.Context, account, keyHash string) (TextSend, error) {
 	var send TextSend
 	var raw string
-	err := s.DB.QueryRowContext(ctx, `SELECT request_hash,state,response FROM text_sends
-		WHERE account=? AND key_hash=?`, account, keyHash).Scan(&send.RequestHash, &send.State, &raw)
+	err := s.DB.QueryRowContext(ctx, `SELECT request_hash,state,message_id,response FROM text_sends
+		WHERE account=? AND key_hash=?`, account, keyHash).Scan(&send.RequestHash, &send.State, &send.MessageID, &raw)
 	send.Response = json.RawMessage(raw)
 	return send, err
 }

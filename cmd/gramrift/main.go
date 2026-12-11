@@ -132,6 +132,9 @@ func main(){
    copy:=r.Clone(r.Context());copy.URL.Path=route.internal;api.ServeHTTP(w,copy)
   })
  }
+ mux.HandleFunc("GET /send/message/status",func(w http.ResponseWriter,r *http.Request){
+  p:=current(r);textSendStatus(w,r,p.s,textSendAccount(p))
+ })
  mux.HandleFunc("GET /chat/{key}/messages",func(w http.ResponseWriter,r *http.Request){
   key:=r.PathValue("key");if strings.Contains(key,"/"){fail(w,400,"invalid chat ID");return}
   copy:=r.Clone(r.Context());copy.URL.Path="/api/v1/threads/"+key;api.ServeHTTP(w,copy)
