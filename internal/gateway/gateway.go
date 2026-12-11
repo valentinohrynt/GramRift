@@ -23,12 +23,14 @@ type Gateway struct{
  dir,browser,target string
  state,account,reason string
  client *instagram.Client
+ sessionContext context.Context
  cancel context.CancelFunc
  active bool
  retired bool
  transport string
  iris *instagram.Iris
  lastReady,lastDelta time.Time
+ inboxValidatedAt time.Time
  recoveryAt time.Time
  recoveryCount int
  recoveryResult string
@@ -50,11 +52,22 @@ func (g *Gateway) Diagnostics()map[string]any{
  out["recovery_enabled"]=g.RecoveryEnabled();out["recovery_result"]=g.recoveryResult;out["recovery_count"]=g.recoveryCount;if !g.recoveryAt.IsZero(){out["recovery_at"]=g.recoveryAt.UTC()}
  if !g.lastReady.IsZero(){out["last_stream_ready"]=g.lastReady.UTC()}
  if !g.lastDelta.IsZero(){out["last_delta"]=g.lastDelta.UTC()}
+ out["saved_session"]=g.HasSession()
+ out["session_validated"]=g.active&&g.client!=nil&&!g.inboxValidatedAt.IsZero()&&g.state!="SESSION_EXPIRED"&&g.state!="RELOGIN_REQUIRED"&&g.sessionContext!=nil&&g.sessionContext.Err()==nil
+ out["dm_api_ready"]=g.client!=nil&&g.state=="CONNECTED"
+ out["stream_connected"]=g.state=="CONNECTED"&&g.sessionContext!=nil&&g.sessionContext.Err()==nil
+ if !g.inboxValidatedAt.IsZero(){out["last_inbox_validation"]=g.inboxValidatedAt.UTC()}
  return out
 }
 func (g *Gateway) status(state,reason string){g.mu.Lock();g.state=state;g.reason=reason;g.mu.Unlock()}
 func (g *Gateway) Account()string{g.mu.RLock();defer g.mu.RUnlock();return g.account}
-func (g *Gateway) Client()(*instagram.Client,error){g.mu.RLock();defer g.mu.RUnlock();if g.client==nil||g.state!="CONNECTED"{return nil,errors.New("DM stream is not connected")};return g.client,nil}
+func (g *Gateway) Client()(*instagram.Client,error){c,_,err:=g.ClientSession();return c,err}
+func (g *Gateway) ClientSession()(*instagram.Client,context.Context,error){
+ g.mu.RLock()
+ defer g.mu.RUnlock()
+ if g.client==nil||g.state!="CONNECTED"{return nil,nil,errors.New("DM stream is not connected")}
+ return g.client,g.sessionContext,nil
+}
 func (g *Gateway) save(s instagram.Session)error{g.vaultMu.Lock();defer g.vaultMu.Unlock();return seal(g.dir,s)}
 func (g *Gateway) HasSession()bool{for _,name:=range []string{"session.enc","session.json"}{if _,e:=os.Stat(filepath.Join(g.dir,name));e==nil{return true}};return false}
 func (g *Gateway) SessionInfo()map[string]any{
@@ -70,7 +83,9 @@ func (g *Gateway) SessionInfo()map[string]any{
 func (g *Gateway) Validate(ctx context.Context)error{
  c,e:=g.Client();if e!=nil{return e}
  if _,e=c.Inbox(ctx);e!=nil{return e}
- g.mu.RLock();defer g.mu.RUnlock();if g.client!=c||!g.active{return errors.New("session changed during validation")};return g.save(c.Session())
+ g.mu.Lock();defer g.mu.Unlock();if g.client!=c||!g.active{return errors.New("session changed during validation")}
+ g.inboxValidatedAt=time.Now()
+ return g.save(c.Session())
 }
 func (g *Gateway) Forget()error{
  if !g.browserMu.TryLock(){return errors.New("browser in use; close native browser first")};defer g.browserMu.Unlock()
@@ -84,9 +99,9 @@ func (g *Gateway) Forget()error{
 func (g *Gateway) Start(login bool)error{
  g.mu.Lock();if g.retired{g.mu.Unlock();return errors.New("profile archived")};if g.active{g.mu.Unlock();return errors.New("session operation already active")}
  if login&&!g.browserMu.TryLock(){g.mu.Unlock();return errors.New("browser in use; close native browser first")}
- browser:=g.browser;ctx,cancel:=context.WithCancel(g.root);g.active=true;g.cancel=cancel;g.state="STARTING";g.reason="";g.transport="DGW";g.lastReady=time.Time{};g.lastDelta=time.Time{};g.cursor=0;g.deltaCount=0;g.unknownCount=0;g.reconnectCount=0;g.mu.Unlock()
+ browser:=g.browser;ctx,cancel:=context.WithCancel(g.root);g.active=true;g.cancel=cancel;g.sessionContext=ctx;g.state="STARTING";g.reason="";g.transport="DGW";g.lastReady=time.Time{};g.lastDelta=time.Time{};g.inboxValidatedAt=time.Time{};g.cursor=0;g.deltaCount=0;g.unknownCount=0;g.reconnectCount=0;g.mu.Unlock()
  go func(){
-  defer func(){g.mu.Lock();g.active=false;g.client=nil;g.cancel=nil;if ctx.Err()!=nil{g.state="DISCONNECTED";g.reason=""};g.mu.Unlock();cancel()}()
+  defer func(){g.mu.Lock();g.active=false;g.client=nil;g.cancel=nil;g.sessionContext=nil;if ctx.Err()!=nil{g.state="DISCONNECTED";g.reason=""};g.mu.Unlock();cancel()}()
   var session instagram.Session;var e error
   if login{session,e=instagram.BrowserLogin(ctx,filepath.Join(g.dir,"browser-profile"),browser,func(s string){g.status(s,"")});g.browserMu.Unlock()}else{
    g.vaultMu.Lock();session,e=unseal(g.dir);g.vaultMu.Unlock()
@@ -111,6 +126,7 @@ func (g *Gateway) run(ctx context.Context,s instagram.Session){
  g.mu.Lock();g.client=c;g.mu.Unlock()
  g.status("VALIDATING_SESSION","")
  inbox,e:=c.Inbox(ctx);if e!=nil{g.failure(e);return}
+ g.mu.Lock();g.inboxValidatedAt=time.Now();g.mu.Unlock()
  if e=g.save(c.Session());e!=nil{g.failure(e);return}
  readCtx,stopRead:=context.WithCancel(ctx);defer stopRead();readAgent:=newAutoRead(readCtx,g,inbox);go readAgent.run()
  mode:=g.TransportMode();if mode=="iris"{g.runIris(ctx,c,s,inbox,readAgent);return}

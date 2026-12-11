@@ -115,11 +115,7 @@ func main(){
  api.HandleFunc("GET /api/v1/events",func(w http.ResponseWriter,r *http.Request){p:=current(r);g,s:=p.g,p.s;ev,e:=s.Recent(r.Context(),g.Account());if e!=nil{fail(w,500,"event store unavailable");return};if _,ok:=requestOperator(r);ok{for _,v:=range ev{if delivery,ok:=v["delivery"].(map[string]any);ok{delete(delivery,"destinations")}}};write(w,200,ev)})
  api.HandleFunc("GET /api/v1/inbox",func(w http.ResponseWriter,r *http.Request){g:=current(r).g;c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.Inbox(r.Context());if e!=nil{fail(w,502,"inbox request failed; check session and protocol");return};write(w,200,v)})
  api.HandleFunc("GET /api/v1/threads/{key}",func(w http.ResponseWriter,r *http.Request){g:=current(r).g;c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.Thread(r.Context(),r.PathValue("key"),20);if e!=nil{fail(w,502,"thread request failed");return};write(w,200,v)})
- api.HandleFunc("POST /api/v1/messages/text",func(w http.ResponseWriter,r *http.Request){g:=current(r).g;
-  var in struct{Thread string "json:\"thread_fbid\"";Chat string "json:\"chat_id\"";Text string "json:\"text\"";Message string "json:\"message\"";Reply string "json:\"reply_to_message_id\""}
-  if e:=safeInput(r,&in);e!=nil{fail(w,400,"invalid JSON");return};if in.Thread==""{in.Thread=in.Chat};if in.Text==""{in.Text=in.Message};if strings.TrimSpace(in.Thread)==""||strings.TrimSpace(in.Text)==""||len(in.Text)>10000{fail(w,400,"valid chat_id and message required");return}
-  c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.SendText(r.Context(),in.Thread,in.Text,in.Reply);if e!=nil{fail(w,502,"send failed or outcome unknown; check inbox before retrying");return};write(w,200,v)
- })
+ api.HandleFunc("POST /api/v1/messages/text",func(w http.ResponseWriter,r *http.Request){sendTextHandler(w,r,current(r))})
  // Preserve the initial versioned paths; short paths follow the GOWA convention.
  mux.Handle("/api/",api)
  for _,route:=range []struct{method,external,internal string}{
@@ -235,7 +231,11 @@ func main(){
   v,e:=current(r).g.ReconcileThread(r.Context(),r.PathValue("key"),time.Now().Add(-time.Duration(minutes)*time.Minute));if e!=nil{fail(w,502,"history comparison unavailable");return};write(w,200,v)
  })
  mux.HandleFunc("GET /app/deployment",func(w http.ResponseWriter,r *http.Request){write(w,200,map[string]any{"remote_browser":os.Getenv("GRAMRIFT_REMOTE_BROWSER")=="true","viewer_port":18745})})
- mux.HandleFunc("GET /app/diagnostics",func(w http.ResponseWriter,r *http.Request){write(w,200,current(r).g.Diagnostics())})
+ mux.HandleFunc("GET /app/diagnostics",func(w http.ResponseWriter,r *http.Request){
+  p:=current(r);diagnostics:=p.g.Diagnostics()
+  if queue,e:=p.s.DeliveryQueue(r.Context(),p.g.Account());e==nil{diagnostics["webhook_queue"]=queue}
+  write(w,200,diagnostics)
+ })
  mux.HandleFunc("GET /app/session",func(w http.ResponseWriter,r *http.Request){g:=current(r).g;write(w,200,g.SessionInfo())})
  mux.HandleFunc("POST /app/session/validate",func(w http.ResponseWriter,r *http.Request){g:=current(r).g;if e:=g.Validate(r.Context());e!=nil{fail(w,409,"session validation failed; check connection");return};write(w,200,g.SessionInfo())})
  mux.HandleFunc("DELETE /app/session",func(w http.ResponseWriter,r *http.Request){g:=current(r).g;if e:=g.Forget();e!=nil{fail(w,409,"disconnect first or check local storage");return};write(w,200,g.SessionInfo())})

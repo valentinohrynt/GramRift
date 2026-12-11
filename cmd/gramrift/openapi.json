@@ -581,12 +581,24 @@
     "/send/message": {
       "post": {
         "summary": "Send text",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Reuse the same key and message for a retry within the same Instagram account and profile. GramRift returns the recorded result or status instead of resubmitting.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._~-]{8,128}$"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response"
           },
           "202": {
-            "description": "Accepted asynchronously"
+            "description": "An earlier send with this idempotency key is still in progress"
           },
           "400": {
             "description": "Invalid input"
@@ -595,10 +607,13 @@
             "description": "Unauthorized"
           },
           "409": {
-            "description": "Current state does not permit this operation"
+            "description": "Session unavailable or idempotency key used with different content"
           },
           "502": {
             "description": "Upstream failure or unknown outcome"
+          },
+          "503": {
+            "description": "The journal could not confirm the result. Repeat with the same key."
           }
         },
         "requestBody": {
@@ -1054,7 +1069,7 @@
     },
     "/app/diagnostics": {
       "get": {
-        "summary": "Current profile protocol telemetry",
+        "summary": "Current profile protocol telemetry and webhook queue health",
         "responses": {
           "200": {
             "description": "Sanitized connection diagnostics"

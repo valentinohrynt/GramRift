@@ -53,6 +53,30 @@ curl -u admin http://127.0.0.1:18743/send/message \
 
 Legacy thread_fbid/text fields are accepted for text send. Text is limited to 10,000 bytes. Use GET /user/{username} to resolve a recipient before POST /send/new with username, recipient_id and message. A 502 or timeout can indicate an ambiguous outcome; inspect Instagram before retrying. 400 means invalid input, 401 authentication failure, 403 denied access, 409 state conflict; 5xx indicates gateway or upstream failure. Do not infer delivery from HTTP acknowledgement alone.
 
+### Retrying a text send
+
+Select the account in **Operations**, create a **Read + Send** key, and set `GRAMRIFT_API_KEY` in your integration. List conversations with `GET /chats` using that key. Use the conversation's long `thread_id` as `chat_id` when available. The key automatically selects its profile.
+
+~~~bash
+curl http://127.0.0.1:18743/send/message \
+  -H "Authorization: Bearer $GRAMRIFT_API_KEY" \
+  -H 'Idempotency-Key: order-4827-reply' \
+  -H 'Content-Type: application/json' \
+  -d '{"chat_id":"YOUR_THREAD_ID","message":"Your order is ready."}'
+~~~
+
+The optional `Idempotency-Key` header works on `POST /send/message` and `POST /api/v1/messages/text`. Persist a unique key per intended send before the first request. Use 8–128 ASCII letters, digits, periods, underscores, tildes, or hyphens. Retry with the same key, conversation, message, and reply ID.
+
+| HTTP status | Meaning |
+| --- | --- |
+| 200 | Instagram acknowledged the send, or GramRift matched an outgoing event with the same account, conversation and client context. A replay returns the recorded acknowledgement. |
+| 202 | A request with this key is still sending. Check again with the same key and payload. |
+| 409 | The key was used with a different payload, or the session is unavailable for a new send. |
+| 502 with `outcome_unknown: true` | The send may have reached Instagram. Check the inbox. GramRift retains the key and suppresses another submission, including after a restart. |
+| 503 | The journal was unavailable. Repeat the request with the same key. |
+
+Requests without the header retain the existing behavior. The key is scoped to the profile and Instagram account. Acknowledgement is separate from delivery and read receipts.
+
 ### Media
 
 ~~~bash
@@ -120,7 +144,9 @@ GET /app/profiles lists local profiles. POST /app/profiles with {"label":"Shop"}
 
 The webhook_url setting accepts comma- or newline-separated URLs (up to eight distinct URLs per profile). Each event snapshots the destinations when first inserted; the delivery queue has one row per event and URL. Existing single-target deliveries migrate without losing retry status. GET /app/events includes per-destination status in delivery.destinations. Retry requeues failed deliveries for currently configured URLs only. POST /app/webhook/test returns individual destination results plus aggregate status. Each profile uses one signing secret for its destinations.
 
-GET /app/diagnostics returns metadata-only DGW health telemetry for the selected profile. Counters reset when starting a session. Unhandled deltas may represent unrelated events; this is an observation metric, not proof of incompatibility. The microphone recorder uses the existing multipart /send/media endpoint with voice=true and M4A audio.
+Destinations run independently with at most one in-flight delivery per URL and up to eight parallel destinations per profile. This preserves the existing retry schedule and signature. Delivery can occur at different times on different receivers.
+
+GET /app/diagnostics returns metadata-only health telemetry for the selected profile. `saved_session` reports local session storage, `session_validated` reports a successful inbox check in the current session, `dm_api_ready` reports whether the existing DM routes are available, and `stream_connected` reports the current realtime connection. `last_inbox_validation` is the time of the latest session-validation inbox check. `webhook_queue` reports pending and dead deliveries for the selected account and, when pending work exists, `oldest_pending_at`. Counters reset when starting a session. Unhandled deltas may represent unrelated events; this is an observation metric, not proof of incompatibility. The microphone recorder uses the existing multipart /send/media endpoint with voice=true and M4A audio.
 
 GET/PUT /app/transport selects dgw, iris or auto for the selected profile. Change while disconnected. POST /chat/iris-action accepts chat_id plus action typing (active boolean), reaction (known Iris item_id and emoji; empty removes), or share (numeric media_id and is_clip). Only available with Iris subscribed. No automatic mutation retries. The fallback channel can receive partial data and cursor transitions may create gaps or duplicates; validate against the Instagram inbox.
 

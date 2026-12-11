@@ -80,18 +80,54 @@ func Run(ctx context.Context,s *store.Store,target,secret string,filter Filter){
  RunDynamic(ctx,s,func()(string,string,Filter){return target,secret,filter})
 }
 func RunDynamic(ctx context.Context,s *store.Store,configuration func()(string,string,Filter),profiles ...string){
- profile:="default";if len(profiles)>0&&profiles[0]!=""{profile=profiles[0]}
- client:=httpClient();t:=time.NewTicker(time.Second);defer t.Stop()
- for {select{case <-ctx.Done():return;case <-t.C:}
-  target,secret,filter:=configuration();if target==""{continue}
-  d,e:=s.Due(ctx);if e!=nil{if e!=sql.ErrNoRows{log.Print("webhook queue read error")};continue}
-  // Never forward historical events to a different target.
-  if !store.ContainsTarget(target,d.Target){if e=s.SkipDelivery(ctx,d);e!=nil{log.Print("webhook queue update error")};continue}
-  body,allowed,e:=filter.format(d.Body,profile)
-  if e==nil&&!allowed{if e=s.SkipDelivery(ctx,d);e!=nil{log.Print("webhook queue update error")};continue}
-  ok:=e==nil&&deliver(ctx,client,d.Target,secret,d.ID,body)==nil
-  if e=s.Complete(ctx,d,ok);e!=nil{log.Print("webhook queue update error")}
+ profile := "default"
+ if len(profiles)>0&&profiles[0]!=""{profile=profiles[0]}
+ client:=httpClient()
+ ticker:=time.NewTicker(time.Second)
+ defer ticker.Stop()
+ const maxDestinations=8
+ finished:=make(chan string,maxDestinations)
+ inFlight:=make(map[string]bool)
+ for{
+  select{
+  case <-ctx.Done():
+   for range inFlight{<-finished}
+   return
+  case target:=<-finished:
+   delete(inFlight,target)
+  case <-ticker.C:
+   raw,secret,filter:=configuration()
+   targets:=store.Targets(raw)
+   if len(targets)>0{
+    keep:=append([]string(nil),targets...)
+    for target:=range inFlight{if !store.ContainsTarget(raw,target){keep=append(keep,target)}}
+    if err:=s.SkipRemovedDue(ctx,keep);err!=nil&&ctx.Err()==nil{log.Print("webhook queue update error")}
+   }
+   for _,target:=range targets{
+    if inFlight[target]||len(inFlight)>=maxDestinations{continue}
+    inFlight[target]=true
+    go func(){
+     defer func(){finished<-target}()
+     deliverNext(ctx,s,client,target,secret,filter,profile)
+    }()
+   }
+  }
  }
+}
+
+func deliverNext(ctx context.Context,s *store.Store,client *http.Client,target,secret string,filter Filter,profile string){
+ d,err:=s.DueForTarget(ctx,target)
+ if err!=nil{
+  if err!=sql.ErrNoRows&&ctx.Err()==nil{log.Print("webhook queue read error")}
+  return
+ }
+ body,allowed,err:=filter.format(d.Body,profile)
+ if err==nil&&!allowed{
+  if err=s.SkipDelivery(ctx,d);err!=nil&&ctx.Err()==nil{log.Print("webhook queue update error")}
+  return
+ }
+ ok:=err==nil&&deliver(ctx,client,target,secret,d.ID,body)==nil
+ if err=s.Complete(ctx,d,ok);err!=nil&&ctx.Err()==nil{log.Print("webhook queue update error")}
 }
 
 type TestResult struct{Target string "json:\"target\"";Status string "json:\"status\"";Error string "json:\"error,omitempty\""}

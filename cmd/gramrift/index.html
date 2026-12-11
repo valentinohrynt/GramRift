@@ -757,10 +757,10 @@ function parseThreads(raw,account){
 const el=id=>document.getElementById(id);
 let profile='default';try{profile=sessionStorage.getItem('gramrift-profile')||'default'}catch{};let voiceFile=null,voiceURL="",recording=null,recordEpoch=0,recordPending=false,recordTimer=null;let unreadOnly=false;let busy=false,status={},page='chats',threads=[],selected=null,messages=[],reply=null,sending=false,account='',inboxBusy=false,threadBusy=false,lastInbox=0,seenEvents=new Set(),epoch=0,detailEpoch=0,detailPending=false;
 const drafts=new Map(),confirmed=new Map(),deleted=new Map();let feedCursor='',feedBusy=false,feedHealthy=false,lastFeedError=0,inboxDue=0,detailDue=0,lastDetail=0,detailFailures=0,inboxFailures=0;const deferredEvents=new Map();const liveReceipts=new Map(),liveReactions=new Map(),liveEdits=new Map(),typingStates=new Map(),readAttempts=new Map();let chatPrefs={autoRead:false,autoTyping:false},typingSend=null,typingTimer=null,typingBusy=false,typingLast=0,typingFailed=false,readBusy=false;let mailboxId='',inboxCursor='',historyCursor='',paging=false,inboxInitialized=false,inboxExhausted=false,inboxAutoBlocked=false,searchTimer=null,searchBudget=0;const inboxCursors=new Set();
-async function api(path,method='GET',data,profileOverride=profile){
+async function api(path,method='GET',data,profileOverride=profile,extraHeaders={}){
  if(typeof factoryResetPending!=='undefined'&&factoryResetPending)throw Error('Factory reset scheduled; restart GramRift.');
  const label=operationLabel(path,method,data),scope=noticeScope(profileOverride);
- try{const r=await fetch(path,{method,credentials:'same-origin',headers:{'Content-Type':'application/json','X-GramRift-Profile':profileOverride},body:data===undefined?undefined:JSON.stringify(data),cache:'no-store'});let j;try{j=await r.json()}catch{throw Error('HTTP '+r.status)}if(!r.ok){const e=Error(j.error||'HTTP '+r.status);e.outcomeUnknown=j.outcome_unknown;e.httpStatus=r.status;throw e}if(label)operationNotice(label,j,scope);return j}catch(e){if(label)operationError(label,e,scope);throw e}
+ try{const r=await fetch(path,{method,credentials:'same-origin',headers:{'Content-Type':'application/json','X-GramRift-Profile':profileOverride,...extraHeaders},body:data===undefined?undefined:JSON.stringify(data),cache:'no-store'});let j;try{j=await r.json()}catch{throw Error('HTTP '+r.status)}if(!r.ok){const e=Error(j.error||'HTTP '+r.status);e.outcomeUnknown=j.outcome_unknown;e.httpStatus=r.status;throw e}if(label)operationNotice(label,j,scope);return j}catch(e){if(label)operationError(label,e,scope);throw e}
 }
 const node=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n};
 const isConnected=()=>status.state==='CONNECTED';
@@ -804,7 +804,7 @@ function operationNotice(label,v,scope=noticeScope()){
  if(v?.outcome_unknown!==true&&v?.ok!==false&&v?.success!==false&&state==='acknowledged'&&v?.transport==='native_web_graphql'&&typeof v.message_id==='string'&&v.message_id.trim()){notify('success',label==='Story reply'?'Story reply sent':label+' acknowledged','Instagram returned a message ID. Read status is separate.',scope);return}
  if(v?.outcome_unknown===true||v?.verification_required===true||['uncertain','unknown','not_confirmed','submitted_unverified','acknowledged'].includes(state)){notify('warning',label+' · unverified','Check Instagram before repeating this action.',scope);return}
  if(v?.ok===false||v?.success===false||['fail','failed','error','rejected'].includes(state)){notify('error',label+' failed','The operation was not confirmed.',scope);return}
- if(['queued','processing','running','starting','closing_browser','draft'].includes(state)){notify('info',label+' accepted','Processing or queued; completion not yet confirmed.',scope);return}
+ if(['queued','processing','running','starting','sending','closing_browser','draft'].includes(state)){notify('info',label+' accepted','Processing or queued; completion not yet confirmed.',scope);return}
  notify('success',label+(state==='verified'?' verified':' completed'),state==='verified'?'Verified by Instagram.':'Request completed.',scope)
 }
 function operationError(label,e,scope=noticeScope()){const unknown=e?.outcomeUnknown===true||e?.outcomeUnknown===undefined&&!e?.httpStatus;notify(unknown?'warning':'error',label+(unknown?' · not confirmed':' failed'),e?.message||'Request failed.',scope)}
@@ -1634,17 +1634,17 @@ async function loadExplorer(){
 }
 function renderExplorer(){
  const v=apiOps[Number(el('apiEndpoint').value)];if(!v)return;
- const p=el('apiParameters');p.replaceChildren();for(const field of v.op.parameters||[]){const label=node('label','',field.name),input=node('input');input.dataset.param=field.name;input.dataset.location=field.in;label.append(input);p.append(label)}
+ const p=el('apiParameters');p.replaceChildren();for(const field of v.op.parameters||[]){const label=node('label','',field.name),input=node('input');input.dataset.param=field.name;input.dataset.location=field.in;input.required=field.required===true||field.in==='path';label.append(input);p.append(label)}
  const j=v.op.requestBody?.content?.['application/json'];el('apiBodyLabel').hidden=!j;el('apiBody').value=j?JSON.stringify(j.example||{},null,2):'';
  const media=!!v.op.requestBody?.content?.['multipart/form-data'];el('apiExecute').disabled=media;el('apiHint').textContent=media?'Use the attachment composer for multipart media uploads.':v.op.summary;el('apiResult').textContent=''
 }
 el('apiEndpoint').onchange=renderExplorer;
 el('apiExecute').onclick=async()=>{
  const v=apiOps[Number(el('apiEndpoint').value)];if(!v)return;
- let path=v.path;const q=new URLSearchParams();for(const input of el('apiParameters').querySelectorAll('input')){if(!input.value){el('apiResult').textContent='Fill '+input.dataset.param;return}if(input.dataset.location==='path')path=path.replace('{'+input.dataset.param+'}',encodeURIComponent(input.value));else q.set(input.dataset.param,input.value)}
+ let path=v.path;const q=new URLSearchParams(),headers={};for(const input of el('apiParameters').querySelectorAll('input')){if(!input.value){if(input.required){el('apiResult').textContent='Fill '+input.dataset.param;return}continue}if(input.dataset.location==='path')path=path.replace('{'+input.dataset.param+'}',encodeURIComponent(input.value));else if(input.dataset.location==='header')headers[input.dataset.param]=input.value;else q.set(input.dataset.param,input.value)}
  if(q.size)path+='?'+q.toString();
  if(v.method!=='GET'&&!confirm('Execute '+v.method+' '+path+'?'))return;
- el('apiExecute').disabled=true;try{const body=el('apiBodyLabel').hidden?undefined:JSON.parse(el('apiBody').value);el('apiResult').textContent=JSON.stringify(await api(path,v.method,body),null,2)}catch(e){el('apiResult').textContent=e.message}finally{el('apiExecute').disabled=false}
+ el('apiExecute').disabled=true;try{const body=el('apiBodyLabel').hidden?undefined:JSON.parse(el('apiBody').value);el('apiResult').textContent=JSON.stringify(await api(path,v.method,body,profile,headers),null,2)}catch(e){el('apiResult').textContent=e.message}finally{el('apiExecute').disabled=false}
 };
 
 el('allChats').onclick=()=>{unreadOnly=false;el('allChats').setAttribute('aria-pressed','true');el('unreadChats').setAttribute('aria-pressed','false');renderList()};

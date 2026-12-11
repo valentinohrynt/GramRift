@@ -14,6 +14,7 @@ import (
  "strconv"
  "strings"
  "sync"
+ "sync/atomic"
  "time"
  "github.com/valentinohrynt/GramRift/internal/autopilot"
 )
@@ -152,9 +153,26 @@ func (c *Client) Thread(ctx context.Context,key string,limit int)(Object,error){
 func (c *Client) SendText(ctx context.Context,thread,text,reply string)(Object,error){
  return c.sendText(ctx,thread,nil,text,reply,nil,nil)
 }
+var lastTextContext atomic.Int64
+
+// NewTextContext preserves the web client's decimal time-based context format.
+func NewTextContext() string {
+ for {
+  previous:=lastTextContext.Load()
+  value:=max(time.Now().UnixNano()>>1,previous+1)
+  if lastTextContext.CompareAndSwap(previous,value){return strconv.FormatInt(value,10)}
+ }
+}
+
+func (c *Client) SendTextWithContextID(ctx context.Context,thread,text,reply,contextID string)(Object,error){
+ return c.sendTextWithContextID(ctx,thread,nil,text,reply,nil,nil,contextID)
+}
 func (c *Client) sendText(ctx context.Context,thread string,recipients []string,text,reply string,forwarded,own any)(Object,error){
+ return c.sendTextWithContextID(ctx,thread,recipients,text,reply,forwarded,own,NewTextContext())
+}
+func (c *Client) sendTextWithContextID(ctx context.Context,thread string,recipients []string,text,reply string,forwarded,own any,contextID string)(Object,error){
  var r,tid any;if reply!=""{r=reply};if thread!=""{tid=thread}
- m,e:=c.Query(ctx,c.p.Text,"IGDirectTextSendMutation",Object{"text":Object{"sensitive_string_value":text},"ig_thread_igid":tid,"recipient_igids":recipients,"offline_threading_id":strconv.FormatInt(time.Now().UnixNano()>>1,10),"send_attribution":"igd_web_chat_tab:in_thread","mentions":[]string{},"mentioned_user_ids":[]string{},"commands":nil,"forwarded_from_thread_id":forwarded,"is_forwarded_from_own_message":own,"replied_to_client_context":nil,"replied_to_item_id":nil,"reply_to_message_id":r,"sampled":nil})
+ m,e:=c.Query(ctx,c.p.Text,"IGDirectTextSendMutation",Object{"text":Object{"sensitive_string_value":text},"ig_thread_igid":tid,"recipient_igids":recipients,"offline_threading_id":contextID,"send_attribution":"igd_web_chat_tab:in_thread","mentions":[]string{},"mentioned_user_ids":[]string{},"commands":nil,"forwarded_from_thread_id":forwarded,"is_forwarded_from_own_message":own,"replied_to_client_context":nil,"replied_to_item_id":nil,"reply_to_message_id":r,"sampled":nil})
  if e!=nil{return nil,e};out:=Obj(Obj(m["data"])["xig_direct_text_send_with_slide_messaging_response"]);if out==nil||Str(out["message_id"])==""{return nil,fmt.Errorf("%w: send confirmation missing; do not automatically retry",ErrDrift)};return out,nil
 }
 

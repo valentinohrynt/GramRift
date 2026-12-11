@@ -40,6 +40,9 @@ func Open(path string)(*Store,error){
  "DELETE FROM message_aliases WHERE NOT EXISTS(SELECT 1 FROM events WHERE events.id=message_aliases.event_id AND events.account=message_aliases.account)",
  "CREATE TABLE IF NOT EXISTS webhook_deliveries(event_id TEXT NOT NULL, target TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next INTEGER NOT NULL DEFAULT 0, delivered INTEGER NOT NULL DEFAULT 0, dead INTEGER NOT NULL DEFAULT 0, skipped INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(event_id,target))",
  "CREATE INDEX IF NOT EXISTS webhook_deliveries_due ON webhook_deliveries(delivered,dead,skipped,next)",
+ "CREATE INDEX IF NOT EXISTS webhook_deliveries_by_target ON webhook_deliveries(target,next) WHERE delivered=0 AND dead=0 AND skipped=0",
+ textSendSchema,
+ "UPDATE text_sends SET state='unknown' WHERE state='sending'",
  "INSERT OR IGNORE INTO webhook_deliveries(event_id,target,attempts,next,delivered,dead) SELECT id,target,attempts,next,delivered,dead FROM events WHERE target<>\x27\x27",
  }{if _,e=db.Exec(q);e!=nil{db.Close();return nil,e}}
  _=os.Chmod(path,0600)
@@ -62,6 +65,7 @@ func logicalMessageAliases(m map[string]any)[]string{
 }
 func (s *Store) Save(ctx context.Context,account string,seq,snapshot int64,id,kind string,data any,target string)error{
  tx,e:=s.DB.BeginTx(ctx,nil);if e!=nil{return e};defer tx.Rollback()
+ if kind=="message.sent"{if message,ok:=data.(map[string]any);ok{if e=acknowledgeTextEcho(ctx,tx,account,message);e!=nil{return e}}}
  var aliases []string
  canonical:="";conflict:=false
  if id!=""&&(kind=="message.received"||kind=="message.sent"){
@@ -105,6 +109,22 @@ type Delivery struct{ID,Body,Target string;Attempts int}
 func (s *Store) Due(ctx context.Context)(Delivery,error){
  var d Delivery
  e:=s.DB.QueryRowContext(ctx,"SELECT e.id,e.body,d.target,d.attempts FROM webhook_deliveries d JOIN events e ON e.id=d.event_id WHERE d.delivered=0 AND d.dead=0 AND d.skipped=0 AND d.next<=? ORDER BY d.next,e.created,d.target LIMIT 1",time.Now().Unix()).Scan(&d.ID,&d.Body,&d.Target,&d.Attempts);return d,e
+}
+func (s *Store) DueForTarget(ctx context.Context,target string)(Delivery,error){
+ var d Delivery
+ e:=s.DB.QueryRowContext(ctx,"SELECT e.id,e.body,d.target,d.attempts FROM webhook_deliveries d JOIN events e ON e.id=d.event_id WHERE d.target=? AND d.delivered=0 AND d.dead=0 AND d.skipped=0 AND d.next<=? ORDER BY d.next,e.created LIMIT 1",target,time.Now().Unix()).Scan(&d.ID,&d.Body,&d.Target,&d.Attempts)
+ return d,e
+}
+
+// A blank configuration pauses delivery. When delivery is enabled, retire due
+// rows for removed destinations without redirecting them to an active URL.
+func (s *Store) SkipRemovedDue(ctx context.Context,targets []string)error{
+ if len(targets)==0{return nil}
+ args:=[]any{time.Now().Unix()}
+ for _,target:=range targets{args=append(args,target)}
+ placeholders:=strings.Repeat("?,",len(targets)-1)+"?"
+ _,e:=s.DB.ExecContext(ctx,"UPDATE webhook_deliveries SET skipped=1 WHERE delivered=0 AND dead=0 AND skipped=0 AND next<=? AND target NOT IN ("+placeholders+")",args...)
+ return e
 }
 func (s *Store) Complete(ctx context.Context,d Delivery,ok bool)error{
  n:=d.Attempts+1;dead:=n>=10&&!ok;wait:=int64(1<<min(n,10))*5
