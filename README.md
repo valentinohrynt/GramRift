@@ -4,14 +4,9 @@
   <h1>GramRift</h1>
   <p><strong>Self-hosted Instagram Direct Messaging gateway</strong></p>
   <p>Native Go engine · Web dashboard · REST API · Signed webhooks</p>
-  <p><a href="https://valentinohrynt.github.io/GramRift/"><strong>Documentation website</strong></a> · <a href="docs/DASHBOARD.md">Dashboard user guide</a></p>
+  <p><a href="docs/README.md"><strong>Documentation index</strong></a> · <a href="docs/DASHBOARD.md">Dashboard user guide</a></p>
 
-  [![CI](https://github.com/valentinohrynt/GramRift/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/valentinohrynt/GramRift/actions/workflows/ci.yml)
-  [![Container build](https://github.com/valentinohrynt/GramRift/actions/workflows/container.yml/badge.svg?branch=main)](https://github.com/valentinohrynt/GramRift/actions/workflows/container.yml)
-  [![Responsive dashboard](https://github.com/valentinohrynt/GramRift/actions/workflows/responsive.yml/badge.svg?branch=main)](https://github.com/valentinohrynt/GramRift/actions/workflows/responsive.yml)
-  [![Releases](https://img.shields.io/github/v/release/valentinohrynt/GramRift?include_prereleases&label=release)](https://github.com/valentinohrynt/GramRift/releases)
-
-  [Quick start](#quick-start) · [Features](#features) · [API](docs/API.md) · [Configuration](docs/CONFIGURATION.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
+  <p><a href="#quick-start">Quick start</a> · <a href="#features">Features</a> · <a href="docs/API.md">API</a> · <a href="docs/CONFIGURATION.md">Configuration</a> · <a href="docs/TROUBLESHOOTING.md">Troubleshooting</a></p>
 </div>
 
 ---
@@ -29,17 +24,17 @@ All rows describe implemented capabilities, not a guarantee of live compatibilit
 | Authentication | Interactive browser login, manual verification, persistent encrypted sessions, reconnect | Server-side session expiry and account restrictions still apply |
 | Accounts | Independent profiles, profile selection, archive/restore, deletion of additional archived profiles | Default profile is the storage anchor; do not connect one account to multiple profiles |
 | Inbox | Cursor pagination, infinite scroll, bounded search, conversation history | Not exhaustive global search; Primary/General folders unsupported |
-| Messaging | Text, reply, emoji, recipient lookup, new DM, edit, unsend, reaction | Upstream mutation confirmation varies |
+| Messaging | Text, reply, emoji, recipient lookup, new DM, edit, unsend, reaction, idempotent text retry journal and read-only send-status lookup | Upstream mutation confirmation varies; an acknowledgement is not proof of delivery |
 | Media | Image, GIF, video, audio, M4A voice notes, supported attachment forwarding | Native single-message captions unsupported; sticker tray/send experimental |
-| Sharing | Text forwarding, known attachment IDs, known story/cutout sticker IDs, post/reel sharing with Iris | Experimental; not a full Story or Reels client |
+| Sharing | Text forwarding, known attachment IDs, known story/cutout sticker IDs, post/reel sharing with Iris, experimental native Story reply | Experimental; not a full Story or Reels client; live acceptance required |
 | Read & typing | Mark read, exact-ID Seen badges, live read/reaction/edit updates, opt-in auto-read, Iris typing | Selected-thread activity snapshot experimental; no native mark-unread mutation |
 | Group chats | Create, rename, add/remove members, promote/demote, nicknames and nickname permissions | Requires correct upstream identifiers and permissions |
 | Requests | Pending inbox, approve and decline | Availability depends on web session |
 | Realtime | DGW (default), Iris/MQTT (experimental), bounded fallback, authenticated WebSocket event stream | Transport-specific event coverage; no gap-free guarantee |
-| Webhooks | HMAC signing, up to 8 destinations per profile, independent retries, dead-letter retry | At-least-once delivery; receiver must deduplicate |
-| Security | Admin Basic Auth, scoped API keys, profile-bound viewer/operator accounts | Loopback by default; secure proxy required for public access |
-| Operations | Health checks, connection alerts, audit log, historical statistics, database snapshots and scheduled backups | Full data restore and image update run on the host |
-| Deployment | Windows/Linux source builds, Linux Docker, optional remote browser, optional Caddy HTTPS | Real VPS acceptance and long-running stability remain outstanding |
+| Webhooks | HMAC signing, up to 8 destinations per profile with independent parallel delivery, durable retries, dead-letter retry, queue-health diagnostics | At-least-once delivery; receiver must deduplicate |
+| Security | Admin Basic Auth, profile-bound viewer/operator accounts, scoped API keys for read, send, social, comment and chatbot integrations | Loopback by default; secure proxy required for public access |
+| Operations | Health checks, connection alerts, audit log, statistics, database snapshots, scheduled backups, Repair Center and opt-in Autopilot read-only maintenance | Full data restore and image updates run on the host; live acceptance remains outstanding |
+| Deployment | Windows/Linux source builds, local Linux Docker Compose builds, optional remote browser, optional Caddy HTTPS | No automatic release or image publishing workflow is included |
 
 ## Architecture
 
@@ -115,26 +110,30 @@ The noVNC display is shared between interactive logins; connect one profile at a
 
 See [host maintenance](docs/HOST-MAINTENANCE.md) for HTTPS, full encrypted backups, digest-pinned updates and rollback. These require host access, not a privileged dashboard.
 
-### Prebuilt releases
+### Existing release artifacts and local image builds
 
-Visit [GitHub Releases](https://github.com/valentinohrynt/GramRift/releases) for available Windows/Linux AMD64 binaries and checksums. Preview images are published to `ghcr.io/valentinohrynt/gramrift` and `ghcr.io/valentinohrynt/gramrift-browser` with commit-specific tags. Use the exact release tag or verified digest; published previews may lag behind main. Do not assume a stable or latest image exists.
+The repository no longer includes automated binary-release or container-publishing workflows. `.github/workflows` has been cleared, and existing GitHub Releases or `ghcr.io/valentinohrynt/gramrift` preview images may remain online as historical snapshots. Do not assume an old binary, tag or `latest` image matches current `main`. Build from the current checkout with the commands above or Docker Compose; if you use a registry image, publish it through your own trusted pipeline and pin a reviewed digest.
 
 ## Dashboard
 
-All ten primary pages are accessible from the top navigation. See the [complete dashboard guide](docs/DASHBOARD.md) and [documentation website](https://valentinohrynt.github.io/GramRift/).
+The interface uses a compact top navigation plus a **More** chooser. See the [complete dashboard guide](docs/DASHBOARD.md) for every page and control.
 
-| Page | Purpose |
+| Navigation group | Pages |
+| --- | --- |
+| Top navigation | Overview, Inbox, Stories, Notes, Publisher, Settings, More |
+| More → Instagram | Feed, Reels, Comments, Instagram notifications, Profiles, Saved, Stickers, Activity |
+| More → Gateway & administration | Accounts, Webhooks, Media, Events, API, Operations, Doctor, Repair Center, Meta adapter |
+
+Highlights:
+
+| Area | Purpose |
 | --- | --- |
 | Overview | Connection and session health, journal metrics, transport, recovery and auto-read |
 | Inbox | Conversations, composer, message actions, requests, preferences and gallery |
-| Accounts | Profile lifecycle, selection and account settings |
-| Webhooks | Per-account URL destinations, signing, event subscriptions and delivery test |
-| Media | Incoming media settings, storage quota, retention and cache |
-| Events | Journal, delivery outcomes and dead-letter retries |
-| API | API explorer and Swagger |
-| Settings | Gateway, authentication, connection and default account preferences |
-| Operations | Metrics, alerts, backup, audit, hosting, dashboard roles and scoped API keys |
-| Doctor | Local diagnostics and optional OpenRouter BYOK AI analysis |
+| Publisher / Social | Stories, Notes, Feed, Reels, Comments, saved items and experimental publishing tools |
+| Webhooks / Events | Per-account destinations, automatic signing, delivery outcomes and dead-letter retry |
+| Operations | Metrics, alerts, backup, audit, hosting plan, dashboard roles and scoped API keys |
+| Repair Center | Guided feature checks, protocol validation, opt-in Autopilot and reviewed shared updates |
 
 ## Integration example
 
@@ -150,39 +149,46 @@ After creating a **Read + Send** key in Operations, use its generated token in y
 ~~~bash
 curl http://127.0.0.1:18743/send/message \
   -H "Authorization: Bearer $GRAMRIFT_API_KEY" \
+  -H "Idempotency-Key: order-4827-reply" \
   -H "Content-Type: application/json" \
   -d '{"chat_id":"YOUR_THREAD_ID","message":"Hello from GramRift"}'
 ~~~
 
-The example assumes the environment variable is already populated securely. Keys are bound to one profile. A 502 or timeout can mean the outcome is unknown; check Instagram before retrying any mutation.
+The example assumes the environment variable is already populated securely. Keys are bound to one profile. Persist an idempotency key before the first attempt and reuse the same key and payload for retries. `202` means the recorded send is still in progress; `409` means the key was reused with different content or a new send cannot start. A `502` or timeout can mean the outcome is unknown—check Instagram before retrying any mutation. To inspect an existing attempt without submitting another message, call `GET /send/message/status?account_id=YOUR_ACCOUNT_ID` with the same `Idempotency-Key`. Send keys may also resolve an exact username and create a single-recipient DM; comment and chatbot keys have narrower comment-to-DM permissions. See [API reference](docs/API.md).
 
-Configure the webhook receiver in the Webhooks page for the selected account. Verify `X-Hub-Signature-256` against the exact request body, deduplicate `X-GramRift-Event-ID`, persist the event before returning a 2xx, and process it asynchronously in your own application. See [API reference](docs/API.md#webhooks) for the envelope and event types.
+Configure the webhook receiver in the Webhooks page for the selected account. Saving a URL is sufficient for delivery; GramRift generates and stores a signing secret automatically when needed. Verify `X-Hub-Signature-256` against the exact request body, deduplicate `X-GramRift-Event-ID`, persist the event before returning a 2xx, and process it asynchronously in your own application. Existing destinations retry independently, so one slow receiver does not block a healthy receiver. See [API reference](docs/API.md#webhooks) for the envelope and event types.
 
 ## Configuration and data
 
 Native startup reads environment variables and optionally `.env`. Saved dashboard settings override bootstrap values; changes to listening address and UI availability require restart. Compose passes only variables explicitly listed in its service environment. See [configuration](docs/CONFIGURATION.md).
 
-Session export uses AES-256-GCM with a local key in the same private storage directory. That directory also holds browser state, settings, webhook secrets, SQLite journals, profiles and backups. Treat the entire directory as sensitive. Never commit `.env`, session files, private databases or raw protocol captures.
+Session export uses AES-256-GCM with a local key in the same private storage directory. That directory also holds browser state, settings, webhook secrets, SQLite journals, profiles, API-key records, Autopilot state, shared-update snapshots and backups. Treat the entire directory as sensitive. Never commit `.env`, session files, private databases or raw protocol captures.
 
 ## Documentation
 
 | Guide | Contents |
 | --- | --- |
-| [Dashboard guide](docs/DASHBOARD.md) | Complete guide to all dashboard pages and controls |
+| [Documentation index](docs/README.md) | Guide map, local documentation build and factory reset |
+| [Dashboard guide](docs/DASHBOARD.md) | Complete guide to dashboard navigation, pages and controls |
 | [Doctor AI](docs/DOCTOR.md) | Native diagnostics and optional OpenRouter BYOK |
-| [Configuration](docs/CONFIGURATION.md) | Environment variables, profile settings, auto-read, credentials and storage |
-| [REST API and webhooks](docs/API.md) | Authentication, identifiers, requests, payloads and endpoint reference |
+| [Configuration](docs/CONFIGURATION.md) | Environment variables, profile settings, credentials and storage |
+| [REST API and webhooks](docs/API.md) | Authentication, identifiers, retries, payloads, endpoint reference and chatbot pairing |
 | [Host maintenance](docs/HOST-MAINTENANCE.md) | Linux HTTPS, encrypted full backup, staged restore, pinned update and rollback |
-| [Troubleshooting](docs/TROUBLESHOOTING.md) | Login, session, media, webhook, inbox and VPS diagnostics |
-| [Protocol maintenance](docs/PROTOCOL.md) | Versioned schemas, transport behavior and fixture rules |
+| [Troubleshooting](docs/TROUBLESHOOTING.md) | Login, session, media, webhook queue, inbox, Autopilot and update diagnostics |
+| [Repair Center](docs/REPAIR-GUIDE.md) | Feature-by-feature guided checks for 26 capture flows |
+| [Protocol maintenance](docs/PROTOCOL.md) | Capture privacy, versioned read contracts, validation, evidence and rollback |
+| [Autopilot](docs/AUTOPILOT.md) | Opt-in maintenance, budgets, cooldowns, reviewed shared updates and recorder |
 | [Live acceptance](docs/LIVE-ACCEPTANCE.md) | Controlled test checklist and 24–72 hour observation |
-| [Documentation and publishing](docs/README.md) | Documentation build and GitHub Pages |
+| [Autopilot live acceptance](docs/AUTOPILOT-LIVE-ACCEPTANCE.md) | Pending live evidence ledger for automatic maintenance |
+| [Autopilot acceptance status](docs/AUTOPILOT-ACCEPTANCE.md) | Implementation status, verification limits and deferred checks |
+| [Autopilot baseline](docs/AUTOPILOT-BASELINE.md) | Historical pre-implementation integration snapshot |
+| [Documentation and publishing](docs/README.md) | Manual documentation build and static hosting |
 | [Search indexing](docs/SEO.md) | Repository discoverability and sitemap |
 | [Third-party notices](THIRD_PARTY_NOTICES.md) | Upstream references, adapted protocol notices and vendored Swagger UI |
 
 ## Development
 
-GramRift uses `main` as its only long-lived branch. All direct pushes to `main` run the relevant CI workflows; pull requests targeting `main` retain validation before merging. Release tags continue to build distribution artifacts.
+GramRift uses `main` as its only long-lived branch. This checkout intentionally contains no hosted CI, release, container-publishing, responsive-test or documentation-deployment workflows; run the relevant checks locally for your change, especially on the target operating system. Existing release tags, images and historical Actions runs do not validate the current tree.
 
 ~~~bash
 go mod tidy
@@ -194,11 +200,13 @@ npx playwright install chromium
 node tests/responsive.mjs
 ~~~
 
-Use Node.js 22 for dashboard tests. Linux environments may also need Playwright browser system dependencies. The browser tests use synthetic fixtures, not real Instagram accounts. GitHub Actions runs Go tests, Windows/Linux checks, Docker builds, responsive dashboard tests and host script/configuration checks.
+Use Node.js 22 for dashboard tests. Linux environments may also need playwright browser system dependencies. The browser tests use synthetic fixtures, not real Instagram accounts. Run `go build ./cmd/gramrift` and Docker Compose builds as appropriate for deployment changes.
+
+The documentation site is built separately; see [docs/README.md](docs/README.md). Python and Markdown are documentation-only dependencies and are not required by the Go runtime.
 
 ## Roadmap
 
-Open work includes persistent presence subscriptions, complete realtime coverage, global message search, professional inbox folders, more chat/group controls, direct-protocol native Story replies and comment writes, full Story comment listing, embedded voice/video calls, incoming call handling, and fuller recovery. The main branch includes experimental web Story/Feed/Reel publishing, Notes, selected-thread presence, native sticker tray/send and saved collection management. These operations require live acceptance. Track [acceptance issue #2](https://github.com/valentinohrynt/GramRift/issues/2). No unsupported private API operation is considered implemented simply because a UI exists.
+Open work includes persistent presence subscriptions, complete realtime coverage, global message search, professional inbox folders, full public Story comment listing, native in-gateway WebRTC voice/video call media, incoming call handling, and fuller recovery. The main branch includes experimental web-only Feed/Story/Reel/carousel publishing, Notes, selected-thread activity status, native sticker tray/send, saved collection membership, persistent web scheduling, native Story reply via a captured web mutation, optional local browser call actions, idempotent DM retry status, Repair Center and opt-in Autopilot with reviewed shared protocol updates. These operations require live acceptance. Track [acceptance issue #2](https://github.com/valentinohrynt/GramRift/issues/2). No unsupported private API operation is considered verified simply because a UI exists.
 
 ## Credits
 
@@ -207,19 +215,3 @@ GramRift is developed by [Valentino Hariyanto](https://github.com/valentinohrynt
 GOWA, created by [Aldino Kemal](https://github.com/aldinokemal), is an architectural inspiration; GramRift does not claim ownership of GOWA. Instagram protocol references include Aerogram, igrapiweb, instagrapi and mautrix/meta. See [third-party notices](THIRD_PARTY_NOTICES.md) for attribution and relevant upstream license text.
 
 GramRift is an independent unofficial project and is not endorsed by Instagram, Meta, GOWA or the referenced projects.
-
-The dashboard uses a fixed light workspace with black top navigation, white outlined cards, responsive mobile navigation, a conversation search shortcut, live journal analytics and right-side detail panels on desktop. Responsive fixtures cover five viewport sizes, recipient resolution and attachment selection. All nine primary pages are directly accessible to administrators.
-
-For normalized JPEG and MP4 audio, the experimental uploader uses the observed Instagram raw web attachment service instead of Mercury. Other media retain the existing route. Live media acceptance remains required.
-
-The dashboard uses a profile-scoped cursor feed for incoming message, read, reaction and edit updates, with periodic visible inbox/history reconciliation and backoff. The composer supports attachment plus accompanying text in one click (two consecutive Instagram messages; native single-message captions remain unsupported). Partial failures preserve the unsent text without re-uploading the acknowledged attachment.
-
-### Social workspace (dev preview)
-
-Experimental social reads and actions, shared DM media resolver, optional official Meta adapter, scheduled professional publishing and comment moderation. See [API guide](docs/API.md#social-workspace-development-preview). Live compatibility and several consumer features remain outstanding.
-
-### Web-only commerce (dev)
-
-Opt-in own-post comment monitoring, signed context webhooks and ordinary DM delivery to verified commenters who request contact. No Meta Graph API token required. See [API guide](docs/API.md#web-only-commerce-experimental-no-meta-graph-api). Experimental, pending live acceptance.
-
-The main branch also includes experimental native browser Story reply/comment and local voice/video call actions, mixed photo/video carousel publishing, saved collection membership, and persistent web scheduling. Browser calls run in a visible Chrome window on the host, not inside the dashboard; these features require live acceptance. See [API documentation](docs/API.md).

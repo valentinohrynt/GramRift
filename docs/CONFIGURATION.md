@@ -21,12 +21,13 @@ For native execution, pre-existing environment variables override `.env`. Persis
 | INSTAGRAM_AUTO_RECONNECT | true | Start with saved session if available |
 | INSTAGRAM_WEBHOOK | empty | Up to 8 HTTPS or loopback HTTP URLs, comma/newline separated |
 | INSTAGRAM_WEBHOOK_SECRET | generated when needed | HMAC signing secret, minimum 32 characters |
-| INSTAGRAM_WEBHOOK_EVENTS | message,message.deleted,stream.resnapshot | Comma-separated supported event filters |
+| INSTAGRAM_WEBHOOK_EVENTS | message,message.deleted,stream.resnapshot,comment.received | Comma-separated supported event filters when unset; an explicit list is honored |
 | INSTAGRAM_WEBHOOK_INCLUDE_OUTGOING | false | Include outgoing message events |
 | GRAMRIFT_WEBHOOK_URL | empty | Legacy webhook URL fallback |
 | GRAMRIFT_WEBHOOK_SECRET | empty | Legacy secret fallback |
 | GRAMRIFT_REMOTE_BROWSER | false | Remote browser deployment indicator |
 | GRAMRIFT_VNC_PASSWORD | required in remote Compose | Separate remote viewer password |
+| GRAMRIFT_AUTOPILOT_GITHUB_TOKEN | empty | Optional fine-grained GitHub credential for reviewed shared protocol updates and technical repair proposals; never commit a real token |
 
 Use [the example configuration](../.env.example) as a native bootstrap template. Keep secret values outside Git. Public HTTPS mode requires administrator passwords at least 16 characters long and accepts the exact configured host only through a loopback proxy. See [host maintenance](HOST-MAINTENANCE.md).
 
@@ -35,16 +36,18 @@ Use [the example configuration](../.env.example) as a native bootstrap template.
 | Setting | Effect |
 | --- | --- |
 | Host/port and UI availability | Saved; restart required |
-| Basic Auth, webhook destinations/secret/events | Applied to subsequent requests/deliveries |
+| Basic Auth | Applied to subsequent requests |
+| Webhook destinations | Saving a URL enables delivery; a signing secret is generated when needed and existing advanced overrides are retained |
+| Advanced webhook settings | Optional custom signing secret, event subscriptions, signed-alert destination and outgoing-message inclusion |
 | Chrome path | Used at next interactive login |
 | Auto reconnect | Used when starting with a saved session |
 | Transport | Change while disconnected: dgw, iris, auto |
 | Recovery | Opt-in recent text recovery; can emit historical webhooks |
 | Server auto-read | Opt-in for fresh incoming messages with known identifiers; runs with UI closed |
 | Chat preferences | Browser-local per profile/account, visible-chat auto-read and Iris auto-typing |
-| Protocol registry | Edit only while disconnected and only with validated protocol observations |
+| Protocol registry | Disconnected-only document IDs; Repair Center provides guided capture and validated adaptive read overrides separately |
 
-Additional accounts are created under Accounts. Use the top-bar selector to operate on the correct account. Use the Webhooks page to configure the selected profile directly. The same settings remain available in Settings for the default account and Accounts for additional profiles. Archive requires disconnecting, and permanent deletion requires an archived additional profile and exact UUID confirmation. Local session deletion is not upstream logout.
+Additional accounts are created under Accounts. Use the top-bar selector to operate on the correct account. Use the Webhooks page to configure the selected profile directly; the same delivery settings remain available for compatibility under Settings for the default account and Accounts for additional profiles. Archive requires disconnecting, and permanent deletion requires an archived additional profile and exact UUID confirmation. Local session deletion is not upstream logout.
 
 ## Operations
 
@@ -55,13 +58,13 @@ The Operations page exposes:
 - Historical webhook statistics over 1–90 days; counts are per destination.
 - Scheduled SQLite snapshots every 6–168 hours (0 disables), retention 1–14 per profile. Local scheduled snapshots are limited to 256 MiB each.
 - Download a database snapshot or import trusted journal history up to 64 MiB into a separate archived profile. No live overwrite, session import, stream cursor or pending webhook replay in database-only import.
-- Create/revoke profile-scoped API keys (read or send) and restricted dashboard logins (viewer or operator).
+- Create/revoke profile-scoped API keys and restricted dashboard logins (viewer or operator).
 
-Keys and generated restricted-user passwords are high-entropy credentials stored as hashes and displayed once at creation. Administrator bootstrap credentials and webhook signing secrets are sensitive configuration values; protect the storage directory even when session encryption is enabled.
+API keys are bound to one profile and one scope. `read` covers baseline read endpoints; `send` adds existing-chat and single-recipient DM sends, username lookup and `/send/message/status`; `social` adds explicit social mutations and publisher controls; `comment` adds only the observed web-commerce comment-DM write route; `chatbot` combines the DM and comment-DM write permissions for pairing. The dashboard select offers read, send, social and comment; `POST /app/keys` also accepts `chatbot`. Keys are stored as hashes and returned once at creation. Administrator bootstrap credentials and webhook signing secrets are sensitive configuration values; protect the storage directory even when session encryption is enabled.
 
 ## Storage
 
-The default profile uses the root data directory; additional profiles are stored under `data/profiles/`. Important items include SQLite `gateway.db` (and WAL/SHM files), browser profiles, session export/key, settings, protocol and automation preferences, API key/operator records, audit data and scheduled snapshots.
+The default profile uses the root data directory; additional profiles are stored under `data/profiles/`. Important items include SQLite `gateway.db` (and WAL/SHM files), browser profiles, session export/key, settings, disposable media cache, API key/operator records, audit data, adaptive overrides, Autopilot state, account-scoped `shared-protocols-*.json` snapshots and scheduled backups.
 
 Do not copy an active SQLite database as a full backup. Use the snapshot UI for journal data or stop the gateway and follow the encrypted host backup guide. Keep a separate secure copy of deployment configuration. Never share raw session or browser files, signing secrets, database dumps or private message data.
 

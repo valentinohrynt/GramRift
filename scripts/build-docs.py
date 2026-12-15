@@ -26,8 +26,13 @@ pages = [
     ("DOCTOR", "Doctor AI", "docs/DOCTOR.md"),
     ("HOST-MAINTENANCE", "Host maintenance", "docs/HOST-MAINTENANCE.md"),
     ("TROUBLESHOOTING", "Troubleshooting", "docs/TROUBLESHOOTING.md"),
-    ("PROTOCOL", "Protocol", "docs/PROTOCOL.md"),
+    ("REPAIR-GUIDE", "Repair Center guide", "docs/REPAIR-GUIDE.md"),
+    ("PROTOCOL", "Protocol maintenance", "docs/PROTOCOL.md"),
+    ("AUTOPILOT", "Autopilot & shared updates", "docs/AUTOPILOT.md"),
     ("LIVE-ACCEPTANCE", "Live acceptance", "docs/LIVE-ACCEPTANCE.md"),
+    ("AUTOPILOT-LIVE-ACCEPTANCE", "Autopilot live acceptance", "docs/AUTOPILOT-LIVE-ACCEPTANCE.md"),
+    ("AUTOPILOT-ACCEPTANCE", "Autopilot acceptance status", "docs/AUTOPILOT-ACCEPTANCE.md"),
+    ("AUTOPILOT-BASELINE", "Autopilot baseline (historical)", "docs/AUTOPILOT-BASELINE.md"),
     ("DOCUMENTATION", "Documentation publishing", "docs/README.md"),
     ("SEO", "Search indexing", "docs/SEO.md"),
     ("THIRD-PARTY-NOTICES", "Third-party notices", "THIRD_PARTY_NOTICES.md"),
@@ -37,16 +42,21 @@ expected = {"README.md", "THIRD_PARTY_NOTICES.md"} | {p.relative_to(root).as_pos
 assert set(by_path) == expected, "Update the documentation manifest for added or removed Markdown files"
 descriptions = {
     "GETTING-STARTED": "Install and update GramRift, a self-hosted Instagram DM gateway written in Go, on Windows or Linux Docker; learn its features and integration examples.",
-    "CONFIGURATION": "GramRift environment variables, profile isolation, server settings, authentication and webhook configuration.",
-    "DASHBOARD": "Complete GramRift dashboard guide: inbox, accounts, webhooks, events, API, operations and Doctor AI.",
-    "API": "Instagram DM REST API and signed webhook reference, authentication, message identifiers, endpoints and integration examples.",
+    "CONFIGURATION": "GramRift environment variables, profile isolation, server settings, authentication, webhook behavior and storage.",
+    "DASHBOARD": "Complete GramRift dashboard guide: inbox, accounts, webhooks, events, API explorer, operations, Repair Center and Doctor.",
+    "API": "Instagram DM REST API and signed webhook reference, authentication, scopes, identifiers, retries, payloads and integration examples.",
     "DOCTOR": "Local gateway diagnostics and optional read-only OpenRouter BYOK AI troubleshooting.",
-    "HOST-MAINTENANCE": "Linux Docker deployment, private remote browser access, HTTPS, encrypted backups, updates and rollback.",
-    "TROUBLESHOOTING": "Resolve connection, session, media upload, event, authentication and webhook delivery issues.",
-    "PROTOCOL": "Experimental Instagram web messaging protocol, DGW and Iris transport maintenance.",
+    "HOST-MAINTENANCE": "Linux Docker deployment, private remote browser access, HTTPS, encrypted backups, local builds and digest-pinned rollback.",
+    "TROUBLESHOOTING": "Resolve connection, session, media, retry, event, authentication, webhook queue and maintenance issues.",
+    "REPAIR-GUIDE": "Feature-by-feature guided checks for GramRift Repair Center and safe test content.",
+    "PROTOCOL": "Experimental Instagram web protocol maintenance, sanitized capture, adaptive read validation, evidence and rollback.",
+    "AUTOPILOT": "Opt-in bounded protocol maintenance, budgets, cooldowns, reviewed shared updates and the passive acceptance recorder.",
     "LIVE-ACCEPTANCE": "Controlled live acceptance checklist for messaging, webhooks and session capabilities.",
-    "DOCUMENTATION": "Build and publish the GramRift Markdown documentation website.",
-    "SEO": "Repository discoverability, sitemap and search indexing configuration.",
+    "AUTOPILOT-LIVE-ACCEPTANCE": "Pending authorized live evidence ledger for Autopilot and reviewed shared updates.",
+    "AUTOPILOT-ACCEPTANCE": "Autopilot implementation status, historical verification checkpoints and deferred live checks.",
+    "AUTOPILOT-BASELINE": "Historical pre-implementation Autopilot integration audit retained for traceability.",
+    "DOCUMENTATION": "Build the GramRift Markdown documentation website manually and understand local publishing.",
+    "SEO": "Repository discoverability, sitemap and manual search indexing configuration.",
     "THIRD-PARTY-NOTICES": "GramRift third-party references, attribution and notices.",
 }
 shutil.copyfile(root / "cmd/gramrift/logo.svg", out / "logo.svg")
@@ -91,7 +101,7 @@ def toc_items(tokens, slug):
     links = []
     for token in tokens:
         if token["level"] in (2, 3):
-            links.append('<a class="sub" href="#' + anchor(slug) + '--' + html.escape(token["id"], quote=True) + '">' + html.escape(html.unescape(token["name"])) + '</a>')
+            links.append('<a class="sub" href="#' + anchor(slug) + "--" + html.escape(token["id"], quote=True) + '">' + html.escape(html.unescape(token["name"])) + '</a>')
         links.extend(toc_items(token["children"], slug))
     return links
 

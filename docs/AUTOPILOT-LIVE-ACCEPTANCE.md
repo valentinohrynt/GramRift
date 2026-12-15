@@ -1,10 +1,10 @@
-# Authorized live acceptance — evidence ledger
+# Autopilot live acceptance — evidence ledger
 
-Status: PENDING. No authenticated Instagram account, disposable fixture or live provider credentials were available to the implementation session. CI and a passive status recorder do not replace operation acceptance. No live mutation, VPS deployment or production data changes are authorized by this ledger.
+Status: **PENDING.** No authenticated Instagram account, disposable fixture or live provider credentials were available to the implementation sessions. Automated tests, historical CI runs and a passive status recorder do not replace operation acceptance. No live mutation, VPS deployment or production data change is authorized by this ledger.
 
 ## Record format
 
-For each performed operation, record UTC date/time, exact built source SHA and binary provenance, OS/architecture, flow/operation, expected and actual result, sanitized evidence digest, status (PASS / FAIL / PENDING / UNSUPPORTED), and limitations. Keep account IDs, credentials, raw content, URLs and fixture identifiers in private operator records only. No mutation may be performed without an explicitly authorized disposable fixture, known ownership and cleanup plan; unknown outcomes require manual reconciliation rather than repeat. Never record a successful result for an operation not tested.
+For each performed operation, record UTC date/time, exact built source SHA and binary provenance, OS/architecture, flow/operation, expected and actual result, sanitized evidence digest, status (PASS / FAIL / PENDING / UNSUPPORTED), and limitations. Keep account IDs, credentials, raw content, URLs and fixture identifiers in private operator records only. No mutation may be performed without an explicitly authorized disposable fixture, known ownership and a cleanup plan; unknown outcomes require manual reconciliation rather than repeat. Never record a successful result for an operation not tested.
 
 | Flow | Acceptance checks | Current live status |
 |---|---|---|
@@ -37,12 +37,14 @@ For each performed operation, record UTC date/time, exact built source SHA and b
 
 ## Autonomous maintenance acceptance
 
-Use the opt-in dashboard controls with a disposable account and approved local deployment. Verify disabled mode has no autonomous requests; verify normal traffic, confirmed schema drift and benign empty data separately. A fresh candidate must come from authorized capture rather than invented document identifiers. Exercise capture, strict semantic validation, spaced canary, promotion and rollback only on an actual authorized and reproducible read regression. Otherwise mark that scenario PENDING.
+Use the opt-in Repair Center controls with a disposable account and approved local deployment. Verify disabled mode has no autonomous requests; verify normal traffic, confirmed schema drift and benign empty data separately. A fresh candidate must come from authorized capture rather than invented document identifiers. Exercise capture, strict semantic validation, spaced canary, promotion and rollback only on an actual authorized and reproducible read regression. Otherwise mark that scenario PENDING.
 
-Confirm isolation between profiles, expired/invalid evidence rejection, cancellation, restart after lease expiry and promotion intent, resource block, auth/challenge and rate limit stops. Do not deliberately trigger a platform restriction to test the stop mechanism. Verify optional Doctor only with the configured BYOK consent; verify GitHub proposal on a reviewed disposable proposal branch, never merge or push main.
+Confirm isolation between profiles, expired/invalid evidence rejection, cancellation, restart after lease expiry and promotion intent, resource block, authentication/challenge and rate-limit stops. Do not deliberately trigger a platform restriction to test the stop mechanism. Verify optional Doctor only with configured BYOK consent. For shared updates, use a reviewed test branch or repository with a non-production credential and confirm published-only selection, consent, rate-limit/outage cooldown and rollback behavior. Never merge or push `main` from these tests.
 
-For stability, run the local read-only recorder described in AUTOPILOT.md for 24–72 hours while legitimate passive traffic occurs. Review start/end timestamps, unavailable samples, journal and exact revision events, resource observations, false positives, reconnects, queue growth and rollback. If no repair or relevant traffic occurred, leave the corresponding scenario pending. The recorder is not a mutation harness or an automatic PASS generator.
+For stability, run the local read-only recorder described in [Autopilot](AUTOPILOT.md) for 24–72 hours while legitimate passive traffic occurs. Review start/end timestamps, unavailable samples, journal and exact revision events, resource observations, false positives, reconnects, queue growth and rollback. If no repair or relevant traffic occurred, leave the corresponding scenario pending. The recorder is not a mutation harness or an automatic PASS generator.
 
 ## Source promotion
 
-Require Linux/Windows CI green on the exact commit and review by an authorized maintainer. GitHub currently reports main as unprotected; verify required checks/review policy independently. The optional updater is deferred until signed/checksummed release provenance, compatibility, monotonic version policy, backup, supervisor health check and rollback are independently proven. Do not self-replace a running binary.
+Require passing local verification on the exact commit for each target OS (for example `go mod tidy`, `go vet ./...`, `go test -race ./...`, `go build ./cmd/gramrift`, dashboard fixtures and relevant Docker Compose checks) and review by an authorized maintainer. The repository no longer provides hosted CI workflows, so verify the commands and results yourself. Branch protection and review policy must be verified directly in repository settings; do not assume they are enforced.
+
+The optional binary updater remains deferred until signed/checksummed release provenance, compatibility, a monotonic version policy, backup, supervisor health check and rollback are independently proven. Do not self-replace a running binary.

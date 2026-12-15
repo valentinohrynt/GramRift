@@ -1,12 +1,25 @@
 # Documentation
 
-Start with [installation and quick start](../README.md#quick-start) or the [Dashboard guide](DASHBOARD.md) for every dashboard page, or use [REST API](API.md), [Configuration](CONFIGURATION.md), [Doctor](DOCTOR.md), [Troubleshooting](TROUBLESHOOTING.md), [Host maintenance](HOST-MAINTENANCE.md), [Protocol](PROTOCOL.md) and [Live acceptance](LIVE-ACCEPTANCE.md).
+Start with [installation and quick start](../README.md#quick-start), the [Dashboard guide](DASHBOARD.md), or the [REST API and webhook reference](API.md). Additional guides cover [Configuration](CONFIGURATION.md), [Doctor](DOCTOR.md), [Troubleshooting](TROUBLESHOOTING.md), [Host maintenance](HOST-MAINTENANCE.md), [Repair Center](REPAIR-GUIDE.md), [Protocol maintenance](PROTOCOL.md), [Autopilot](AUTOPILOT.md) and [Live acceptance](LIVE-ACCEPTANCE.md).
 
-## Publishing GitHub Pages
+## Building and publishing documentation
 
-In repository Settings → Pages, select GitHub Actions as the source. The Documentation Pages workflow builds the static site from the root README, third-party notices and every Markdown guide in docs/ on main and the development branch. The homepage is a complete single-page manual with anchored navigation. Individual article URLs remain available for direct links and search discovery. Changes to any source Markdown trigger the documentation build. It deploys automatically on main, or when manually dispatched on an authorized branch; the github-pages environment must permit that branch. The build artifact is available before deployment. If Pages is not enabled, enable it in repository settings first. The default project URL is https://valentinohrynt.github.io/GramRift/. The configured custom domain is used for canonical URLs and the sitemap when available.
+The repository includes a static documentation generator but no GitHub Actions workflow. Building and publishing are manual. From the repository root, use Python 3.12 and Markdown 3.7:
 
-For local preview, use Python 3.12, install Markdown 3.7, run python scripts/build-docs.py from the repository, then python -m http.server 8080 --directory _site. This is a documentation-only build dependency; GramRift's Go runtime does not depend on Python or Markdown.
+```bash
+python -m pip install markdown==3.7
+python scripts/build-docs.py
+python -m http.server 8080 --directory _site
+```
+
+Then open `http://127.0.0.1:8080/`. The generator reads the root `README.md`, `THIRD_PARTY_NOTICES.md` and every Markdown file under `docs/` (17 sources in the current tree), fails if a guide is missing from its manifest, and writes the complete manual, individual article pages, `sitemap.xml`, `robots.txt`, and copied theme assets to `_site/`.
+
+Optional environment variables:
+
+- `SITE_URL` sets the canonical base URL for metadata, links and the sitemap. It defaults to `https://valentinohrynt.github.io/GramRift`.
+- `GITHUB_SHA` sets the revision used in source links and asset cache-busting names. It defaults to `main`.
+
+Publishing is a separate manual deployment: build `_site/` from the revision you want to release, review it, and deploy that directory through your chosen static host or Pages process. The former automatic Pages workflow was removed, so repository changes alone do not redeploy an existing site. Python and Markdown are documentation-only dependencies; GramRift's Go runtime does not depend on them.
 
 ## Factory reset (all local profiles)
 
