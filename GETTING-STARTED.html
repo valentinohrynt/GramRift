@@ -1,0 +1,319 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Installation &amp; quick start | GramRift</title><meta name="description" content="Install and update GramRift, a self-hosted Instagram DM gateway written in Go, on Windows or Linux Docker; learn its features and integration examples."><meta name="robots" content="index,follow"><link rel="canonical" href="https://gramrift-docs.inoo.web.id/GETTING-STARTED.html"><meta property="og:title" content="Installation &amp; quick start | GramRift"><meta property="og:description" content="Install and update GramRift, a self-hosted Instagram DM gateway written in Go, on Windows or Linux Docker; learn its features and integration examples."><meta property="og:url" content="https://gramrift-docs.inoo.web.id/GETTING-STARTED.html"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta name="twitter:title" content="Installation &amp; quick start | GramRift"><meta name="twitter:description" content="Install and update GramRift, a self-hosted Instagram DM gateway written in Go, on Windows or Linux Docker; learn its features and integration examples."><script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "Installation & quick start | GramRift", "description": "Install and update GramRift, a self-hosted Instagram DM gateway written in Go, on Windows or Linux Docker; learn its features and integration examples.", "url": "https://gramrift-docs.inoo.web.id/GETTING-STARTED.html", "isPartOf": {"@type": "WebSite", "name": "GramRift Documentation", "url": "https://gramrift-docs.inoo.web.id/"}}</script><link rel="icon" href="logo.svg"><link rel="stylesheet" href="style.css?v=ed3210f6bd14"><script defer src="docs-ui.js?v=ed3210f6bd14"></script></head><body><header class="site-header"><a class="brand" href="index.html"><img src="logo.svg" alt=""><strong>GramRift</strong></a><nav class="top-links" aria-label="Primary navigation"><a href="index.html#getting-started--quick-start">Installation</a><a href="index.html#configuration">Configuration</a><a href="index.html#dashboard">Dashboard</a><a href="index.html#api">API</a><a href="index.html#troubleshooting">Support</a></nav><div class="top-actions"><a href="https://github.com/valentinohrynt/GramRift">GitHub ↗</a><a class="btn" href="index.html#getting-started--quick-start">Get started</a></div></header><main><nav class="manual-nav" aria-label="Documentation"><p class="nav-heading">Documentation</p><input type="search" id="docs-search" class="nav-search" aria-label="Filter documentation sections" placeholder="Find a section…"><a href="index.html#getting-started--quick-start"><strong>Quick start</strong></a><details open><summary>Installation &amp; quick start</summary><a href="index.html#getting-started">Entire section</a><a class="sub" href="index.html#getting-started--features">Features</a><a class="sub" href="index.html#getting-started--architecture">Architecture</a><a class="sub" href="index.html#getting-started--quick-start">Quick start</a><a class="sub" href="index.html#getting-started--windows-local-development">Windows / local development</a><a class="sub" href="index.html#getting-started--ubuntu-server-docker-with-remote-browser">Ubuntu Server / Docker with remote browser</a><a class="sub" href="index.html#getting-started--existing-release-artifacts-and-local-image-builds">Existing release artifacts and local image builds</a><a class="sub" href="index.html#getting-started--dashboard">Dashboard</a><a class="sub" href="index.html#getting-started--integration-example">Integration example</a><a class="sub" href="index.html#getting-started--configuration-and-data">Configuration and data</a><a class="sub" href="index.html#getting-started--documentation">Documentation</a><a class="sub" href="index.html#getting-started--development">Development</a><a class="sub" href="index.html#getting-started--roadmap">Roadmap</a><a class="sub" href="index.html#getting-started--credits">Credits</a></details><details><summary>Configuration</summary><a href="index.html#configuration">Entire section</a><a class="sub" href="index.html#configuration--precedence">Precedence</a><a class="sub" href="index.html#configuration--environment-variables">Environment variables</a><a class="sub" href="index.html#configuration--dashboard-settings">Dashboard settings</a><a class="sub" href="index.html#configuration--operations">Operations</a><a class="sub" href="index.html#configuration--storage">Storage</a><a class="sub" href="index.html#configuration--incoming-media-configuration">Incoming media configuration</a><a class="sub" href="index.html#configuration--meta-adapter-development-preview">Meta adapter (development preview)</a></details><details><summary>Dashboard guide</summary><a href="index.html#dashboard">Entire section</a><a class="sub" href="index.html#dashboard--getting-started-and-navigation">Getting started and navigation</a><a class="sub" href="index.html#dashboard--overview">Overview</a><a class="sub" href="index.html#dashboard--summary-and-analytics">Summary and analytics</a><a class="sub" href="index.html#dashboard--connection-and-session-management">Connection and session management</a><a class="sub" href="index.html#dashboard--webhook-and-rest-api-shortcuts">Webhook and REST API shortcuts</a><a class="sub" href="index.html#dashboard--protocol-health-and-automatic-maintenance">Protocol health and automatic maintenance</a><a class="sub" href="index.html#dashboard--inbox">Inbox</a><a class="sub" href="index.html#dashboard--conversation-list-and-history">Conversation list and history</a><a class="sub" href="index.html#dashboard--compose-and-send">Compose and send</a><a class="sub" href="index.html#dashboard--conversation-and-message-actions">Conversation and message actions</a><a class="sub" href="index.html#dashboard--stories-notes-and-other-instagram-views">Stories, Notes and other Instagram views</a><a class="sub" href="index.html#dashboard--accounts">Accounts</a><a class="sub" href="index.html#dashboard--webhooks">Webhooks</a><a class="sub" href="index.html#dashboard--events">Events</a><a class="sub" href="index.html#dashboard--api-explorer">API Explorer</a><a class="sub" href="index.html#dashboard--settings">Settings</a><a class="sub" href="index.html#dashboard--operations">Operations</a><a class="sub" href="index.html#dashboard--server-metrics-and-monitoring">Server metrics and monitoring</a><a class="sub" href="index.html#dashboard--database-backup-and-restore">Database backup and restore</a><a class="sub" href="index.html#dashboard--maintenance">Maintenance</a><a class="sub" href="index.html#dashboard--hosting-updates">Hosting &amp; updates</a><a class="sub" href="index.html#dashboard--dashboard-users-integration-api-keys-and-audit-log">Dashboard users, integration API keys and audit log</a><a class="sub" href="index.html#dashboard--repair-center">Repair Center</a><a class="sub" href="index.html#dashboard--doctor">Doctor</a><a class="sub" href="index.html#dashboard--troubleshooting-and-safe-updates">Troubleshooting and safe updates</a><a class="sub" href="index.html#dashboard--incoming-media">Incoming media</a><a class="sub" href="index.html#dashboard--social-workspace-development-preview">Social workspace (development preview)</a><a class="sub" href="index.html#dashboard--compact-navigation-and-alerts">Compact navigation and alerts</a><a class="sub" href="index.html#dashboard--shared-media-playback">Shared media playback</a></details><details><summary>REST API &amp; webhooks</summary><a href="index.html#api">Entire section</a><a class="sub" href="index.html#api--authentication">Authentication</a><a class="sub" href="index.html#api--identifiers">Identifiers</a><a class="sub" href="index.html#api--core-endpoints">Core endpoints</a><a class="sub" href="index.html#api--retrying-a-text-send">Retrying a text send</a><a class="sub" href="index.html#api--media">Media</a><a class="sub" href="index.html#api--webhooks">Webhooks</a><a class="sub" href="index.html#api--sessions-conversations-and-actions-experimental">Sessions, conversations and actions (experimental)</a><a class="sub" href="index.html#api--account-profiles">Account profiles</a><a class="sub" href="index.html#api--multiple-webhook-destinations">Multiple webhook destinations</a><a class="sub" href="index.html#api--webhook-verification-example-nodejs">Webhook verification example (Node.js)</a><a class="sub" href="index.html#api--incoming-media-and-normalized-message-context-schema-v2">Incoming media and normalized message context (schema v2)</a><a class="sub" href="index.html#api--media-and-message-api">Media and message API</a><a class="sub" href="index.html#api--social-workspace-development-preview">Social workspace (development preview)</a><a class="sub" href="index.html#api--publisher">Publisher</a><a class="sub" href="index.html#api--signed-meta-comment-callback">Signed Meta comment callback</a><a class="sub" href="index.html#api--resolving-older-shared-messages">Resolving older shared messages</a><a class="sub" href="index.html#api--personal-account-social-workspace">Personal-account Social workspace</a><a class="sub" href="index.html#api--story-selection-on-web-sessions">Story selection on web sessions</a><a class="sub" href="index.html#api--social-protocol-compatibility-audit-2026-12-09">Social protocol compatibility audit — 2026-12-09</a><a class="sub" href="index.html#api--story-interaction-verification">Story interaction verification</a><a class="sub" href="index.html#api--session-navigation-and-story-interaction-updates">Session navigation and Story interaction updates</a><a class="sub" href="index.html#api--2026-12-09-story-mutation-audit-and-dm-direction-reconciliation">2026-12-09 Story mutation audit and DM direction reconciliation</a><a class="sub" href="index.html#api--commerce-integration-comment-to-dm-and-shared-product">Commerce integration (comment-to-DM and shared product)</a><a class="sub" href="index.html#api--web-only-commerce-experimental-no-meta-graph-api">Web-only commerce (experimental; no Meta Graph API)</a><a class="sub" href="index.html#api--web-post-actions">Web post actions</a><a class="sub" href="index.html#api--story-identity-regression-fix">Story identity regression fix</a><a class="sub" href="index.html#api--batch-story-reads-december-2026">Batch Story reads (December 2026)</a><a class="sub" href="index.html#api--native-web-photo-publishing-saved-collections-and-sticker-tray">Native web photo publishing, saved collections, and sticker tray</a><a class="sub" href="index.html#api--expanded-web-publishing-and-collection-management">Expanded web publishing and collection management</a><a class="sub" href="index.html#api--reel-publishing-notes-and-selected-conversation-activity-status">Reel publishing, Notes, and selected conversation activity status</a><a class="sub" href="index.html#api--scheduled-native-web-publishing-and-navigation">Scheduled native web publishing and navigation</a><a class="sub" href="index.html#api--compact-navigation-and-mixed-media-carousel">Compact navigation and mixed-media carousel</a><a class="sub" href="index.html#api--experimental-native-story-browser-actions-and-saved-membership">Experimental native Story browser actions and saved membership</a><a class="sub" href="index.html#api--local-native-browser-voicevideo-call-mode">Local native browser voice/video call mode</a><a class="sub" href="index.html#api--browser-session-continuity-and-publication-readback">Browser session continuity and publication readback</a><a class="sub" href="index.html#api--dashboard-toast-notifications-and-local-history">Dashboard toast notifications and local history</a><a class="sub" href="index.html#api--native-story-composer-diagnostics">Native Story composer diagnostics</a><a class="sub" href="index.html#api--local-protocol-capture-mode-manual-story-diagnostics">Local Protocol Capture Mode (manual Story diagnostics)</a><a class="sub" href="index.html#api--native-story-reply-captured-web-mutation">Native Story reply (captured web mutation)</a><a class="sub" href="index.html#api--publisher-media-picker-and-native-reply-toast">Publisher media picker and native reply toast</a><a class="sub" href="index.html#api--windows-publisher-protocol-capture-automation">Windows publisher protocol capture automation</a><a class="sub" href="index.html#api--feed-publication-contract-observed-in-a-live-web-capture">Feed publication contract observed in a live web capture</a><a class="sub" href="index.html#api--repair-center-api-administrator-legacy-appprotocol-center-routes">Repair Center API (administrator; legacy /app/protocol-center routes)</a><a class="sub" href="index.html#api--chatbot-integration-capability-handshake">Chatbot integration capability handshake</a><a class="sub" href="index.html#api--chatbot-pairing">Chatbot pairing</a></details><details><summary>Doctor AI</summary><a href="index.html#doctor">Entire section</a></details><details><summary>Host maintenance</summary><a href="index.html#host-maintenance">Entire section</a><a class="sub" href="index.html#host-maintenance--optional-public-https">Optional public HTTPS</a><a class="sub" href="index.html#host-maintenance--full-encrypted-backup-and-restore">Full encrypted backup and restore</a><a class="sub" href="index.html#host-maintenance--current-source-builds-and-digest-pinned-updates">Current source builds and digest-pinned updates</a></details><details><summary>Troubleshooting</summary><a href="index.html#troubleshooting">Entire section</a><a class="sub" href="index.html#troubleshooting--gateway-startup-and-connection">Gateway startup and connection</a><a class="sub" href="index.html#troubleshooting--text-retries-media-and-unknown-send-outcomes">Text retries, media and unknown send outcomes</a><a class="sub" href="index.html#troubleshooting--inbox-and-realtime">Inbox and realtime</a><a class="sub" href="index.html#troubleshooting--webhooks">Webhooks</a><a class="sub" href="index.html#troubleshooting--repair-center-and-autopilot">Repair Center and Autopilot</a><a class="sub" href="index.html#troubleshooting--backup-updates-and-reporting">Backup, updates and reporting</a></details><details><summary>Repair Center guide</summary><a href="index.html#repair-guide">Entire section</a><a class="sub" href="index.html#repair-guide--general-check">General check</a><a class="sub" href="index.html#repair-guide--inbox">Inbox</a><a class="sub" href="index.html#repair-guide--direct-messages">Direct messages</a><a class="sub" href="index.html#repair-guide--message-actions">Message actions</a><a class="sub" href="index.html#repair-guide--group-chats">Group chats</a><a class="sub" href="index.html#repair-guide--message-requests">Message requests</a><a class="sub" href="index.html#repair-guide--view-stories">View Stories</a><a class="sub" href="index.html#repair-guide--reply-to-a-story">Reply to a Story</a><a class="sub" href="index.html#repair-guide--story-comments">Story comments</a><a class="sub" href="index.html#repair-guide--delete-a-story">Delete a Story</a><a class="sub" href="index.html#repair-guide--profile-posts-feed">Profile posts / Feed</a><a class="sub" href="index.html#repair-guide--delete-a-post">Delete a post</a><a class="sub" href="index.html#repair-guide--create-a-post-reel-or-story">Create a post, Reel or Story</a><a class="sub" href="index.html#repair-guide--view-reels">View Reels</a><a class="sub" href="index.html#repair-guide--delete-a-reel">Delete a Reel</a><a class="sub" href="index.html#repair-guide--posts-with-multiple-photos">Posts with multiple photos</a><a class="sub" href="index.html#repair-guide--delete-a-multi-photo-post">Delete a multi-photo post</a><a class="sub" href="index.html#repair-guide--notes">Notes</a><a class="sub" href="index.html#repair-guide--saved-posts-collections">Saved posts &amp; collections</a><a class="sub" href="index.html#repair-guide--stickers-in-messages">Stickers in messages</a><a class="sub" href="index.html#repair-guide--activity-typing-status">Activity &amp; typing status</a><a class="sub" href="index.html#repair-guide--people-profiles">People &amp; profiles</a><a class="sub" href="index.html#repair-guide--notifications">Notifications</a><a class="sub" href="index.html#repair-guide--voice-video-calls">Voice &amp; video calls</a><a class="sub" href="index.html#repair-guide--live-message-updates">Live message updates</a><a class="sub" href="index.html#repair-guide--comments-private-replies">Comments &amp; private replies</a></details><details><summary>Protocol maintenance</summary><a href="index.html#protocol">Entire section</a><a class="sub" href="index.html#protocol--safety-and-live-validation-checklist">Safety and live validation checklist</a><a class="sub" href="index.html#protocol--manual-registry-repair-center-and-autopilot">Manual registry, Repair Center and Autopilot</a><a class="sub" href="index.html#protocol--guided-manual-capture">Guided manual capture</a><a class="sub" href="index.html#protocol--adaptive-read-contracts">Adaptive read contracts</a><a class="sub" href="index.html#protocol--automatic-boundary-and-shared-registry">Automatic boundary and shared registry</a><a class="sub" href="index.html#protocol--doctor-advisory">Doctor advisory</a><a class="sub" href="index.html#protocol--publishing-acknowledgements-and-readback">Publishing, acknowledgements and readback</a><a class="sub" href="index.html#protocol--experimental-owned-content-deletion">Experimental owned-content deletion</a><a class="sub" href="index.html#protocol--native-browser-fallbacks">Native browser fallbacks</a><a class="sub" href="index.html#protocol--current-boundaries">Current boundaries</a></details><details><summary>Autopilot &amp; shared updates</summary><a href="index.html#autopilot">Entire section</a><a class="sub" href="index.html#autopilot--turn-it-on-and-operate-it">Turn it on and operate it</a><a class="sub" href="index.html#autopilot--what-automatic-maintenance-can-change">What automatic maintenance can change</a><a class="sub" href="index.html#autopilot--observation">Observation</a><a class="sub" href="index.html#autopilot--bounded-read-repair">Bounded read repair</a><a class="sub" href="index.html#autopilot--guarded-capture">Guarded capture</a><a class="sub" href="index.html#autopilot--doctor-advisory">Doctor advisory</a><a class="sub" href="index.html#autopilot--shared-updates-and-technical-proposals">Shared updates and technical proposals</a><a class="sub" href="index.html#autopilot--budgets-storage-and-cooldown-guarantees">Budgets, storage and cooldown guarantees</a><a class="sub" href="index.html#autopilot--repair-center-protocol-health-and-evidence">Repair Center, protocol health and evidence</a><a class="sub" href="index.html#autopilot--passive-live-observation-recorder">Passive live observation recorder</a><a class="sub" href="index.html#autopilot--current-limitations-and-verification-status">Current limitations and verification status</a></details><details><summary>Live acceptance</summary><a href="index.html#live-acceptance">Entire section</a><a class="sub" href="index.html#live-acceptance--controlled-integration">Controlled integration</a><a class="sub" href="index.html#live-acceptance--2472-hour-observation">24–72 hour observation</a><a class="sub" href="index.html#live-acceptance--acceptance-gate">Acceptance gate</a><a class="sub" href="index.html#live-acceptance--linux-vps-observation">Linux VPS observation</a><a class="sub" href="index.html#live-acceptance--social-dev-acceptance">Social dev acceptance</a><a class="sub" href="index.html#live-acceptance--commerce-acceptance">Commerce acceptance</a><a class="sub" href="index.html#live-acceptance--web-only-commerce-acceptance">Web-only commerce acceptance</a><a class="sub" href="index.html#live-acceptance--bounded-media-read-acceptance-windows">Bounded media read acceptance (Windows)</a></details><details><summary>Autopilot live acceptance</summary><a href="index.html#autopilot-live-acceptance">Entire section</a><a class="sub" href="index.html#autopilot-live-acceptance--record-format">Record format</a><a class="sub" href="index.html#autopilot-live-acceptance--autonomous-maintenance-acceptance">Autonomous maintenance acceptance</a><a class="sub" href="index.html#autopilot-live-acceptance--source-promotion">Source promotion</a></details><details><summary>Autopilot acceptance status</summary><a href="index.html#autopilot-acceptance">Entire section</a><a class="sub" href="index.html#autopilot-acceptance--historical-verification-checkpoints">Historical verification checkpoints</a></details><details><summary>Autopilot baseline (historical)</summary><a href="index.html#autopilot-baseline">Entire section</a></details><details><summary>Documentation publishing</summary><a href="index.html#documentation">Entire section</a><a class="sub" href="index.html#documentation--building-and-publishing-documentation">Building and publishing documentation</a><a class="sub" href="index.html#documentation--factory-reset-all-local-profiles">Factory reset (all local profiles)</a></details><details><summary>Search indexing</summary><a href="index.html#seo">Entire section</a></details><details><summary>Third-party notices</summary><a href="index.html#third-party-notices">Entire section</a></details></nav><article><p><a href="index.html#getting-started">← Open in the complete manual</a></p><section id="getting-started"><p class="source">Source: <a href="https://github.com/valentinohrynt/GramRift/blob/ed3210f6bd142439b63ff449eabd0c1de3e0dc6e/README.md">README.md</a></p><div align="center">
+<p><img src="logo.svg" alt="GramRift logo" width="160" height="160" /></p>
+<span id="gramrift"></span><h1 id="getting-started--gramrift">GramRift</h1>
+<p><strong>Self-hosted Instagram Direct Messaging gateway</strong></p>
+<p>Native Go engine · Web dashboard · REST API · Signed webhooks</p>
+<p><a href="index.html#documentation"><strong>Documentation index</strong></a> · <a href="index.html#dashboard">Dashboard user guide</a></p>
+<p><a href="index.html#getting-started--quick-start">Quick start</a> · <a href="index.html#getting-started--features">Features</a> · <a href="index.html#api">API</a> · <a href="index.html#configuration">Configuration</a> · <a href="index.html#troubleshooting">Troubleshooting</a></p>
+</div>
+<hr />
+<p><strong>GramRift</strong> is a self-hosted, open-source Instagram DM gateway written in Go. It provides an experimental Instagram Direct Messaging REST API, signed webhooks, real-time messaging events, multi-account session management, and a web inbox for developers integrating authorized Instagram accounts with their own applications, customer-service tools and chatbots. Inspired by the self-hosted gateway architecture of <a href="https://github.com/aldinokemal/go-whatsapp-web-multidevice">GOWA</a>, it implements its own Instagram messaging engine in Go rather than wrapping WhatsApp or a Python Instagram gateway.</p>
+<blockquote>
+<p><strong>Experimental / pre-alpha.</strong> GramRift uses unofficial Instagram web protocols that may change without notice. Automated tests do not certify every operation against Instagram, and formal 24–72 hour live acceptance remains outstanding. Use only accounts you control and authorized conversations. GramRift is not affiliated with Instagram or Meta.</p>
+</blockquote>
+<span id="features"></span><h2 id="getting-started--features">Features</h2>
+<p>All rows describe implemented capabilities, not a guarantee of live compatibility.</p>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Capabilities</th>
+<th>Limitations</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Authentication</td>
+<td>Interactive browser login, manual verification, persistent encrypted sessions, reconnect</td>
+<td>Server-side session expiry and account restrictions still apply</td>
+</tr>
+<tr>
+<td>Accounts</td>
+<td>Independent profiles, profile selection, archive/restore, deletion of additional archived profiles</td>
+<td>Default profile is the storage anchor; do not connect one account to multiple profiles</td>
+</tr>
+<tr>
+<td>Inbox</td>
+<td>Cursor pagination, infinite scroll, bounded search, conversation history</td>
+<td>Not exhaustive global search; Primary/General folders unsupported</td>
+</tr>
+<tr>
+<td>Messaging</td>
+<td>Text, reply, emoji, recipient lookup, new DM, edit, unsend, reaction, idempotent text retry journal and read-only send-status lookup</td>
+<td>Upstream mutation confirmation varies; an acknowledgement is not proof of delivery</td>
+</tr>
+<tr>
+<td>Media</td>
+<td>Image, GIF, video, audio, M4A voice notes, supported attachment forwarding</td>
+<td>Native single-message captions unsupported; sticker tray/send experimental</td>
+</tr>
+<tr>
+<td>Sharing</td>
+<td>Text forwarding, known attachment IDs, known story/cutout sticker IDs, post/reel sharing with Iris, experimental native Story reply</td>
+<td>Experimental; not a full Story or Reels client; live acceptance required</td>
+</tr>
+<tr>
+<td>Read &amp; typing</td>
+<td>Mark read, exact-ID Seen badges, live read/reaction/edit updates, opt-in auto-read, Iris typing</td>
+<td>Selected-thread activity snapshot experimental; no native mark-unread mutation</td>
+</tr>
+<tr>
+<td>Group chats</td>
+<td>Create, rename, add/remove members, promote/demote, nicknames and nickname permissions</td>
+<td>Requires correct upstream identifiers and permissions</td>
+</tr>
+<tr>
+<td>Requests</td>
+<td>Pending inbox, approve and decline</td>
+<td>Availability depends on web session</td>
+</tr>
+<tr>
+<td>Realtime</td>
+<td>DGW (default), Iris/MQTT (experimental), bounded fallback, authenticated WebSocket event stream</td>
+<td>Transport-specific event coverage; no gap-free guarantee</td>
+</tr>
+<tr>
+<td>Webhooks</td>
+<td>HMAC signing, up to 8 destinations per profile with independent parallel delivery, durable retries, dead-letter retry, queue-health diagnostics</td>
+<td>At-least-once delivery; receiver must deduplicate</td>
+</tr>
+<tr>
+<td>Security</td>
+<td>Admin Basic Auth, profile-bound viewer/operator accounts, scoped API keys for read, send, social, comment and chatbot integrations</td>
+<td>Loopback by default; secure proxy required for public access</td>
+</tr>
+<tr>
+<td>Operations</td>
+<td>Health checks, connection alerts, audit log, statistics, database snapshots, scheduled backups, Repair Center and opt-in Autopilot read-only maintenance</td>
+<td>Full data restore and image updates run on the host; live acceptance remains outstanding</td>
+</tr>
+<tr>
+<td>Deployment</td>
+<td>Windows/Linux source builds, local Linux Docker Compose builds, optional remote browser, optional Caddy HTTPS</td>
+<td>No automatic release or image publishing workflow is included</td>
+</tr>
+</tbody>
+</table>
+<span id="architecture"></span><h2 id="getting-started--architecture">Architecture</h2>
+<pre><code class="language-mermaid">flowchart LR
+  A[Authorized Instagram account] &lt;--&gt;|Web GraphQL / DGW / Iris| B[GramRift Go gateway]
+  B &lt;--&gt; C[(SQLite journal and private session storage)]
+  D[Dashboard / Swagger UI] &lt;--&gt;|REST API| B
+  E[Chatbot / integration] &lt;--&gt;|Scoped REST API| B
+  B --&gt;|Signed webhooks| E
+  B --&gt;|Journal WebSocket| F[Authorized event consumer]
+</code></pre>
+<p>The main gateway and embedded dashboard share one HTTP listener. Each additional account profile has isolated session storage, protocol settings, event database and webhook configuration. The optional Linux browser container includes Chromium and noVNC (websockify adds a Python dependency for the viewer, not the DM engine).</p>
+<span id="quick-start"></span><h2 id="getting-started--quick-start">Quick start</h2>
+<span id="windows-local-development"></span><h3 id="getting-started--windows-local-development">Windows / local development</h3>
+<p>Requirements: Git, Go 1.23 or newer, Chrome or Chromium.</p>
+<pre><code class="language-powershell">git clone https://github.com/valentinohrynt/GramRift.git
+cd GramRift
+go mod tidy
+go run ./cmd/gramrift
+</code></pre>
+<p>Open <a href="http://127.0.0.1:18743">http://127.0.0.1:18743</a>. The initial local-development credentials are <code>admin</code> / <code>admin</code>. Change them in Settings before sharing access. Click <strong>Connect Instagram</strong>, complete the browser login and any requested security verification, and wait for <code>CONNECTED</code>.</p>
+<p>To update an existing checkout, stop the process first, then:</p>
+<pre><code class="language-powershell">git switch main
+git pull --ff-only origin main
+go mod tidy
+go run ./cmd/gramrift
+</code></pre>
+<p>Preserve the private <code>data/</code> directory when updating.</p>
+<span id="ubuntu-server-docker-with-remote-browser"></span><h3 id="getting-started--ubuntu-server-docker-with-remote-browser">Ubuntu Server / Docker with remote browser</h3>
+<p>Requirements: Linux host, Git, Docker Engine, Docker Compose plugin, OpenSSL and SSH. Do not run a second gateway against the same storage.</p>
+<pre><code class="language-bash">mkdir -p ~/services
+cd ~/services
+git clone https://github.com/valentinohrynt/GramRift.git
+cd GramRift
+mkdir -p data
+sudo chown -R 10001:10001 data
+umask 077
+printf 'APP_BASIC_AUTH=admin:%s\nGRAMRIFT_VNC_PASSWORD=%s\n' \
+  &quot;$(openssl rand -hex 24)&quot; &quot;$(openssl rand -hex 4)&quot; &gt; .env
+sudo docker compose -f compose.remote.yaml up -d --build
+sudo docker compose -f compose.remote.yaml ps
+</code></pre>
+<p>From your computer, forward the private ports over SSH (replace the SSH username and host):</p>
+<pre><code class="language-bash">ssh -N -L 18743:127.0.0.1:18743 -L 18745:127.0.0.1:18745 ubuntu@YOUR_VPS
+</code></pre>
+<p>Open the local dashboard, authenticate with your generated Basic Auth credentials, choose <strong>Connect Instagram</strong>, then open the remote browser at <a href="http://127.0.0.1:18745/vnc.html">http://127.0.0.1:18745/vnc.html</a>. Complete login yourself. Once connected, closing the SSH tunnel does not stop the gateway.</p>
+<pre><code class="language-bash">sudo docker compose -f compose.remote.yaml logs --tail=100 gramrift
+</code></pre>
+<p>The noVNC display is shared between interactive logins; connect one profile at a time. Keep ports 18743, 18745 and 18746 private. For an already valid saved session, <code>compose.yaml</code> is a lighter gateway-only alternative without browser login.</p>
+<p>See <a href="index.html#host-maintenance">host maintenance</a> for HTTPS, full encrypted backups, digest-pinned updates and rollback. These require host access, not a privileged dashboard.</p>
+<span id="existing-release-artifacts-and-local-image-builds"></span><h3 id="getting-started--existing-release-artifacts-and-local-image-builds">Existing release artifacts and local image builds</h3>
+<p>The repository no longer includes automated binary-release or container-publishing workflows. <code>.github/workflows</code> has been cleared, and existing GitHub Releases or <code>ghcr.io/valentinohrynt/gramrift</code> preview images may remain online as historical snapshots. Do not assume an old binary, tag or <code>latest</code> image matches current <code>main</code>. Build from the current checkout with the commands above or Docker Compose; if you use a registry image, publish it through your own trusted pipeline and pin a reviewed digest.</p>
+<span id="dashboard"></span><h2 id="getting-started--dashboard">Dashboard</h2>
+<p>The interface uses a compact top navigation plus a <strong>More</strong> chooser. See the <a href="index.html#dashboard">complete dashboard guide</a> for every page and control.</p>
+<table>
+<thead>
+<tr>
+<th>Navigation group</th>
+<th>Pages</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Top navigation</td>
+<td>Overview, Inbox, Stories, Notes, Publisher, Settings, More</td>
+</tr>
+<tr>
+<td>More → Instagram</td>
+<td>Feed, Reels, Comments, Instagram notifications, Profiles, Saved, Stickers, Activity</td>
+</tr>
+<tr>
+<td>More → Gateway &amp; administration</td>
+<td>Accounts, Webhooks, Media, Events, API, Operations, Doctor, Repair Center, Meta adapter</td>
+</tr>
+</tbody>
+</table>
+<p>Highlights:</p>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Overview</td>
+<td>Connection and session health, journal metrics, transport, recovery and auto-read</td>
+</tr>
+<tr>
+<td>Inbox</td>
+<td>Conversations, composer, message actions, requests, preferences and gallery</td>
+</tr>
+<tr>
+<td>Publisher / Social</td>
+<td>Stories, Notes, Feed, Reels, Comments, saved items and experimental publishing tools</td>
+</tr>
+<tr>
+<td>Webhooks / Events</td>
+<td>Per-account destinations, automatic signing, delivery outcomes and dead-letter retry</td>
+</tr>
+<tr>
+<td>Operations</td>
+<td>Metrics, alerts, backup, audit, hosting plan, dashboard roles and scoped API keys</td>
+</tr>
+<tr>
+<td>Repair Center</td>
+<td>Guided feature checks, protocol validation, opt-in Autopilot and reviewed shared updates</td>
+</tr>
+</tbody>
+</table>
+<span id="integration-example"></span><h2 id="getting-started--integration-example">Integration example</h2>
+<p>Obtain the conversation's actual identifiers from the inbox. Keep Instagram identifiers as strings; a long thread ID, thread FBID and thread key are not interchangeable.</p>
+<pre><code class="language-bash">curl -u admin http://127.0.0.1:18743/app/status
+curl -u admin http://127.0.0.1:18743/chats
+</code></pre>
+<p>After creating a <strong>Read + Send</strong> key in Operations, use its generated token in your backend:</p>
+<pre><code class="language-bash">curl http://127.0.0.1:18743/send/message \
+  -H &quot;Authorization: Bearer $GRAMRIFT_API_KEY&quot; \
+  -H &quot;Idempotency-Key: order-4827-reply&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{&quot;chat_id&quot;:&quot;YOUR_THREAD_ID&quot;,&quot;message&quot;:&quot;Hello from GramRift&quot;}'
+</code></pre>
+<p>The example assumes the environment variable is already populated securely. Keys are bound to one profile. Persist an idempotency key before the first attempt and reuse the same key and payload for retries. <code>202</code> means the recorded send is still in progress; <code>409</code> means the key was reused with different content or a new send cannot start. A <code>502</code> or timeout can mean the outcome is unknown—check Instagram before retrying any mutation. To inspect an existing attempt without submitting another message, call <code>GET /send/message/status?account_id=YOUR_ACCOUNT_ID</code> with the same <code>Idempotency-Key</code>. Send keys may also resolve an exact username and create a single-recipient DM; comment and chatbot keys have narrower comment-to-DM permissions. See <a href="index.html#api">API reference</a>.</p>
+<p>Configure the webhook receiver in the Webhooks page for the selected account. Saving a URL is sufficient for delivery; GramRift generates and stores a signing secret automatically when needed. Verify <code>X-Hub-Signature-256</code> against the exact request body, deduplicate <code>X-GramRift-Event-ID</code>, persist the event before returning a 2xx, and process it asynchronously in your own application. Existing destinations retry independently, so one slow receiver does not block a healthy receiver. See <a href="index.html#api--webhooks">API reference</a> for the envelope and event types.</p>
+<span id="configuration-and-data"></span><h2 id="getting-started--configuration-and-data">Configuration and data</h2>
+<p>Native startup reads environment variables and optionally <code>.env</code>. Saved dashboard settings override bootstrap values; changes to listening address and UI availability require restart. Compose passes only variables explicitly listed in its service environment. See <a href="index.html#configuration">configuration</a>.</p>
+<p>Session export uses AES-256-GCM with a local key in the same private storage directory. That directory also holds browser state, settings, webhook secrets, SQLite journals, profiles, API-key records, Autopilot state, shared-update snapshots and backups. Treat the entire directory as sensitive. Never commit <code>.env</code>, session files, private databases or raw protocol captures.</p>
+<span id="documentation"></span><h2 id="getting-started--documentation">Documentation</h2>
+<table>
+<thead>
+<tr>
+<th>Guide</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="index.html#documentation">Documentation index</a></td>
+<td>Guide map, local documentation build and factory reset</td>
+</tr>
+<tr>
+<td><a href="index.html#dashboard">Dashboard guide</a></td>
+<td>Complete guide to dashboard navigation, pages and controls</td>
+</tr>
+<tr>
+<td><a href="index.html#doctor">Doctor AI</a></td>
+<td>Native diagnostics and optional OpenRouter BYOK</td>
+</tr>
+<tr>
+<td><a href="index.html#configuration">Configuration</a></td>
+<td>Environment variables, profile settings, credentials and storage</td>
+</tr>
+<tr>
+<td><a href="index.html#api">REST API and webhooks</a></td>
+<td>Authentication, identifiers, retries, payloads, endpoint reference and chatbot pairing</td>
+</tr>
+<tr>
+<td><a href="index.html#host-maintenance">Host maintenance</a></td>
+<td>Linux HTTPS, encrypted full backup, staged restore, pinned update and rollback</td>
+</tr>
+<tr>
+<td><a href="index.html#troubleshooting">Troubleshooting</a></td>
+<td>Login, session, media, webhook queue, inbox, Autopilot and update diagnostics</td>
+</tr>
+<tr>
+<td><a href="index.html#repair-guide">Repair Center</a></td>
+<td>Feature-by-feature guided checks for 26 capture flows</td>
+</tr>
+<tr>
+<td><a href="index.html#protocol">Protocol maintenance</a></td>
+<td>Capture privacy, versioned read contracts, validation, evidence and rollback</td>
+</tr>
+<tr>
+<td><a href="index.html#autopilot">Autopilot</a></td>
+<td>Opt-in maintenance, budgets, cooldowns, reviewed shared updates and recorder</td>
+</tr>
+<tr>
+<td><a href="index.html#live-acceptance">Live acceptance</a></td>
+<td>Controlled test checklist and 24–72 hour observation</td>
+</tr>
+<tr>
+<td><a href="index.html#autopilot-live-acceptance">Autopilot live acceptance</a></td>
+<td>Pending live evidence ledger for automatic maintenance</td>
+</tr>
+<tr>
+<td><a href="index.html#autopilot-acceptance">Autopilot acceptance status</a></td>
+<td>Implementation status, verification limits and deferred checks</td>
+</tr>
+<tr>
+<td><a href="index.html#autopilot-baseline">Autopilot baseline</a></td>
+<td>Historical pre-implementation integration snapshot</td>
+</tr>
+<tr>
+<td><a href="index.html#documentation">Documentation and publishing</a></td>
+<td>Manual documentation build and static hosting</td>
+</tr>
+<tr>
+<td><a href="index.html#seo">Search indexing</a></td>
+<td>Repository discoverability and sitemap</td>
+</tr>
+<tr>
+<td><a href="index.html#third-party-notices">Third-party notices</a></td>
+<td>Upstream references, adapted protocol notices and vendored Swagger UI</td>
+</tr>
+</tbody>
+</table>
+<span id="development"></span><h2 id="getting-started--development">Development</h2>
+<p>GramRift uses <code>main</code> as its only long-lived branch. This checkout intentionally contains no hosted CI, release, container-publishing, responsive-test or documentation-deployment workflows; run the relevant checks locally for your change, especially on the target operating system. Existing release tags, images and historical Actions runs do not validate the current tree.</p>
+<pre><code class="language-bash">go mod tidy
+go vet ./...
+go test -race ./...
+node tests/dashboard.mjs
+npm install --no-save --no-package-lock playwright@1.51.1
+npx playwright install chromium
+node tests/responsive.mjs
+</code></pre>
+<p>Use Node.js 22 for dashboard tests. Linux environments may also need playwright browser system dependencies. The browser tests use synthetic fixtures, not real Instagram accounts. Run <code>go build ./cmd/gramrift</code> and Docker Compose builds as appropriate for deployment changes.</p>
+<p>The documentation site is built separately; see <a href="index.html#documentation">docs/README.md</a>. Python and Markdown are documentation-only dependencies and are not required by the Go runtime.</p>
+<span id="roadmap"></span><h2 id="getting-started--roadmap">Roadmap</h2>
+<p>Open work includes persistent presence subscriptions, complete realtime coverage, global message search, professional inbox folders, full public Story comment listing, native in-gateway WebRTC voice/video call media, incoming call handling, and fuller recovery. The main branch includes experimental web-only Feed/Story/Reel/carousel publishing, Notes, selected-thread activity status, native sticker tray/send, saved collection membership, persistent web scheduling, native Story reply via a captured web mutation, optional local browser call actions, idempotent DM retry status, Repair Center and opt-in Autopilot with reviewed shared protocol updates. These operations require live acceptance. Track <a href="https://github.com/valentinohrynt/GramRift/issues/2">acceptance issue #2</a>. No unsupported private API operation is considered verified simply because a UI exists.</p>
+<span id="credits"></span><h2 id="getting-started--credits">Credits</h2>
+<p>GramRift is developed by <a href="https://github.com/valentinohrynt">Valentino Hariyanto</a>.</p>
+<p>GOWA, created by <a href="https://github.com/aldinokemal">Aldino Kemal</a>, is an architectural inspiration; GramRift does not claim ownership of GOWA. Instagram protocol references include Aerogram, igrapiweb, instagrapi and mautrix/meta. See <a href="index.html#third-party-notices">third-party notices</a> for attribution and relevant upstream license text.</p>
+<p>GramRift is an independent unofficial project and is not endorsed by Instagram, Meta, GOWA or the referenced projects.</p></section></article></main><section class="closing"><h2>Start building with GramRift.</h2><a class="btn violet" href="index.html#getting-started--quick-start">Get started ↗</a><p>Self-hosted. Open-source. Experimental Instagram gateway.</p></section><footer><span>GramRift · Documentation generated from Markdown</span><a href="https://github.com/valentinohrynt/GramRift">View source on GitHub ↗</a></footer></body></html>

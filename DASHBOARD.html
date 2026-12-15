@@ -1,0 +1,319 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dashboard guide | GramRift</title><meta name="description" content="Complete GramRift dashboard guide: inbox, accounts, webhooks, events, API explorer, operations, Repair Center and Doctor."><meta name="robots" content="index,follow"><link rel="canonical" href="https://gramrift-docs.inoo.web.id/DASHBOARD.html"><meta property="og:title" content="Dashboard guide | GramRift"><meta property="og:description" content="Complete GramRift dashboard guide: inbox, accounts, webhooks, events, API explorer, operations, Repair Center and Doctor."><meta property="og:url" content="https://gramrift-docs.inoo.web.id/DASHBOARD.html"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta name="twitter:title" content="Dashboard guide | GramRift"><meta name="twitter:description" content="Complete GramRift dashboard guide: inbox, accounts, webhooks, events, API explorer, operations, Repair Center and Doctor."><script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "Dashboard guide | GramRift", "description": "Complete GramRift dashboard guide: inbox, accounts, webhooks, events, API explorer, operations, Repair Center and Doctor.", "url": "https://gramrift-docs.inoo.web.id/DASHBOARD.html", "isPartOf": {"@type": "WebSite", "name": "GramRift Documentation", "url": "https://gramrift-docs.inoo.web.id/"}}</script><link rel="icon" href="logo.svg"><link rel="stylesheet" href="style.css?v=ed3210f6bd14"><script defer src="docs-ui.js?v=ed3210f6bd14"></script></head><body><header class="site-header"><a class="brand" href="index.html"><img src="logo.svg" alt=""><strong>GramRift</strong></a><nav class="top-links" aria-label="Primary navigation"><a href="index.html#getting-started--quick-start">Installation</a><a href="index.html#configuration">Configuration</a><a href="index.html#dashboard">Dashboard</a><a href="index.html#api">API</a><a href="index.html#troubleshooting">Support</a></nav><div class="top-actions"><a href="https://github.com/valentinohrynt/GramRift">GitHub ↗</a><a class="btn" href="index.html#getting-started--quick-start">Get started</a></div></header><main><nav class="manual-nav" aria-label="Documentation"><p class="nav-heading">Documentation</p><input type="search" id="docs-search" class="nav-search" aria-label="Filter documentation sections" placeholder="Find a section…"><a href="index.html#getting-started--quick-start"><strong>Quick start</strong></a><details open><summary>Installation &amp; quick start</summary><a href="index.html#getting-started">Entire section</a><a class="sub" href="index.html#getting-started--features">Features</a><a class="sub" href="index.html#getting-started--architecture">Architecture</a><a class="sub" href="index.html#getting-started--quick-start">Quick start</a><a class="sub" href="index.html#getting-started--windows-local-development">Windows / local development</a><a class="sub" href="index.html#getting-started--ubuntu-server-docker-with-remote-browser">Ubuntu Server / Docker with remote browser</a><a class="sub" href="index.html#getting-started--existing-release-artifacts-and-local-image-builds">Existing release artifacts and local image builds</a><a class="sub" href="index.html#getting-started--dashboard">Dashboard</a><a class="sub" href="index.html#getting-started--integration-example">Integration example</a><a class="sub" href="index.html#getting-started--configuration-and-data">Configuration and data</a><a class="sub" href="index.html#getting-started--documentation">Documentation</a><a class="sub" href="index.html#getting-started--development">Development</a><a class="sub" href="index.html#getting-started--roadmap">Roadmap</a><a class="sub" href="index.html#getting-started--credits">Credits</a></details><details><summary>Configuration</summary><a href="index.html#configuration">Entire section</a><a class="sub" href="index.html#configuration--precedence">Precedence</a><a class="sub" href="index.html#configuration--environment-variables">Environment variables</a><a class="sub" href="index.html#configuration--dashboard-settings">Dashboard settings</a><a class="sub" href="index.html#configuration--operations">Operations</a><a class="sub" href="index.html#configuration--storage">Storage</a><a class="sub" href="index.html#configuration--incoming-media-configuration">Incoming media configuration</a><a class="sub" href="index.html#configuration--meta-adapter-development-preview">Meta adapter (development preview)</a></details><details><summary>Dashboard guide</summary><a href="index.html#dashboard">Entire section</a><a class="sub" href="index.html#dashboard--getting-started-and-navigation">Getting started and navigation</a><a class="sub" href="index.html#dashboard--overview">Overview</a><a class="sub" href="index.html#dashboard--summary-and-analytics">Summary and analytics</a><a class="sub" href="index.html#dashboard--connection-and-session-management">Connection and session management</a><a class="sub" href="index.html#dashboard--webhook-and-rest-api-shortcuts">Webhook and REST API shortcuts</a><a class="sub" href="index.html#dashboard--protocol-health-and-automatic-maintenance">Protocol health and automatic maintenance</a><a class="sub" href="index.html#dashboard--inbox">Inbox</a><a class="sub" href="index.html#dashboard--conversation-list-and-history">Conversation list and history</a><a class="sub" href="index.html#dashboard--compose-and-send">Compose and send</a><a class="sub" href="index.html#dashboard--conversation-and-message-actions">Conversation and message actions</a><a class="sub" href="index.html#dashboard--stories-notes-and-other-instagram-views">Stories, Notes and other Instagram views</a><a class="sub" href="index.html#dashboard--accounts">Accounts</a><a class="sub" href="index.html#dashboard--webhooks">Webhooks</a><a class="sub" href="index.html#dashboard--events">Events</a><a class="sub" href="index.html#dashboard--api-explorer">API Explorer</a><a class="sub" href="index.html#dashboard--settings">Settings</a><a class="sub" href="index.html#dashboard--operations">Operations</a><a class="sub" href="index.html#dashboard--server-metrics-and-monitoring">Server metrics and monitoring</a><a class="sub" href="index.html#dashboard--database-backup-and-restore">Database backup and restore</a><a class="sub" href="index.html#dashboard--maintenance">Maintenance</a><a class="sub" href="index.html#dashboard--hosting-updates">Hosting &amp; updates</a><a class="sub" href="index.html#dashboard--dashboard-users-integration-api-keys-and-audit-log">Dashboard users, integration API keys and audit log</a><a class="sub" href="index.html#dashboard--repair-center">Repair Center</a><a class="sub" href="index.html#dashboard--doctor">Doctor</a><a class="sub" href="index.html#dashboard--troubleshooting-and-safe-updates">Troubleshooting and safe updates</a><a class="sub" href="index.html#dashboard--incoming-media">Incoming media</a><a class="sub" href="index.html#dashboard--social-workspace-development-preview">Social workspace (development preview)</a><a class="sub" href="index.html#dashboard--compact-navigation-and-alerts">Compact navigation and alerts</a><a class="sub" href="index.html#dashboard--shared-media-playback">Shared media playback</a></details><details><summary>REST API &amp; webhooks</summary><a href="index.html#api">Entire section</a><a class="sub" href="index.html#api--authentication">Authentication</a><a class="sub" href="index.html#api--identifiers">Identifiers</a><a class="sub" href="index.html#api--core-endpoints">Core endpoints</a><a class="sub" href="index.html#api--retrying-a-text-send">Retrying a text send</a><a class="sub" href="index.html#api--media">Media</a><a class="sub" href="index.html#api--webhooks">Webhooks</a><a class="sub" href="index.html#api--sessions-conversations-and-actions-experimental">Sessions, conversations and actions (experimental)</a><a class="sub" href="index.html#api--account-profiles">Account profiles</a><a class="sub" href="index.html#api--multiple-webhook-destinations">Multiple webhook destinations</a><a class="sub" href="index.html#api--webhook-verification-example-nodejs">Webhook verification example (Node.js)</a><a class="sub" href="index.html#api--incoming-media-and-normalized-message-context-schema-v2">Incoming media and normalized message context (schema v2)</a><a class="sub" href="index.html#api--media-and-message-api">Media and message API</a><a class="sub" href="index.html#api--social-workspace-development-preview">Social workspace (development preview)</a><a class="sub" href="index.html#api--publisher">Publisher</a><a class="sub" href="index.html#api--signed-meta-comment-callback">Signed Meta comment callback</a><a class="sub" href="index.html#api--resolving-older-shared-messages">Resolving older shared messages</a><a class="sub" href="index.html#api--personal-account-social-workspace">Personal-account Social workspace</a><a class="sub" href="index.html#api--story-selection-on-web-sessions">Story selection on web sessions</a><a class="sub" href="index.html#api--social-protocol-compatibility-audit-2026-12-09">Social protocol compatibility audit — 2026-12-09</a><a class="sub" href="index.html#api--story-interaction-verification">Story interaction verification</a><a class="sub" href="index.html#api--session-navigation-and-story-interaction-updates">Session navigation and Story interaction updates</a><a class="sub" href="index.html#api--2026-12-09-story-mutation-audit-and-dm-direction-reconciliation">2026-12-09 Story mutation audit and DM direction reconciliation</a><a class="sub" href="index.html#api--commerce-integration-comment-to-dm-and-shared-product">Commerce integration (comment-to-DM and shared product)</a><a class="sub" href="index.html#api--web-only-commerce-experimental-no-meta-graph-api">Web-only commerce (experimental; no Meta Graph API)</a><a class="sub" href="index.html#api--web-post-actions">Web post actions</a><a class="sub" href="index.html#api--story-identity-regression-fix">Story identity regression fix</a><a class="sub" href="index.html#api--batch-story-reads-december-2026">Batch Story reads (December 2026)</a><a class="sub" href="index.html#api--native-web-photo-publishing-saved-collections-and-sticker-tray">Native web photo publishing, saved collections, and sticker tray</a><a class="sub" href="index.html#api--expanded-web-publishing-and-collection-management">Expanded web publishing and collection management</a><a class="sub" href="index.html#api--reel-publishing-notes-and-selected-conversation-activity-status">Reel publishing, Notes, and selected conversation activity status</a><a class="sub" href="index.html#api--scheduled-native-web-publishing-and-navigation">Scheduled native web publishing and navigation</a><a class="sub" href="index.html#api--compact-navigation-and-mixed-media-carousel">Compact navigation and mixed-media carousel</a><a class="sub" href="index.html#api--experimental-native-story-browser-actions-and-saved-membership">Experimental native Story browser actions and saved membership</a><a class="sub" href="index.html#api--local-native-browser-voicevideo-call-mode">Local native browser voice/video call mode</a><a class="sub" href="index.html#api--browser-session-continuity-and-publication-readback">Browser session continuity and publication readback</a><a class="sub" href="index.html#api--dashboard-toast-notifications-and-local-history">Dashboard toast notifications and local history</a><a class="sub" href="index.html#api--native-story-composer-diagnostics">Native Story composer diagnostics</a><a class="sub" href="index.html#api--local-protocol-capture-mode-manual-story-diagnostics">Local Protocol Capture Mode (manual Story diagnostics)</a><a class="sub" href="index.html#api--native-story-reply-captured-web-mutation">Native Story reply (captured web mutation)</a><a class="sub" href="index.html#api--publisher-media-picker-and-native-reply-toast">Publisher media picker and native reply toast</a><a class="sub" href="index.html#api--windows-publisher-protocol-capture-automation">Windows publisher protocol capture automation</a><a class="sub" href="index.html#api--feed-publication-contract-observed-in-a-live-web-capture">Feed publication contract observed in a live web capture</a><a class="sub" href="index.html#api--repair-center-api-administrator-legacy-appprotocol-center-routes">Repair Center API (administrator; legacy /app/protocol-center routes)</a><a class="sub" href="index.html#api--chatbot-integration-capability-handshake">Chatbot integration capability handshake</a><a class="sub" href="index.html#api--chatbot-pairing">Chatbot pairing</a></details><details><summary>Doctor AI</summary><a href="index.html#doctor">Entire section</a></details><details><summary>Host maintenance</summary><a href="index.html#host-maintenance">Entire section</a><a class="sub" href="index.html#host-maintenance--optional-public-https">Optional public HTTPS</a><a class="sub" href="index.html#host-maintenance--full-encrypted-backup-and-restore">Full encrypted backup and restore</a><a class="sub" href="index.html#host-maintenance--current-source-builds-and-digest-pinned-updates">Current source builds and digest-pinned updates</a></details><details><summary>Troubleshooting</summary><a href="index.html#troubleshooting">Entire section</a><a class="sub" href="index.html#troubleshooting--gateway-startup-and-connection">Gateway startup and connection</a><a class="sub" href="index.html#troubleshooting--text-retries-media-and-unknown-send-outcomes">Text retries, media and unknown send outcomes</a><a class="sub" href="index.html#troubleshooting--inbox-and-realtime">Inbox and realtime</a><a class="sub" href="index.html#troubleshooting--webhooks">Webhooks</a><a class="sub" href="index.html#troubleshooting--repair-center-and-autopilot">Repair Center and Autopilot</a><a class="sub" href="index.html#troubleshooting--backup-updates-and-reporting">Backup, updates and reporting</a></details><details><summary>Repair Center guide</summary><a href="index.html#repair-guide">Entire section</a><a class="sub" href="index.html#repair-guide--general-check">General check</a><a class="sub" href="index.html#repair-guide--inbox">Inbox</a><a class="sub" href="index.html#repair-guide--direct-messages">Direct messages</a><a class="sub" href="index.html#repair-guide--message-actions">Message actions</a><a class="sub" href="index.html#repair-guide--group-chats">Group chats</a><a class="sub" href="index.html#repair-guide--message-requests">Message requests</a><a class="sub" href="index.html#repair-guide--view-stories">View Stories</a><a class="sub" href="index.html#repair-guide--reply-to-a-story">Reply to a Story</a><a class="sub" href="index.html#repair-guide--story-comments">Story comments</a><a class="sub" href="index.html#repair-guide--delete-a-story">Delete a Story</a><a class="sub" href="index.html#repair-guide--profile-posts-feed">Profile posts / Feed</a><a class="sub" href="index.html#repair-guide--delete-a-post">Delete a post</a><a class="sub" href="index.html#repair-guide--create-a-post-reel-or-story">Create a post, Reel or Story</a><a class="sub" href="index.html#repair-guide--view-reels">View Reels</a><a class="sub" href="index.html#repair-guide--delete-a-reel">Delete a Reel</a><a class="sub" href="index.html#repair-guide--posts-with-multiple-photos">Posts with multiple photos</a><a class="sub" href="index.html#repair-guide--delete-a-multi-photo-post">Delete a multi-photo post</a><a class="sub" href="index.html#repair-guide--notes">Notes</a><a class="sub" href="index.html#repair-guide--saved-posts-collections">Saved posts &amp; collections</a><a class="sub" href="index.html#repair-guide--stickers-in-messages">Stickers in messages</a><a class="sub" href="index.html#repair-guide--activity-typing-status">Activity &amp; typing status</a><a class="sub" href="index.html#repair-guide--people-profiles">People &amp; profiles</a><a class="sub" href="index.html#repair-guide--notifications">Notifications</a><a class="sub" href="index.html#repair-guide--voice-video-calls">Voice &amp; video calls</a><a class="sub" href="index.html#repair-guide--live-message-updates">Live message updates</a><a class="sub" href="index.html#repair-guide--comments-private-replies">Comments &amp; private replies</a></details><details><summary>Protocol maintenance</summary><a href="index.html#protocol">Entire section</a><a class="sub" href="index.html#protocol--safety-and-live-validation-checklist">Safety and live validation checklist</a><a class="sub" href="index.html#protocol--manual-registry-repair-center-and-autopilot">Manual registry, Repair Center and Autopilot</a><a class="sub" href="index.html#protocol--guided-manual-capture">Guided manual capture</a><a class="sub" href="index.html#protocol--adaptive-read-contracts">Adaptive read contracts</a><a class="sub" href="index.html#protocol--automatic-boundary-and-shared-registry">Automatic boundary and shared registry</a><a class="sub" href="index.html#protocol--doctor-advisory">Doctor advisory</a><a class="sub" href="index.html#protocol--publishing-acknowledgements-and-readback">Publishing, acknowledgements and readback</a><a class="sub" href="index.html#protocol--experimental-owned-content-deletion">Experimental owned-content deletion</a><a class="sub" href="index.html#protocol--native-browser-fallbacks">Native browser fallbacks</a><a class="sub" href="index.html#protocol--current-boundaries">Current boundaries</a></details><details><summary>Autopilot &amp; shared updates</summary><a href="index.html#autopilot">Entire section</a><a class="sub" href="index.html#autopilot--turn-it-on-and-operate-it">Turn it on and operate it</a><a class="sub" href="index.html#autopilot--what-automatic-maintenance-can-change">What automatic maintenance can change</a><a class="sub" href="index.html#autopilot--observation">Observation</a><a class="sub" href="index.html#autopilot--bounded-read-repair">Bounded read repair</a><a class="sub" href="index.html#autopilot--guarded-capture">Guarded capture</a><a class="sub" href="index.html#autopilot--doctor-advisory">Doctor advisory</a><a class="sub" href="index.html#autopilot--shared-updates-and-technical-proposals">Shared updates and technical proposals</a><a class="sub" href="index.html#autopilot--budgets-storage-and-cooldown-guarantees">Budgets, storage and cooldown guarantees</a><a class="sub" href="index.html#autopilot--repair-center-protocol-health-and-evidence">Repair Center, protocol health and evidence</a><a class="sub" href="index.html#autopilot--passive-live-observation-recorder">Passive live observation recorder</a><a class="sub" href="index.html#autopilot--current-limitations-and-verification-status">Current limitations and verification status</a></details><details><summary>Live acceptance</summary><a href="index.html#live-acceptance">Entire section</a><a class="sub" href="index.html#live-acceptance--controlled-integration">Controlled integration</a><a class="sub" href="index.html#live-acceptance--2472-hour-observation">24–72 hour observation</a><a class="sub" href="index.html#live-acceptance--acceptance-gate">Acceptance gate</a><a class="sub" href="index.html#live-acceptance--linux-vps-observation">Linux VPS observation</a><a class="sub" href="index.html#live-acceptance--social-dev-acceptance">Social dev acceptance</a><a class="sub" href="index.html#live-acceptance--commerce-acceptance">Commerce acceptance</a><a class="sub" href="index.html#live-acceptance--web-only-commerce-acceptance">Web-only commerce acceptance</a><a class="sub" href="index.html#live-acceptance--bounded-media-read-acceptance-windows">Bounded media read acceptance (Windows)</a></details><details><summary>Autopilot live acceptance</summary><a href="index.html#autopilot-live-acceptance">Entire section</a><a class="sub" href="index.html#autopilot-live-acceptance--record-format">Record format</a><a class="sub" href="index.html#autopilot-live-acceptance--autonomous-maintenance-acceptance">Autonomous maintenance acceptance</a><a class="sub" href="index.html#autopilot-live-acceptance--source-promotion">Source promotion</a></details><details><summary>Autopilot acceptance status</summary><a href="index.html#autopilot-acceptance">Entire section</a><a class="sub" href="index.html#autopilot-acceptance--historical-verification-checkpoints">Historical verification checkpoints</a></details><details><summary>Autopilot baseline (historical)</summary><a href="index.html#autopilot-baseline">Entire section</a></details><details><summary>Documentation publishing</summary><a href="index.html#documentation">Entire section</a><a class="sub" href="index.html#documentation--building-and-publishing-documentation">Building and publishing documentation</a><a class="sub" href="index.html#documentation--factory-reset-all-local-profiles">Factory reset (all local profiles)</a></details><details><summary>Search indexing</summary><a href="index.html#seo">Entire section</a></details><details><summary>Third-party notices</summary><a href="index.html#third-party-notices">Entire section</a></details></nav><article><p><a href="index.html#dashboard">← Open in the complete manual</a></p><section id="dashboard"><p class="source">Source: <a href="https://github.com/valentinohrynt/GramRift/blob/ed3210f6bd142439b63ff449eabd0c1de3e0dc6e/docs/DASHBOARD.md">docs/DASHBOARD.md</a></p><span id="gramrift-dashboard-guide"></span><h1 id="dashboard--gramrift-dashboard-guide">GramRift dashboard guide</h1>
+<p>GramRift is a self-hosted, experimental Instagram Direct Messaging gateway. The dashboard manages authorized accounts and integrations; it is not an autonomous chatbot. The interface uses a compact top navigation with a <strong>More</strong> chooser, a fixed light workspace, white cards and right-side detail panels on desktop. On mobile, navigation wraps and detail panels fill the viewport. Scrollbars and form controls use the shared slim, theme-aware application style.</p>
+<p><a href="index.html#getting-started--quick-start">Quick start</a> · <a href="index.html#api">API reference</a> · <a href="index.html#configuration">Configuration</a> · <a href="index.html#troubleshooting">Troubleshooting</a></p>
+<span id="getting-started-and-navigation"></span><h2 id="dashboard--getting-started-and-navigation">Getting started and navigation</h2>
+<ol>
+<li>Start the Go gateway or Docker container as described in the README.</li>
+<li>Open http://127.0.0.1:18743 and authenticate with the configured administrator Basic Auth credentials. The default admin/admin is for local development only; change it before allowing remote access.</li>
+<li>In Overview, click Connect Instagram and complete login and any verification in Chrome yourself. Remote-browser deployments provide an Open remote browser link; keep noVNC private and use an SSH tunnel.</li>
+<li>Wait until the connection badge reads CONNECTED. A healthy HTTP process does not imply Instagram is connected.</li>
+<li>Select the active account from the account selector in the top bar. Inbox, events, diagnostics and per-account settings use that profile. Switching profiles reloads the dashboard.</li>
+<li>Use Search conversations above the workspace; Enter opens Inbox and performs a bounded inbox search. Docs opens the configured documentation link; repository Markdown is authoritative if a previously deployed site lags.</li>
+</ol>
+<p>Primary navigation: <strong>Overview, Inbox, Stories, Notes, Publisher, Settings</strong> and <strong>More</strong>. <strong>More</strong> is grouped into <strong>Instagram</strong> (Feed, Reels, Comments, Instagram notifications, Profiles, Saved, Stickers, Activity) and <strong>Gateway &amp; administration</strong> (Accounts, Webhooks, Media, Events, API, Operations, Doctor, Repair Center, Meta adapter). Some advanced tabs are also reachable from contextual shortcuts inside these pages.</p>
+<p>No dashboard action should be used against accounts or conversations you are not authorized to access. Live Instagram compatibility is experimental; review the <a href="index.html#live-acceptance">live acceptance checklist</a>.</p>
+<span id="overview"></span><h2 id="dashboard--overview">Overview</h2>
+<span id="summary-and-analytics"></span><h3 id="dashboard--summary-and-analytics">Summary and analytics</h3>
+<table>
+<thead>
+<tr>
+<th>Widget</th>
+<th>Interpretation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Connection status</td>
+<td>Current selected Instagram session state, not historical uptime.</td>
+</tr>
+<tr>
+<td>Loaded conversations</td>
+<td>Conversations loaded into the current inbox, not the account-wide count.</td>
+</tr>
+<tr>
+<td>Recent events</td>
+<td>Latest journal entries, at most 100.</td>
+</tr>
+<tr>
+<td>Journal activity</td>
+<td>Hourly event counts from those loaded records over the preceding 24 hours.</td>
+</tr>
+<tr>
+<td>Delivery status</td>
+<td>Recent journal-event outcomes: delivered, pending, failed or other. Not a per-destination historical total.</td>
+</tr>
+<tr>
+<td>Message trend</td>
+<td>Hourly sent and received message events from the loaded journal. Empty buckets mean no matching loaded records, not proof of no activity.</td>
+</tr>
+<tr>
+<td>Recent conversations</td>
+<td>Select a conversation to open Inbox.</td>
+</tr>
+<tr>
+<td>Webhook activity</td>
+<td>Recent delivery outcomes; View events opens the journal.</td>
+</tr>
+</tbody>
+</table>
+<p>Refresh updates the dashboard; New message opens recipient lookup. KPI arrow buttons open the associated page. For historical per-destination totals, use Operations rather than the limited overview charts.</p>
+<span id="connection-and-session-management"></span><h3 id="dashboard--connection-and-session-management">Connection and session management</h3>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Connect Instagram</td>
+<td>Starts interactive browser login. Complete 2FA and verification yourself; there is no automatic login deadline.</td>
+</tr>
+<tr>
+<td>Open remote browser</td>
+<td>Available for configured remote-browser deployments; use a private tunnel.</td>
+</tr>
+<tr>
+<td>Reconnect</td>
+<td>Starts with the saved session if possible.</td>
+</tr>
+<tr>
+<td>Disconnect / cancel</td>
+<td>Stops the active connection or cancels login; does not delete saved session.</td>
+</tr>
+<tr>
+<td>Session details</td>
+<td>Displays saved session metadata. No raw cookies are exposed.</td>
+</tr>
+<tr>
+<td>Validate session</td>
+<td>Checks the current authenticated session upstream.</td>
+</tr>
+<tr>
+<td>Remove local session</td>
+<td>Removes locally saved credentials/browser profile after disconnection. Re-login required.</td>
+</tr>
+</tbody>
+</table>
+<p>The account ID, saved status, authentication time, recorded cookie expiry and last validation time are informational. A future cookie expiry is not a guarantee of a usable session.</p>
+<span id="webhook-and-rest-api-shortcuts"></span><h3 id="dashboard--webhook-and-rest-api-shortcuts">Webhook and REST API shortcuts</h3>
+<p>Configure webhook opens the dedicated Webhooks page for the selected account. Test webhook sends a test to saved destinations. Swagger UI opens the local interactive API documentation. Release and live-test links provide deployment and acceptance context; old release artifacts do not track current <code>main</code> automatically.</p>
+<span id="protocol-health-and-automatic-maintenance"></span><h3 id="dashboard--protocol-health-and-automatic-maintenance">Protocol health and automatic maintenance</h3>
+<p>Refresh displays transport, profile version, state, cursor, observed and unhandled delta counts, reconnects, last-ready and last-delta timestamps. Unknown event types are not necessarily failures; an idle inbox is not evidence of failure.</p>
+<p>Messaging transport offers DGW (default), Iris/MQTT (experimental) and DGW with Iris fallback. Disconnect before changing transport. Do not use fallback to bypass restrictions. Save transport applies the selection. Server-wide auto-read is experimental, marks fresh incoming messages only with known identifiers, and pauses on an error. Auto recovery checks up to five recent conversations, twenty messages each, within ten minutes following interruption; recovered events may be delivered to webhooks, but no DMs are sent. Save each setting explicitly.</p>
+<p>The disconnected-only <strong>Advanced protocol registry</strong> remains available for verified document IDs. Load registry, inspect identifiers, Save registry only with verified protocol evidence, or Reset defaults; disconnect first. Guided checks, validated read overrides and Autopilot live on the separate <strong>Repair Center</strong> screen described below. See <a href="index.html#protocol">protocol maintenance</a>.</p>
+<span id="inbox"></span><h2 id="dashboard--inbox">Inbox</h2>
+<span id="conversation-list-and-history"></span><h3 id="dashboard--conversation-list-and-history">Conversation list and history</h3>
+<ul>
+<li>Messages displays the selected account's loaded inbox; All and Unread filter the list.</li>
+<li>Search conversations filters and performs bounded pagination where available; it is not exhaustive account-wide search.</li>
+<li>Refresh inbox reloads conversation data. Load older conversations fetches another page when available.</li>
+<li>Select a conversation to display message history; Back returns to the list on a small screen.</li>
+<li>Load older messages retrieves additional history when supported. Search messages searches currently loaded messages.</li>
+<li>Refresh thread reloads the selected conversation. Live sync applies supported journal events in real time; it cannot guarantee gap-free delivery.</li>
+<li>Requests opens pending message requests; approve or decline explicitly. Availability depends on the web session; requests are not auto-approved.</li>
+</ul>
+<span id="compose-and-send"></span><h3 id="dashboard--compose-and-send">Compose and send</h3>
+<p>Type in the composer and press Send. Reply selects a referenced message; cancel the reply to remove it. Emoji opens the picker. Attachment opens the supported file selector; the attachment bar displays the filename and provides Remove attachment. Supported media includes image, GIF, video, audio and M4A voice notes, subject to Instagram and local upload limits. Record uses browser microphone permission; stop recording before sending. The Voice note option is for supported M4A media. Attachment and accompanying text may be sent separately because captions are not supported. If the attachment succeeds but text fails, the unsent text is retained. Inspect Instagram before retrying an ambiguous outcome.</p>
+<p>New message: enter the exact Instagram username, Find recipient, verify the returned account, enter the message and Send message. Changing the username invalidates the recipient confirmation. The recipient must be accessible and authorized; there is no private-account bypass.</p>
+<span id="conversation-and-message-actions"></span><h3 id="dashboard--conversation-and-message-actions">Conversation and message actions</h3>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Purpose / limitation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>React</td>
+<td>Apply a supported reaction to a message.</td>
+</tr>
+<tr>
+<td>Edit text</td>
+<td>Edit an eligible outgoing message.</td>
+</tr>
+<tr>
+<td>Unsend</td>
+<td>Remove an eligible message; verify target before applying.</td>
+</tr>
+<tr>
+<td>Forward text / attachment</td>
+<td>Select an authorized destination; media requires a known attachment identifier.</td>
+</tr>
+<tr>
+<td>Share item</td>
+<td>Share a known accessible story or cutout sticker identifier; no native sticker catalog.</td>
+</tr>
+<tr>
+<td>Share (Iris)</td>
+<td>Experimental accessible Instagram post/reel sharing when available.</td>
+</tr>
+<tr>
+<td>Typing (Iris)</td>
+<td>Experimental typing activity, not online presence.</td>
+</tr>
+<tr>
+<td>Activity status</td>
+<td>On-demand selected-thread presence snapshot for a one-to-one conversation; no tracking history or offline inference.</td>
+</tr>
+<tr>
+<td>Seen</td>
+<td>Refresh available exact-ID read receipts.</td>
+</tr>
+<tr>
+<td>Read</td>
+<td>Explicitly mark eligible conversation read.</td>
+</tr>
+<tr>
+<td>Mute</td>
+<td>Mute or unmute a supported conversation.</td>
+</tr>
+<tr>
+<td>Check sync</td>
+<td>Compare recent messages with the event journal; inspect the sync report.</td>
+</tr>
+<tr>
+<td>Media &amp; links</td>
+<td>View media and links in currently loaded history only; remote links may expire.</td>
+</tr>
+<tr>
+<td>Chat preferences</td>
+<td>Browser-local visible-chat auto-read and optional experimental Iris auto-typing.</td>
+</tr>
+<tr>
+<td>Voice call / Video call / Close call browser</td>
+<td>Experimental native browser handoff on the GramRift host. It opens Instagram's call UI; it is not in-dashboard WebRTC, incoming calling or verified call-state tracking.</td>
+</tr>
+</tbody>
+</table>
+<p>Group + creates an eligible group. Group management allows rename, add/remove participant, promote/demote, nickname and nickname permissions (Everyone, People I follow, Only me), subject to permissions and the correct identifiers. No unsupported action is guaranteed by the UI.</p>
+<p>Chat preferences do not change Instagram privacy settings. Visible-chat auto-read is distinct from server-wide auto-read. Automatic typing is disabled by default and stops for the page after upstream failure. There is no native mark-unread mutation or background last-active tracking.</p>
+<span id="stories-notes-and-other-instagram-views"></span><h2 id="dashboard--stories-notes-and-other-instagram-views">Stories, Notes and other Instagram views</h2>
+<p>Stories opens the tray and lets you load a username or profile link, inspect own Story viewers, see embedded comments when supplied and perform supported Story actions. Story replies use the experimental captured web GraphQL mutation when available; public Story comment posts still use a native browser handoff and report submitted/unverified rather than delivery. Live Like/Unlike read back state; readback errors are not success. See <a href="index.html#api">API</a> for exact compatibility limits.</p>
+<p>Notes shows the visible Notes tray and allows explicitly confirmed create/delete actions on supported accounts. Notes can be visible to the selected audience, so use test content. Saved shows observed collections/posts and plus/minus membership controls where supported. Stickers searches the native tray and can send a known sticker. Comments holds comment and web-commerce tools. Instagram notifications shows observed notifications and may mark them read. Profiles resolves exact usernames and accessible profiles. Activity provides the selected one-to-one conversation snapshot. All are experimental and require authorized accounts.</p>
+<span id="accounts"></span><h2 id="dashboard--accounts">Accounts</h2>
+<p>Accounts lists independent Instagram profiles. Add account creates a named local profile. Open account selects it; use Overview to connect. Each additional profile has its own session, journal database, API keys and webhook settings. Do not connect the same Instagram account to multiple profiles.</p>
+<p>For additional profiles, Account settings includes label, reconnect on startup, webhook destinations, automatic signing, advanced event selection/secret and outgoing-event inclusion. Save account settings commits changes. The dedicated Webhooks page offers the same delivery configuration directly, with optional values under <strong>Advanced webhook settings</strong>.</p>
+<p>Archive requires an appropriate inactive additional profile; its session and journal are retained. Restore reopens an archived profile. Delete permanently is available only for archived additional profiles and requires the exact profile ID as confirmation. It removes local profile data; back up first. The default profile is the storage anchor and cannot be deleted in this way.</p>
+<span id="webhooks"></span><h2 id="dashboard--webhooks">Webhooks</h2>
+<p>Select the account at the top, then open Webhooks directly. Configured means at least one destination is saved, not that every receiver is healthy. No scoped integration API key is needed to receive webhook events.</p>
+<ol>
+<li>Paste the receiver URL and click <strong>Save webhook</strong>. HTTPS is required for remote receivers; loopback HTTP is also accepted. Optional additional URLs can be added one per line, up to eight total; clear all URLs to pause delivery.</li>
+<li>GramRift generates and stores a signing secret automatically when one is needed. Existing secrets and event selections are retained. No manual secret entry is required for basic setup.</li>
+<li>For a receiver that verifies HMAC, open <strong>Advanced webhook settings</strong> to generate, enter or explicitly reveal the matching signing secret. Never disable receiver verification or publish the secret.</li>
+<li>Event subscriptions remain under <strong>Advanced webhook settings</strong>. Select at least one event; Select all selects all supported classes. Include outgoing messages enables applicable outgoing events.</li>
+<li><strong>Save &amp; test</strong> commits changes without a gateway restart. Test saved webhook sends a test to configured destinations and shows each result. Delivery history opens Events. Reload discards unsaved edits.</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Subscription</th>
+<th>Filter value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Incoming messages</td>
+<td>message</td>
+</tr>
+<tr>
+<td>Deleted messages</td>
+<td>message.deleted</td>
+</tr>
+<tr>
+<td>Stream resnapshot</td>
+<td>stream.resnapshot</td>
+</tr>
+<tr>
+<td>Reactions</td>
+<td>message.reaction</td>
+</tr>
+<tr>
+<td>Edited messages</td>
+<td>message.edited</td>
+</tr>
+<tr>
+<td>Typing</td>
+<td>chat.typing</td>
+</tr>
+<tr>
+<td>Read receipts</td>
+<td>message.read</td>
+</tr>
+<tr>
+<td>Unread updates</td>
+<td>message.unread</td>
+</tr>
+<tr>
+<td>Comment events</td>
+<td>comment.received</td>
+</tr>
+</tbody>
+</table>
+<p>Delivery is durable and at least once: verify HMAC using the documented signing contract and deduplicate at the receiver. Up to eight destinations deliver independently with at most one in-flight request per URL, so a slow receiver does not block a healthy one. Each destination keeps its own attempt history. Pending deliveries are not redirected to a new URL; removing a destination skips its queued unsent work rather than sending it elsewhere. Use the <a href="index.html#api">webhook/API reference</a> for exact headers, event schema and receiver integration. Never assume delivery just because the gateway recorded an event.</p>
+<span id="events"></span><h2 id="dashboard--events">Events</h2>
+<p>The journal displays recent events, timestamp and delivery state. Expand destination details to inspect delivery state and attempts per receiver. Raw event journal shows the underlying records and can contain private message data: do not paste it into a public issue. Retry is offered for failed/dead deliveries where permitted. Retry may cause duplicate delivery; receiver deduplication is essential. Use Operations for aggregated statistics over longer periods and <code>/app/diagnostics</code> <code>webhook_queue</code> for pending/dead counts and oldest pending time.</p>
+<span id="api-explorer"></span><h2 id="dashboard--api-explorer">API Explorer</h2>
+<p>Select an endpoint, fill the required path, query and header parameters plus the JSON body where applicable, then Execute request. Required fields and header parameters such as <code>Idempotency-Key</code> are sent as declared by the embedded OpenAPI contract. Inspect status and response. This is a real authenticated request, not a mock; write operations may send messages or modify configuration. Use a controlled account and confirm recipient IDs before executing mutations. OpenAPI JSON and Swagger UI provide the detailed local contract.</p>
+<p>Authentication: administrator Basic Auth, or scoped Bearer keys for integration endpoints. Set X-GramRift-Profile for the intended account; restricted credentials enforce their assigned profile. Preserve all Instagram identifiers as strings; thread ID, FBID, thread key, message ID and Iris item ID are not interchangeable. See <a href="index.html#api">API</a> for endpoint details, identifiers, retry semantics and examples.</p>
+<span id="settings"></span><h2 id="dashboard--settings">Settings</h2>
+<p>Gateway &amp; server: choose a loopback host, port (1024–65535) and dashboard availability. Host, port and UI changes take effect after restart. Disabling the UI requires REST API or local recovery to re-enable it.</p>
+<p>Dashboard &amp; API authentication: Current users lists configured administrator names. Enter new username:password pairs, comma-separated, only when changing credentials; leave blank otherwise. Reauthenticate after a credential change. Use a strong unique password.</p>
+<p>Instagram connection: optional Chrome executable path applies to next login; reconnect on startup uses saved sessions. Existing sessions are not disconnected by browser-path changes.</p>
+<p>Default account webhook: paste destination URLs and save; signing is automatic. Event selection, secret and outgoing options are under <strong>Advanced webhook settings</strong>. The top-level Webhooks page is the recommended dedicated entry point. Save settings commits changes; Discard changes reloads persisted values. Persisted settings override bootstrap environment variables; see <a href="index.html#configuration">configuration</a>. The dashboard uses a fixed reference theme; no theme switch or color picker is supported.</p>
+<span id="operations"></span><h2 id="dashboard--operations">Operations</h2>
+<span id="server-metrics-and-monitoring"></span><h3 id="dashboard--server-metrics-and-monitoring">Server metrics and monitoring</h3>
+<p>Server metrics reports available OS/architecture, CPU count, memory, uptime, process/runtime and storage counters. Platform-specific metrics may be unavailable; Go heap is not total system RAM. Storage size is cached and can be partial. Refresh reloads the panels.</p>
+<p>Session monitoring: choose validation interval (0 disables; otherwise 15–1440 minutes) and audit retention (1–168 hours), then Save monitoring. Checks use an existing authenticated session, not automatic login or bypass of restrictions. Connection alerts show observed state changes and failures. Open <strong>Alerts</strong> next to the conversation search, click the active-alert banner, or select View alert history under Operations. Filter Active, Resolved / closed, or All. Each incident shows category, severity, account, observation time, fixed explanation, recommended checks, and allowlisted technical metadata. A connected state closes stale connection alerts, but scheduled validation failures require successful validation. Superseded or restarted observations are closed with an explicit reason, not marked as verified recovery. History is retained locally according to audit retention (up to 500 records), starting with this version; the minute-based monitor may miss brief transitions. Exact upstream payloads are not retained. Analyze with Doctor pre-fills incident context for the selected account; an OpenRouter request still requires BYOK configuration and explicit consent.</p>
+<p>Webhook statistics: select 24 hours, 7 days, 30 days or 90 days. Counts are selected-account aggregates; webhook delivery counts are per destination.</p>
+<span id="database-backup-and-restore"></span><h3 id="dashboard--database-backup-and-restore">Database backup and restore</h3>
+<p>Download database creates a consistent SQLite snapshot of the selected profile. It includes private messages, delivery history and may include cached private media, but not session keys/cookies. Store securely. Restore into separate archived profile imports a valid database history into a new archive, maximum 64 MiB; it does not overwrite active profiles, restore sessions/cursors, or resume old pending deliveries.</p>
+<span id="maintenance"></span><h3 id="dashboard--maintenance">Maintenance</h3>
+<p>External connection alerts: set a separate signed alert webhook URL, optional new secret, reveal current secret explicitly, and Send test. Scheduled database backup: set 0 to disable or 6–168 hours, retain 1–14 snapshots per profile. Create snapshot now runs an on-demand private snapshot (up to 256 MiB). Save maintenance settings commits both configurations. Download listed snapshots securely.</p>
+<span id="hosting-updates"></span><h3 id="dashboard--hosting-updates">Hosting &amp; updates</h3>
+<p>Enter a public HTTPS hostname and Generate deployment instructions for the supported proxy deployment. The dashboard does not modify DNS, install TLS, control Docker, execute arbitrary shell commands or expose a Docker socket. Follow <a href="index.html#host-maintenance">host maintenance</a> for encrypted full backup, restoration, current source builds or digest-pinned update and rollback. Existing GHCR previews are historical if not published by your own verified pipeline.</p>
+<span id="dashboard-users-integration-api-keys-and-audit-log"></span><h3 id="dashboard--dashboard-users-integration-api-keys-and-audit-log">Dashboard users, integration API keys and audit log</h3>
+<p>Create a restricted dashboard account with a profile and role (viewer or operator). Copy the generated password once and store it securely. Viewer has read-oriented access; operator can perform permitted messaging actions. Neither is an administrator or allowed to configure Doctor/webhooks. Revoke unused accounts. The administrator Basic Auth remains separately configured.</p>
+<p>Create a profile-bound integration API key. The dashboard scope selector offers <strong>Read only</strong>, <strong>Read + send</strong>, <strong>Social management</strong>, and <strong>Comment DM only (write)</strong>. Read permits baseline reads; send additionally permits existing-chat and single-recipient DMs, username lookup and send-status lookup. Social additionally permits explicit social mutations and publisher controls. Comment is limited to the observed web-commerce comment-DM write route and does not permit general DM sends. <code>POST /app/keys</code> also accepts the unified <code>chatbot</code> scope, which combines send and comment-DM write permissions while excluding social mutations and administration. Copy the token once; it is stored as a hash. Use <code>Authorization: Bearer</code> with permitted endpoints and revoke unused tokens immediately.</p>
+<p>Audit log contains bounded operation category, profile, status and timestamps; it is not a raw traffic log or proof that every requested mutation succeeded. Retention is configurable under Session monitoring.</p>
+<span id="repair-center"></span><h2 id="dashboard--repair-center">Repair Center</h2>
+<p>Open <strong>More → Repair Center</strong> as an administrator. It combines guided checks, protocol health and optional automatic maintenance without exposing raw technical details by default.</p>
+<ul>
+<li><strong>Autopilot</strong> has simplified <strong>Turn on Autopilot</strong>, <strong>Check now</strong>, <strong>Refresh</strong> and summary controls. Turning it on enables monitoring, supported read-only repair and limited own-profile browser checks for the selected account. <strong>Advanced settings</strong> holds pause/resume, individual read-repair/Doctor/capture switches, thresholds, sweep/capture/retention/cooldown/canary fields, pending-job cancellation and rollback. <strong>Enable shared updates</strong> is separate and requires the configured GitHub credential and consent. Failure to configure shared updates does not disable local maintenance. See <a href="index.html#autopilot">Autopilot</a>.</li>
+<li><strong>Live protocol health</strong> lists applied fixes, issues to review and possible read-only fixes in feature language. Technical counters and validation detail are collapsed. A fix is applied only after its real read validation passes and can be undone with rollback.</li>
+<li><strong>Feature check</strong> shows the 26 guided flows. Select the feature, follow the steps in the opened Instagram window and finish the check. The description does not restrict recorded traffic to only that activity. Use test content and consenting recipients; sending, deletion and other writes are never replayed by automatic repair. See <a href="index.html#repair-guide">Repair Center guide</a>.</li>
+<li><strong>Validated protocol updates</strong> shows applied fixes and pending candidates. Choose <strong>Check &amp; apply</strong> only for a candidate you want validated; optional owned-post target or saved publication receipt helps post validation. Rollback restores the prior validated read contract or compiled default.</li>
+</ul>
+<p>Technical coverage, operation policy, fixture attestations, incidents, repair jobs and audit stay available under collapsed sections for developers. A saved check, green health counter or accepted read contract is not proof that every live operation works.</p>
+<span id="doctor"></span><h2 id="dashboard--doctor">Doctor</h2>
+<p>Doctor is optional, administrator-only and read-only with respect to gateway actions. Run diagnostics checks the selected profile's connection state, saved-session metadata, database connectivity, recent webhook counts, available resource metrics and the latest observed in-process media failure. It is not a full integrity check or live media upload test. Expand Diagnostic evidence to inspect the metadata.</p>
+<p>For AI analysis:</p>
+<ol>
+<li>Obtain your own OpenRouter key. Enable AI analysis, enter the key and choose openrouter/free or a model ending in :free. Refresh free models loads the public catalog.</li>
+<li>Set the local request limit (1–1000 per rolling 24 hours; default 50). A separate ten-per-minute local cap applies. Local counters reset on restart; provider limits still apply.</li>
+<li>Save settings, then Test key to verify account access. It does not guarantee model availability.</li>
+<li>Ask Doctor an optional troubleshooting question, consent to send diagnostic metadata and question, then Analyze with AI. Consent is required for each request.</li>
+<li>Review the plain-text analysis as suggestions, not confirmed actions. Remove key disables AI and removes the configured credential.</li>
+</ol>
+<p>Keys are encrypted in local storage; protect the data directory and its encryption key together. Do not put credentials, private DM text or personal information in questions. The system does not automatically send DM contents to OpenRouter, send replies, run commands, perform paid fallback, or change gateway configuration. AI/provider errors do not stop the gateway. See <a href="index.html#doctor">Doctor reference</a>.</p>
+<span id="troubleshooting-and-safe-updates"></span><h2 id="dashboard--troubleshooting-and-safe-updates">Troubleshooting and safe updates</h2>
+<ul>
+<li>HTTP 401: verify Basic Auth or token. HTTP 403: verify role, profile, API-key scope and permitted host. HTTP 409: check connection, active session operation or idempotency payload.</li>
+<li>HTTP 202 on an idempotent text send: the recorded attempt is still in progress; reuse the same key and payload. A 502/timeout may be unknown—inspect Instagram and local status rather than sending again.</li>
+<li>Media rejection: inspect the reported stage/code and actual Instagram conversation before retrying. Do not infer success or failure solely from an ambiguous response.</li>
+<li>Rate limited, expired or protocol incompatible: stop affected automation, inspect status and complete authorized login if necessary. Do not repeatedly retry or bypass restrictions.</li>
+<li>Webhook delivery failure: test saved destinations, check receiver response/signature, inspect Events and queue diagnostics, and retry only with deduplication.</li>
+<li>AI errors: check configured key, free model, consent, provider availability and local quota.</li>
+<li>Preserve the private data directory during source updates. Stop the running process before pulling and restarting. There is no hosted CI or automatic image release in this checkout; build the current checkout locally and never publish data, cookies, secrets or raw journals.</li>
+</ul>
+<p>Read <a href="index.html#troubleshooting">Troubleshooting</a>, <a href="index.html#host-maintenance">Host maintenance</a> and <a href="index.html#live-acceptance">Live acceptance</a> before production use.</p>
+<span id="incoming-media"></span><h2 id="dashboard--incoming-media">Incoming media</h2>
+<p>Open <strong>Media</strong> directly from the More chooser, select the Instagram account, configure auto-download, media types, maximum file size, per-profile cache quota and retention, then Save media settings. Auto-download is off by default. Authorized integrations can request allowed attachments on demand. Clear media cache removes cached binaries, not message metadata or existing backups. See <a href="index.html#api--incoming-media-and-normalized-message-context-schema-v2">API reference</a> for payloads, replies, links, lookup and authenticated download. No AI is run by the media gateway.</p>
+<span id="social-workspace-development-preview"></span><h2 id="dashboard--social-workspace-development-preview">Social workspace (development preview)</h2>
+<p>Use the top-level Stories, Notes and Publisher entries or the Instagram/Instagram-administration actions under <strong>More</strong>. The views cover Stories, Feed, Reels, Publisher, Comments, Instagram notifications, Profiles, Saved, Stickers, Activity, Notes and optional Meta adapter. Load manually; use an exact username, numeric IDs or a supported permalink as appropriate. Inbox shared-content buttons resolve journaled shares. Configure a professional Meta token for official publishing, or use the experimental web-session publisher from the connected account. See <a href="index.html#api--social-workspace-development-preview">API reference</a> for limits and setup.</p>
+<span id="compact-navigation-and-alerts"></span><h3 id="dashboard--compact-navigation-and-alerts">Compact navigation and alerts</h3>
+<p>Stories loads the available tray automatically with username cards. Feed/Reels accepts a username or content permalink. Profile results provide direct post/story shortcuts. Native shares select a loaded DM conversation. Meta settings are optional; personal publishing is a manual Instagram browser handoff. Alert filters are compact with Active, Resolved and All states; error/warning severity remains independently colored. The <strong>Activity</strong> tab is local dashboard notification history; <strong>Connection incidents</strong> is a separate admin-only tab in the same Alerts panel. History stays in this browser and is not a server audit log.</p>
+<span id="shared-media-playback"></span><h3 id="dashboard--shared-media-playback">Shared media playback</h3>
+<p>Closing a shared-content dialog (Close, Escape, chat/page change, or page navigation) pauses audio/video, releases their sources and discards stale pending responses. Opening another shared item starts fresh. Social media players pause other Social/shared players when playback begins; switching views stops discarded players. Refresh does not persist playback. Browser fixtures test synthetic audio playback and verify that detached players are paused and released after both Close and Escape.</p></section></article></main><section class="closing"><h2>Start building with GramRift.</h2><a class="btn violet" href="index.html#getting-started--quick-start">Get started ↗</a><p>Self-hosted. Open-source. Experimental Instagram gateway.</p></section><footer><span>GramRift · Documentation generated from Markdown</span><a href="https://github.com/valentinohrynt/GramRift">View source on GitHub ↗</a></footer></body></html>

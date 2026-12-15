@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://gramrift-docs.inoo.web.id/sitemap.xml
