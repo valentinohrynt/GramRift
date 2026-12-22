@@ -10,8 +10,10 @@ For native execution, pre-existing environment variables override `.env`. Persis
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| APP_HOST | 127.0.0.1 | Loopback listener only (localhost or ::1 also supported) |
-| APP_PORT | 18743 | Local HTTP port, 1024–65535 |
+| APP_HOST | 127.0.0.1 | Loopback listener only (localhost or ::1 also supported). `0.0.0.0` is accepted only when explicit `GRAMRIFT_CONTAINER_MODE=true` is enabled inside an isolated Docker container; native execution rejects it. |
+| APP_PORT | 18743 | Local HTTP port, 1024-65535 |
+| GRAMRIFT_CONTAINER_MODE | false | Explicit Windows/bridge Docker container opt-in. Allows container-internal `0.0.0.0` binding; host-safe loopback validation remains the default. Do not set on native hosts. |
+| GRAMRIFT_REMOTE_BROWSER_BIND | 127.0.0.1 | Internal noVNC/websockify bind address. Linux host-network default is loopback; the Windows bridge Compose sets `0.0.0.0` inside the container with host publishing restricted to `127.0.0.1:18745`. x11vnc stays on `127.0.0.1:18746`. |
 | APP_BASIC_AUTH | admin:admin | Initial admin credentials; comma-separated username:password entries |
 | APP_UI_ENABLED | true | Enable embedded dashboard |
 | APP_PUBLIC_URL | empty | Optional exact HTTPS hostname, no path or port |
@@ -64,7 +66,7 @@ API keys are bound to one profile and one scope. `read` covers baseline read end
 
 ## Storage
 
-The default profile uses the root data directory; additional profiles are stored under `data/profiles/`. Important items include SQLite `gateway.db` (and WAL/SHM files), browser profiles, session export/key, settings, disposable media cache, API key/operator records, audit data, adaptive overrides, Autopilot state, account-scoped `shared-protocols-*.json` snapshots and scheduled backups.
+The default profile uses the root data directory; additional profiles are stored under `data/profiles/`. Important items include SQLite `gateway.db` (and WAL/SHM files), browser profiles, session export/key, settings, disposable media cache, API key/operator records, audit data, adaptive overrides, Autopilot state, account-scoped `shared-protocols-*.json` snapshots and scheduled backups. The Windows Docker deployment isolates its persistent data in `data-windows-docker/` instead of sharing native `data/`; see [Windows Docker Desktop](WINDOWS-DOCKER.md).
 
 Do not copy an active SQLite database as a full backup. Use the snapshot UI for journal data or stop the gateway and follow the encrypted host backup guide. Keep a separate secure copy of deployment configuration. Never share raw session or browser files, signing secrets, database dumps or private message data.
 

@@ -37,7 +37,7 @@ var DefaultProfile = Profile{
 type Object = map[string]any
 func Obj(v any) Object { m,_:=v.(map[string]any);return m }
 func Str(v any) string {
- switch x:=v.(type) {case string:return x;case json.Number:return x.String();case float64:return strconv.FormatFloat(x,'f',-1,64);default:return ""}
+ switch x:=v.(type) {case string:return x;case json.Number:return x.String();case float64:return strconv.FormatFloat(x,'f',-1,64);case int64:return strconv.FormatInt(x,10);case int:return strconv.Itoa(x);default:return ""}
 }
 func Int(v any) int64 { n,_:=strconv.ParseInt(Str(v),10,64);return n }
 func JSON(v any) string { b,_:=json.Marshal(v);return string(b) }

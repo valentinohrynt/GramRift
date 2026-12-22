@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Login Instagram - GramRift</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; background: #11151c; color: #e8edf5; }
+    body { display: flex; flex-direction: column; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; background: #161c26; border-bottom: 1px solid #2a3442; }
+    header strong { display: block; font-size: 16px; }
+    header span { font-size: 12px; color: #9aa8bc; }
+    button { border: 1px solid #3b4a5f; background: #233047; color: #f1f5fb; padding: 8px 12px; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; }
+    button:hover { background: #2c3d59; }
+    button:disabled { opacity: .55; cursor: wait; }
+    button.primary { background: #2563eb; border-color: #2563eb; }
+    button.primary:hover { background: #1d4ed8; }
+    button.ghost { background: transparent; }
+    #helper { padding: 12px 16px; background: #141a23; border-bottom: 1px solid #2a3442; }
+    #helper.hidden { display: none; }
+    .steps { margin: 0 0 10px; padding-left: 20px; font-size: 13px; line-height: 1.55; color: #cfd9e6; }
+    .rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+    .row { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; }
+    .row label { flex: 1 1 200px; font-size: 12px; color: #a9b7c9; display: flex; flex-direction: column; gap: 4px; }
+    input { width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid #3b4a5f; background: #0e131a; color: #f4f7fb; font: inherit; font-size: 14px; }
+    input:focus { outline: 2px solid #60a5fa; outline-offset: 1px; }
+    .help { margin: 10px 0 0; font-size: 12px; line-height: 1.5; color: #9aa8bc; }
+    #status { margin-top: 8px; min-height: 18px; font-size: 12px; color: #7dd3fc; }
+    #status.error { color: #fca5a5; }
+    #vnc { flex: 1 1 auto; width: 100%; border: 0; background: #000; min-height: 320px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <strong>Login Instagram</strong>
+      <span>Ketik di kotak ini dengan keyboard biasa, lalu kirim ke layar browser.</span>
+    </div>
+    <button id="toggle" class="ghost" type="button">Sembunyikan bantuan</button>
+  </header>
+
+  <section id="helper">
+    <ol class="steps">
+      <li>Di layar browser sebelah bawah, klik kolom <b>username / email</b>.</li>
+      <li>Ketik username di kotak pertama di bawah (Caps Lock, Shift, dan paste keyboard biasa berfungsi normal), lalu klik <b>Kirim ke kolom aktif</b>.</li>
+      <li>Klik kolom <b>password</b> di layar browser, ketik password di kotak kedua, lalu klik <b>Kirim ke kolom aktif</b>.</li>
+      <li>Klik tombol <b>Log in</b> di layar browser.</li>
+    </ol>
+    <div class="rows">
+      <div class="row">
+        <label>1. Username / email Instagram
+          <input id="username" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="username atau email">
+        </label>
+        <button type="button" class="primary" data-send="username">Kirim ke kolom aktif</button>
+      </div>
+      <div class="row">
+        <label>2. Password Instagram
+          <input id="password" type="password" autocomplete="off" placeholder="password">
+        </label>
+        <button type="button" class="primary" data-send="password">Kirim ke kolom aktif</button>
+      </div>
+    </div>
+    <p class="help">Teks dikirim lewat tempel otomatis ke browser di dalam container, jadi tidak perlu Caps Lock/Shift di layar remote. Password tidak disimpan atau dikirim ke server lain.</p>
+    <div id="status" role="status"></div>
+  </section>
+
+  <iframe id="vnc" src="/vnc.html?autoconnect=true&resize=scale" allow="clipboard-read; clipboard-write"></iframe>
+
+  <script>
+    (function () {
+      'use strict';
+      const status = document.getElementById('status');
+      const inputs = {
+        username: document.getElementById('username'),
+        password: document.getElementById('password'),
+      };
+      const buttons = Array.from(document.querySelectorAll('[data-send]'));
+      const toggle = document.getElementById('toggle');
+      const helper = document.getElementById('helper');
+
+      toggle.addEventListener('click', function () {
+        const hidden = helper.classList.toggle('hidden');
+        toggle.textContent = hidden ? 'Tampilkan bantuan' : 'Sembunyikan bantuan';
+      });
+
+      function setStatus(message, isError) {
+        status.textContent = message || '';
+        status.className = isError ? 'error' : '';
+      }
+
+      function sleep(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
+
+      function connectRFB() {
+        return new Promise(function (resolve, reject) {
+          const scheme = location.protocol === 'https:' ? 'wss://' : 'ws://';
+          const ws = new WebSocket(scheme + location.host + '/websockify');
+          ws.binaryType = 'arraybuffer';
+          let buffer = new Uint8Array(0);
+          let stage = 0;
+          let settled = false;
+
+          function fail(message) {
+            if (settled) return;
+            settled = true;
+            try { ws.close(); } catch (_) {}
+            reject(new Error(message));
+          }
+
+          function send(bytes) { ws.send(bytes); }
+
+          function append(data) {
+            const incoming = new Uint8Array(data);
+            const merged = new Uint8Array(buffer.length + incoming.length);
+            merged.set(buffer, 0);
+            merged.set(incoming, buffer.length);
+            buffer = merged;
+          }
+
+          ws.onerror = function () { fail('Tidak bisa terhubung ke layar browser.'); };
+          ws.onclose = function () { if (!settled) fail('Koneksi layar browser terputus.'); };
+
+          ws.onmessage = function (event) {
+            if (settled) return;
+            append(event.data);
+            try {
+              for (;;) {
+                if (stage === 0) {
+                  if (buffer.length < 12) return;
+                  const version = new TextDecoder('ascii').decode(buffer.slice(0, 12));
+                  buffer = buffer.slice(12);
+                  if (!version.startsWith('RFB 003.008')) return fail('Versi VNC tidak didukung.');
+                  send(new TextEncoder().encode('RFB 003.008\n'));
+                  stage = 1;
+                  continue;
+                }
+                if (stage === 1) {
+                  if (buffer.length < 1) return;
+                  const count = buffer[0];
+                  if (buffer.length < 1 + count) return;
+                  const types = Array.from(buffer.slice(1, 1 + count));
+                  buffer = buffer.slice(1 + count);
+                  if (!types.includes(1)) return fail('VNC masih memakai password. Kosongkan GRAMRIFT_VNC_PASSWORD untuk mode lokal ini.');
+                  send(new Uint8Array([1]));
+                  stage = 2;
+                  continue;
+                }
+                if (stage === 2) {
+                  if (buffer.length < 4) return;
+                  const result = ((buffer[0] << 24) | (buffer[1] << 16) | (buffer[2] << 8) | buffer[3]) >>> 0;
+                  buffer = buffer.slice(4);
+                  if (result !== 0) return fail('VNC menolak koneksi.');
+                  send(new Uint8Array([1]));
+                  stage = 3;
+                  continue;
+                }
+                if (stage === 3) {
+                  if (buffer.length < 24) return;
+                  const nameLength = ((buffer[20] << 24) | (buffer[21] << 16) | (buffer[22] << 8) | buffer[23]) >>> 0;
+                  if (buffer.length < 24 + nameLength) return;
+                  settled = true;
+                  resolve(ws);
+                  return;
+                }
+                return;
+              }
+            } catch (err) {
+              fail('Gagal menyiapkan koneksi layar browser.');
+            }
+          };
+        });
+      }
+
+      function keyEvent(keysym, down) {
+        return new Uint8Array([
+          4, down ? 1 : 0, 0, 0,
+          (keysym >>> 24) & 255, (keysym >>> 16) & 255, (keysym >>> 8) & 255, keysym & 255,
+        ]);
+      }
+
+      async function pasteIntoRemote(text) {
+        const ws = await connectRFB();
+        try {
+          const encoded = new TextEncoder().encode(text);
+          const cut = new Uint8Array(8 + encoded.length);
+          cut[0] = 6;
+          cut[4] = (encoded.length >>> 24) & 255;
+          cut[5] = (encoded.length >>> 16) & 255;
+          cut[6] = (encoded.length >>> 8) & 255;
+          cut[7] = encoded.length & 255;
+          cut.set(encoded, 8);
+          ws.send(cut);
+          await sleep(250);
+          ws.send(keyEvent(0xFFE3, true));
+          await sleep(50);
+          ws.send(keyEvent(0x76, true));
+          await sleep(50);
+          ws.send(keyEvent(0x76, false));
+          await sleep(50);
+          ws.send(keyEvent(0xFFE3, false));
+          await sleep(250);
+        } finally {
+          try { ws.close(); } catch (_) {}
+        }
+      }
+
+      buttons.forEach(function (button) {
+        button.addEventListener('click', async function () {
+          const key = button.getAttribute('data-send');
+          const input = inputs[key];
+          const value = input.value;
+          if (!value) {
+            setStatus('Isi dulu kotak ' + (key === 'username' ? 'username / email' : 'password') + '.', true);
+            input.focus();
+            return;
+          }
+          buttons.forEach(function (b) { b.disabled = true; });
+          setStatus('Mengirim ke kolom yang aktif di layar browser...');
+          try {
+            await pasteIntoRemote(value);
+            setStatus(key === 'username'
+              ? 'Username terkirim. Sekarang klik kolom password di layar browser, lalu kirim password.'
+              : 'Password terkirim. Klik tombol Log in di layar browser.');
+            if (key === 'username') inputs.password.focus();
+          } catch (err) {
+            setStatus(err instanceof Error ? err.message : 'Gagal mengirim teks.', true);
+          } finally {
+            buttons.forEach(function (b) { b.disabled = false; });
+          }
+        });
+      });
+    }());
+  </script>
+</body>
+</html>

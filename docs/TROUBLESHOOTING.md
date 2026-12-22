@@ -15,7 +15,17 @@
 | Rate limited / protocol incompatible | Stop affected automation and investigate. Do not repeatedly retry or switch identity to bypass restrictions. |
 | Remote browser unavailable | Check remote Compose variant, loopback SSH forwarding, Chromium startup and the separate VNC password. Do not publish VNC or disable Chromium sandbox. |
 
-Native Windows: check the PowerShell process output. Linux remote container:
+Native Windows: check the PowerShell process output. Windows Docker Desktop bridge deployment (separate from Linux host-network Compose):
+
+~~~powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows-status.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows-logs.ps1 -Tail 100
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows-restart.ps1
+~~~
+
+See [Windows Docker Desktop deployment](WINDOWS-DOCKER.md). Do not use host networking on Windows, do not publish port 18746, and do not expose ports beyond `127.0.0.1:18743` and `127.0.0.1:18745`.
+
+Linux remote container:
 
 ~~~bash
 sudo docker compose -f compose.remote.yaml ps

@@ -4,6 +4,7 @@ import (
  "context"
  "errors"
  "net/url"
+ "os"
  "strings"
  "time"
  "github.com/chromedp/chromedp"
@@ -18,7 +19,8 @@ func (s Session) Valid() bool {return s.Cookies["sessionid"]!="" && s.Cookies["c
 // official login/verification flow or cancels. A missing cookie is NOT an error.
 func BrowserLogin(ctx context.Context, profile, executable string, state func(string)) (Session,error) {
  opts:=append([]chromedp.ExecAllocatorOption{},chromedp.DefaultExecAllocatorOptions[:]...)
- opts=append(opts,chromedp.Flag("headless",false),chromedp.UserDataDir(profile),chromedp.Flag("lang","en-US"))
+ opts=append(opts,chromedp.Flag("enable-automation",false),chromedp.Flag("headless",false),chromedp.UserDataDir(profile),chromedp.Flag("lang","en-US"))
+ if strings.EqualFold(strings.TrimSpace(os.Getenv("GRAMRIFT_REMOTE_BROWSER")),"true") {opts=append(opts,chromedp.Flag("disable-blink-features","AutomationControlled"),chromedp.WindowSize(1280,800))}
  if executable!="" {opts=append(opts,chromedp.ExecPath(executable))}
  alloc,stop:=chromedp.NewExecAllocator(ctx,opts...);defer stop()
  browser,closeBrowser:=chromedp.NewContext(alloc);defer closeBrowser()

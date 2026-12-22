@@ -10,6 +10,7 @@ import (
  "net/http"
  "net/url"
  "os"
+ "strconv"
  "strings"
 )
 
@@ -59,11 +60,29 @@ func sameOrigin(r *http.Request)bool{
  }
  return true
 }
+func containerModeEnabled()(bool,error){
+ raw,ok:=os.LookupEnv("GRAMRIFT_CONTAINER_MODE")
+ if !ok||strings.TrimSpace(raw)==""{return false,nil}
+ enabled,e:=strconv.ParseBool(strings.TrimSpace(raw))
+ if e!=nil{return false,errors.New("GRAMRIFT_CONTAINER_MODE must be true or false")}
+ return enabled,nil
+}
+func listenerHostAllowed(host string,container bool)bool{
+ switch host{
+ case "127.0.0.1","localhost","::1":return true
+ case "0.0.0.0":return container
+ default:return false
+ }
+}
 func localAddr()(string,error){
+ container,e:=containerModeEnabled();if e!=nil{return "",e}
  addr:=os.Getenv("GRAMRIFT_ADDR")
  if addr==""{addr=net.JoinHostPort(env("APP_HOST","127.0.0.1"),env("APP_PORT","18743"))}
  h,_,e:=net.SplitHostPort(addr)
- if e!=nil||(h!="127.0.0.1"&&h!="localhost"&&h!="::1"){return "",fmt.Errorf("initial release only supports loopback APP_HOST/GRAMRIFT_ADDR")}
+ if e!=nil||!listenerHostAllowed(h,container){
+  if container{return "",fmt.Errorf("container mode only supports loopback or 0.0.0.0 APP_HOST/GRAMRIFT_ADDR")}
+  return "",fmt.Errorf("initial release only supports loopback APP_HOST/GRAMRIFT_ADDR")
+ }
  return addr,nil
 }
 func basicMiddleware(next http.Handler,accounts []credentials)http.Handler{

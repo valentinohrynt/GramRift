@@ -31,7 +31,11 @@ type Settings struct {
 }
 func (s Settings) Address()string{return net.JoinHostPort(s.Host,strconv.Itoa(s.Port))}
 func (s Settings) Validate()error{
- if s.Host!="127.0.0.1"&&s.Host!="localhost"&&s.Host!="::1"{return errors.New("host must be loopback")}
+ container,e:=containerModeEnabled();if e!=nil{return e}
+ if !listenerHostAllowed(s.Host,container){
+  if container{return errors.New("host must be loopback or 0.0.0.0 in container mode")}
+  return errors.New("host must be loopback")
+ }
  if s.Port<1024||s.Port>65535{return errors.New("port must be between 1024 and 65535")}
  if _,e:=parseAuth(s.Auth);e!=nil{return e}
  if e:=validatePublicAuth(s.Auth);e!=nil{return e}

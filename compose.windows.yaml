@@ -1,0 +1,48 @@
+# Windows Docker Desktop deployment using an ordinary bridge network.
+# Only the dashboard/REST API and noVNC are published, both on loopback.
+name: gramrift-windows
+
+services:
+  gramrift:
+    build:
+      context: .
+      target: browser
+    image: gramrift-windows:local
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    shm_size: 512m
+    # Chromium's namespace sandbox needs unprivileged user namespaces, which the
+    # Docker Desktop default seccomp profile blocks. Keep all caps dropped and
+    # no-new-privileges; the container remains non-root and unprivileged.
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=unconfined
+    cap_drop:
+      - ALL
+    ports:
+      - "127.0.0.1:18743:18743"
+      - "127.0.0.1:18745:18745"
+    environment:
+      APP_HOST: 0.0.0.0
+      APP_PORT: 18743
+      APP_BASIC_AUTH: ${APP_BASIC_AUTH:?Run scripts/windows-setup.ps1 to create .env}
+      APP_UI_ENABLED: "true"
+      GRAMRIFT_CONTAINER_MODE: "true"
+      GRAMRIFT_DATA: /app/data
+      GRAMRIFT_VNC_PASSWORD: ${GRAMRIFT_VNC_PASSWORD:-}
+      GRAMRIFT_ALLOW_PASSWORDLESS_VNC: "true"
+      GRAMRIFT_REMOTE_BROWSER: "true"
+      GRAMRIFT_REMOTE_BROWSER_BIND: 0.0.0.0
+      GRAMRIFT_CHROME: /usr/bin/chromium
+    volumes:
+      - ./data-windows-docker:/app/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:18743/health >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 5

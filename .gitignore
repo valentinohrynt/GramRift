@@ -10,5 +10,11 @@
 compose.image.local.yaml
 .gramrift-update.lock
 .gramrift-image.*
+*.tar
 *.tar.gpg
 gramrift-live-check*.jsonl
+
+# Windows Docker deployment state and backups
+/data-windows-docker/
+/data-windows-docker.before-restore-*/
+/backups/

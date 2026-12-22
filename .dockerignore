@@ -1,6 +1,15 @@
 .git
 .env
+.env.*
 data
+data-windows-docker
+data-windows-docker.before-restore-*
+backups
 dist
 *.exe
 *.db*
+*.sqlite*
+*.tar
+*.tar.*
+*.tgz
+*.log

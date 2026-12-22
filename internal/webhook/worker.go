@@ -12,6 +12,7 @@ import (
  "log"
  "net/http"
  "net/url"
+ "os"
  "strconv"
  "strings"
  "time"
@@ -19,6 +20,11 @@ import (
  "github.com/valentinohrynt/GramRift/internal/store"
  "github.com/valentinohrynt/GramRift/pkg/instagram"
 )
+func webhookLoopbackHost(host string)bool{
+ if host=="localhost"||host=="127.0.0.1"||host=="::1"{return true}
+ if !strings.EqualFold(strings.TrimSpace(os.Getenv("GRAMRIFT_CONTAINER_MODE")),"true"){return false}
+ return strings.EqualFold(host,"host.docker.internal")||strings.EqualFold(host,"gateway.docker.internal")
+}
 func Validate(target,secret string)error{
  urls:=store.Targets(target)
  if len(urls)==0{if strings.TrimSpace(target)!=""{return errors.New("invalid webhook URL list")};return nil}
@@ -26,7 +32,7 @@ func Validate(target,secret string)error{
  if len(secret)<32{return errors.New("webhook secret must contain at least 32 characters")}
  for _,target:=range urls{
   u,e:=url.Parse(target)
-  if e!=nil||u.Hostname()==""||u.User!=nil||u.Fragment!=""||(u.Scheme!="https"&&!(u.Scheme=="http"&&(u.Hostname()=="localhost"||u.Hostname()=="127.0.0.1"||u.Hostname()=="::1"))){return errors.New("webhook requires HTTPS or loopback HTTP")}
+  if e!=nil||u.Hostname()==""||u.User!=nil||u.Fragment!=""||(u.Scheme!="https"&&!(u.Scheme=="http"&&webhookLoopbackHost(u.Hostname()))){return errors.New("webhook requires HTTPS or loopback HTTP")}
  }
  return nil
 }

@@ -34,7 +34,7 @@ All rows describe implemented capabilities, not a guarantee of live compatibilit
 | Webhooks | HMAC signing, up to 8 destinations per profile with independent parallel delivery, durable retries, dead-letter retry, queue-health diagnostics | At-least-once delivery; receiver must deduplicate |
 | Security | Admin Basic Auth, profile-bound viewer/operator accounts, scoped API keys for read, send, social, comment and chatbot integrations | Loopback by default; secure proxy required for public access |
 | Operations | Health checks, connection alerts, audit log, statistics, database snapshots, scheduled backups, Repair Center and opt-in Autopilot read-only maintenance | Full data restore and image updates run on the host; live acceptance remains outstanding |
-| Deployment | Windows/Linux source builds, local Linux Docker Compose builds, optional remote browser, optional Caddy HTTPS | No automatic release or image publishing workflow is included |
+| Deployment | Windows/Linux source builds, local Linux Docker Compose builds, Windows Docker Desktop bridge Compose with optional remote browser, optional Caddy HTTPS | No automatic release or image publishing workflow is included |
 
 ## Architecture
 
@@ -75,6 +75,20 @@ go run ./cmd/gramrift
 ~~~
 
 Preserve the private `data/` directory when updating.
+
+### Windows Docker Desktop (bridge network, remote browser)
+
+Requirements: Windows 10/11, Docker Desktop with Linux containers, PowerShell, Go only if building outside Docker. Docker Desktop on Windows should use the Windows-specific bridge deployment instead of Linux `network_mode: host`.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/windows-setup.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/windows-up.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/windows-status.ps1
+```
+
+Setup generates strong local Basic Auth and VNC credentials in a restricted `.env` without printing them, and creates isolated `data-windows-docker/`. The deployment publishes only `127.0.0.1:18743` (dashboard/REST) and `127.0.0.1:18745` (noVNC); internal VNC port `18746` is not published. Open the dashboard at [http://127.0.0.1:18743](http://127.0.0.1:18743), then complete Instagram login manually at [http://127.0.0.1:18745/vnc.html](http://127.0.0.1:18745/vnc.html). Stop with `scripts/windows-down.ps1`, restart with `scripts/windows-restart.ps1`, inspect logs with `scripts/windows-logs.ps1`, and back up/restore with `scripts/windows-backup.ps1` / `scripts/windows-restore.ps1`. The saved session persists across restarts, rebuilds, and container recreation.
+
+See [Windows Docker Desktop deployment](docs/WINDOWS-DOCKER.md) for setup, storage, backup/restore, updates, recovery, and the separation from Linux host-network Compose.
 
 ### Ubuntu Server / Docker with remote browser
 
@@ -174,6 +188,7 @@ Session export uses AES-256-GCM with a local key in the same private storage dir
 | [Configuration](docs/CONFIGURATION.md) | Environment variables, profile settings, credentials and storage |
 | [REST API and webhooks](docs/API.md) | Authentication, identifiers, retries, payloads, endpoint reference and chatbot pairing |
 | [Host maintenance](docs/HOST-MAINTENANCE.md) | Linux HTTPS, encrypted full backup, staged restore, pinned update and rollback |
+| [Windows Docker Desktop](docs/WINDOWS-DOCKER.md) | Bridge-network Compose, loopback dashboard/noVNC, PowerShell setup/operations, persistent data, backup/restore and updates |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Login, session, media, webhook queue, inbox, Autopilot and update diagnostics |
 | [Repair Center](docs/REPAIR-GUIDE.md) | Feature-by-feature guided checks for 26 capture flows |
 | [Protocol maintenance](docs/PROTOCOL.md) | Capture privacy, versioned read contracts, validation, evidence and rollback |
