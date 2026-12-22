@@ -683,12 +683,24 @@
     "/send/media": {
       "post": {
         "summary": "Send media",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Optional journal key for media retries. A matching replay returns the recorded result instead of resubmitting.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._~-]{8,128}$"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response"
           },
           "202": {
-            "description": "Accepted asynchronously"
+            "description": "An earlier media send with this idempotency key is still sending"
           },
           "400": {
             "description": "Invalid input"
@@ -697,10 +709,13 @@
             "description": "Unauthorized"
           },
           "409": {
-            "description": "Current state does not permit this operation"
+            "description": "Group thread rejected, session unavailable, or idempotency key used with different content"
           },
           "502": {
             "description": "Upstream failure or unknown outcome"
+          },
+          "503": {
+            "description": "The journal could not confirm the result. Repeat with the same key."
           }
         },
         "requestBody": {
@@ -731,6 +746,53 @@
               }
             }
           }
+        }
+      }
+    },
+    "/send/media/status": {
+      "get": {
+        "summary": "Look up a media send without submitting another attachment",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._~-]{8,128}$"
+            }
+          },
+          {
+            "name": "account_id",
+            "in": "query",
+            "required": true,
+            "description": "Expected Instagram account ID for the selected profile",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Acknowledged with message_id, or outcome unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["state"],
+                  "properties": {
+                    "state": {"type": "string", "enum": ["acknowledged", "unknown"]},
+                    "message_id": {"type": "string"}
+                  }
+                }
+              }
+            }
+          },
+          "202": {"description": "Media send in progress"},
+          "400": {"description": "Invalid key or missing account ID"},
+          "404": {"description": "Media send was not found"},
+          "409": {"description": "Profile belongs to a different account"},
+          "503": {"description": "Send journal unavailable"}
         }
       }
     },

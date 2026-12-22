@@ -68,7 +68,7 @@ func(s *socialService) routes(mux *http.ServeMux,current func(*http.Request)*run
  })
  mux.HandleFunc("GET /social/shared/{id}",func(w http.ResponseWriter,r *http.Request){
  p:=current(r);if !s.lock(p.id){fail(w,409,"social worker busy");return};defer s.unlock(p.id)
- q:=r.URL.Query();v,e:=s.resolveShared(r.Context(),p,q.Get("thread_key"),q.Get("thread_fbid"),q.Get("cursor"),r.PathValue("id"),q.Get("quoted")=="true")
+ q:=r.URL.Query();v,e:=s.resolveShared(r.Context(),p,q.Get("thread_key"),q.Get("thread_fbid"),q.Get("cursor"),instagram.CanonicalMessageID(r.PathValue("id")),q.Get("quoted")=="true")
  if e!=nil{switch{case errors.Is(e,instagram.ErrRate):fail(w,429,"Instagram rate limited; stop requests");case errors.Is(e,errSharedNotFound):fail(w,404,"shared message not found in the selected conversation; reload the message");case errors.Is(e,errSharedThread):fail(w,400,e.Error());default:fail(w,502,"shared content unavailable or protocol incompatible")};return};write(w,200,v)
  })
  mux.HandleFunc("POST /social/web/note-action",func(w http.ResponseWriter,r *http.Request){
@@ -92,7 +92,7 @@ func(s *socialService) routes(mux *http.ServeMux,current func(*http.Request)*run
  mux.HandleFunc("POST /social/web/sticker-send",func(w http.ResponseWriter,r *http.Request){
   p:=current(r);if !s.lock(p.id){fail(w,409,"social worker busy");return};defer s.unlock(p.id)
   var in struct{Thread string `json:"thread_id"`;Pack string `json:"pack_id"`;Sticker string `json:"sticker_id"`;Reply string `json:"reply_to_message_id"`;Confirm bool `json:"confirm"`}
-  if safeInput(r,&in)!=nil||!in.Confirm||!instagram.ValidThreadID(in.Thread)||in.Pack==""||in.Sticker==""{fail(w,400,"thread IGID, pack, sticker and explicit confirmation required");return}
+  if safeInput(r,&in)!=nil||!in.Confirm||!instagram.ValidThreadID(in.Thread)||in.Pack==""||in.Sticker==""{fail(w,400,"thread IGID, pack, sticker and explicit confirmation required");return};in.Reply=canonicalReplyID(in.Reply)
   c,e:=p.g.Client();if e!=nil{fail(w,409,"web session unavailable");return}
   out,e:=c.SendStoreSticker(r.Context(),in.Thread,in.Pack,in.Sticker,in.Reply);if e!=nil{status:=502;if errors.Is(e,instagram.ErrRate){status=429};_,_,unknown:=instagram.ExplainMediaError(e);write(w,status,map[string]any{"error":instagram.SocialErrorCategory(e),"outcome_unknown":unknown});return};write(w,200,out)
  })

@@ -137,12 +137,12 @@ func(m *incomingMediaService) routes(mux *http.ServeMux,current func(*http.Reque
   w.Header().Set("Content-Type",mime);w.Header().Set("Content-Disposition","attachment");w.Header().Set("Content-Length",fmt.Sprint(len(b)));w.Header().Set("Cache-Control","private, no-store");w.Header().Set("X-Content-Type-Options","nosniff");_,_=w.Write(b)
  })
  mux.HandleFunc("GET /messages/{id}",func(w http.ResponseWriter,r *http.Request){
-  p:=current(r);account:=p.g.Account();id:=r.PathValue("id");if account==""||id==""||len(id)>512{fail(w,404,"message not found");return}
-  v,e:=p.s.Message(r.Context(),account,id);if e==nil{write(w,200,v);return};if e!=sql.ErrNoRows{fail(w,500,"message lookup failed");return}
+  p:=current(r);account:=p.g.Account();id:=instagram.CanonicalMessageID(r.PathValue("id"));if account==""||id==""||len(id)>512{fail(w,404,"message not found");return}
+  v,e:=p.s.Message(r.Context(),account,id);if e==nil{transformNestedMessageIDs(v);write(w,200,v);return};if e!=sql.ErrNoRows{fail(w,500,"message lookup failed");return}
   // Optional explicit lookup in a known thread; no unbounded inbox scan.
   key:=r.URL.Query().Get("thread_key");if !instagram.ValidThreadID(key){fail(w,404,"message not observed; supply a known thread_key for bounded history lookup");return}
   c,e:=p.g.Client();if e!=nil{fail(w,409,"account not connected");return}
-  raw,e:=c.Thread(r.Context(),key,20);if e!=nil{fail(w,502,"thread lookup unavailable");return}
+  raw,e:=c.Thread(r.Context(),key,20);if e!=nil{fail(w,502,"thread lookup unavailable");return};p.g.ObserveThread(raw)
   if p.g.Account()!=account{fail(w,409,"profile changed");return}
   edges,_:=instagram.Obj(raw["slide_messages"])["edges"].([]any);nodes:=[]instagram.Object{}
   for _,edge:=range edges{nodes=append(nodes,instagram.Obj(instagram.Obj(edge)["node"]))}
@@ -151,6 +151,7 @@ func(m *incomingMediaService) routes(mux *http.ServeMux,current func(*http.Reque
    sender:=instagram.Obj(n["sender"]);uid:=instagram.Str(sender["igid"]);if uid==""{uid=instagram.Str(n["user_id"])}
    thread:=instagram.Str(raw["thread_fbid"]);data:=map[string]any{"message_id":mid,"item_id":item,"sender_id":uid,"thread_fbid":thread,"thread_id":instagram.Str(raw["thread_id"]),"thread_key":key,"timestamp_ms":instagram.Int(n["timestamp_ms"]),"source":"history_lookup"}
    instagram.NormalizeMessage(data,n,account);if e=p.s.RegisterMessageMedia(r.Context(),account,data);e!=nil{fail(w,500,"media index unavailable");return}
+   transformNestedMessageIDs(data)
    write(w,200,map[string]any{"account_id":account,"data":data});return
   };fail(w,404,"message not found in latest 20 thread entries")
  })

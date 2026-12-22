@@ -42,7 +42,9 @@ func Open(path string)(*Store,error){
  "CREATE INDEX IF NOT EXISTS webhook_deliveries_due ON webhook_deliveries(delivered,dead,skipped,next)",
  "CREATE INDEX IF NOT EXISTS webhook_deliveries_by_target ON webhook_deliveries(target,next) WHERE delivered=0 AND dead=0 AND skipped=0",
  textSendSchema,
+ mediaSendSchema,
  "UPDATE text_sends SET state='unknown' WHERE state='sending'",
+ "UPDATE media_sends SET state='unknown' WHERE state='sending'",
  "INSERT OR IGNORE INTO webhook_deliveries(event_id,target,attempts,next,delivered,dead) SELECT id,target,attempts,next,delivered,dead FROM events WHERE target<>\x27\x27",
  }{if _,e=db.Exec(q);e!=nil{db.Close();return nil,e}}
  _=os.Chmod(path,0600)

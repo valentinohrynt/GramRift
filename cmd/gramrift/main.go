@@ -95,7 +95,7 @@ func main(){
  mux.HandleFunc("POST /send/new",func(w http.ResponseWriter,r *http.Request){g:=current(r).g;
   var in struct{Username string "json:\"username\"";ID string "json:\"recipient_id\"";Message string "json:\"message\""}
   if safeInput(r,&in)!=nil||in.Username==""||in.ID==""||strings.TrimSpace(in.Message)==""||len(in.Message)>10000{fail(w,400,"confirmed recipient and message required");return}
-  c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.SendNew(r.Context(),in.Username,in.ID,in.Message);if e!=nil{if errors.Is(e,instagram.ErrRecipient)||errors.Is(e,instagram.ErrUsername){fail(w,409,"recipient confirmation changed; resolve the username again before sending");return};fail(w,502,"send not confirmed; check Instagram before retrying");return};write(w,200,v)
+  c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.SendNew(r.Context(),in.Username,in.ID,in.Message);if e!=nil{if errors.Is(e,instagram.ErrRecipient)||errors.Is(e,instagram.ErrUsername){fail(w,409,"recipient confirmation changed; resolve the username again before sending");return};fail(w,502,"send not confirmed; check Instagram before retrying");return};write(w,200,publicMessageResponse(v))
  })
  mux.HandleFunc("GET /swagger/",func(w http.ResponseWriter,r *http.Request){
   path:=strings.TrimPrefix(r.URL.Path,"/swagger/");if path==""{path="index.html"}
@@ -135,25 +135,39 @@ func main(){
  mux.HandleFunc("GET /send/message/status",func(w http.ResponseWriter,r *http.Request){
   p:=current(r);textSendStatus(w,r,p.s,textSendAccount(p))
  })
+ mux.HandleFunc("GET /send/media/status",func(w http.ResponseWriter,r *http.Request){
+  p:=current(r);mediaSendStatus(w,r,p.s,textSendAccount(p))
+ })
  mux.HandleFunc("GET /chat/{key}/messages",func(w http.ResponseWriter,r *http.Request){
   key:=r.PathValue("key");if strings.Contains(key,"/"){fail(w,400,"invalid chat ID");return}
   copy:=r.Clone(r.Context());copy.URL.Path="/api/v1/threads/"+key;api.ServeHTTP(w,copy)
  })
- mux.HandleFunc("POST /send/media",func(w http.ResponseWriter,r *http.Request){g:=current(r).g;
+ mux.HandleFunc("POST /send/media",func(w http.ResponseWriter,r *http.Request){p:=current(r);g:=p.g;
   r.Body=http.MaxBytesReader(w,r.Body,instagram.MaxMediaSize+(1<<20))
   if e:=r.ParseMultipartForm(1<<20);e!=nil{fail(w,400,"invalid or oversized media upload");return}
   defer r.MultipartForm.RemoveAll()
   thread:=r.FormValue("thread_fbid");if !instagram.ValidThreadID(thread){fail(w,400,"valid thread_fbid required");return}
+  if rejectGroupThread(w,g,thread){return}
+  keys:=r.Header.Values("Idempotency-Key")
+  if len(keys)>1||(len(keys)==1&&!textKeyPattern.MatchString(keys[0])){fail(w,400,"Idempotency-Key must contain 8-128 letters, digits or . _ ~ -");return}
+  key:="";if len(keys)==1{key=keys[0]}
   file,h,e:=r.FormFile("file");if e!=nil{fail(w,400,"file required");return};defer file.Close()
   b,e:=io.ReadAll(io.LimitReader(file,instagram.MaxMediaSize+1));if e!=nil||len(b)>instagram.MaxMediaSize{fail(w,400,"media exceeds 24 MiB");return}
   voice:=r.FormValue("voice")=="true"
   if _,e=instagram.MediaType(h.Filename,b,voice);e!=nil{fail(w,400,e.Error());return}
-  c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return}
-  out,e:=c.SendMedia(r.Context(),thread,h.Filename,b,voice,r.FormValue("reply_to_message_id"));if e!=nil{stage,reason,unknown:=instagram.ExplainMediaError(e);doc.recordMedia(current(r).id,stage,reason,unknown);log.Printf("media failure stage=%s reason=%s outcome_unknown=%t",stage,reason,unknown);write(w,502,map[string]any{"error":"Media "+stage+": "+reason,"stage":stage,"outcome_unknown":unknown});return};write(w,200,out)
+  account:=textSendAccount(p)
+  var submit mediaSendFunc
+  c,e:=g.Client()
+  if e==nil{client:=c;submit=func(ctx context.Context,thread,name string,data []byte,voice bool,reply string)(instagram.Object,error){return client.SendMedia(ctx,thread,name,data,voice,reply)}}
+  if key==""&&submit==nil{fail(w,409,e.Error());return}
+  input:=mediaSendInput{Thread:thread,Name:h.Filename,Data:b,Voice:voice,Reply:r.FormValue("reply_to_message_id")}
+  sendMediaOnce(w,r,p.s,account,key,input,submit,func(stage,reason string,unknown bool){doc.recordMedia(p.id,stage,reason,unknown);log.Printf("media failure stage=%s reason=%s outcome_unknown=%t",stage,reason,unknown)})
  })
  mux.HandleFunc("POST /chat/read",func(w http.ResponseWriter,r *http.Request){g:=current(r).g;
   var in struct{Chat string "json:\"chat_id\"";Message string "json:\"message_id\""}
   if safeInput(r,&in)!=nil||in.Chat==""||in.Message==""{fail(w,400,"chat_id and message_id required");return}
+  in.Message=canonicalReplyID(in.Message)
+  if rejectGroupThread(w,g,in.Chat){return}
   c,e:=g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.MarkRead(r.Context(),in.Chat,in.Message);if e!=nil{fail(w,502,"mark read failed");return};write(w,200,v)
  })
  mux.HandleFunc("POST /chat/mute",func(w http.ResponseWriter,r *http.Request){g:=current(r).g;
@@ -184,7 +198,7 @@ func main(){
   c,e:=current(r).g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.ReadReceipts(r.Context(),r.PathValue("thread"));if e!=nil{fail(w,502,"read receipt map unavailable");return};write(w,200,v)
  })
  mux.HandleFunc("POST /chat/message-action",func(w http.ResponseWriter,r *http.Request){
-  var in instagram.MessageAction;if safeInput(r,&in)!=nil{fail(w,400,"invalid action");return}
+  var in instagram.MessageAction;if safeInput(r,&in)!=nil{fail(w,400,"invalid action");return};in.MessageID=canonicalReplyID(in.MessageID)
   c,e:=current(r).g.Client();if e!=nil{fail(w,409,e.Error());return};v,e:=c.MessageAction(r.Context(),in);if e!=nil{fail(w,502,"action rejected or outcome unknown; inspect Instagram before retrying");return};write(w,200,v)
  })
  mux.HandleFunc("POST /send/forward-text",func(w http.ResponseWriter,r *http.Request){
@@ -208,10 +222,13 @@ func main(){
  })
  // Dedicated typing route keeps send keys away from general Iris actions.
  mux.HandleFunc("POST /chat/typing",func(w http.ResponseWriter,r *http.Request){
+  g:=current(r).g
   var in struct{Chat string `json:"chat_id"`;Active *bool `json:"active"`}
   if safeInput(r,&in)!=nil||!regexp.MustCompile("^[0-9]{1,80}$").MatchString(in.Chat)||in.Active==nil{fail(w,400,"valid chat_id and explicit active boolean required");return}
+  if rejectGroupThread(w,g,in.Chat){return}
+  if !g.IrisReady(){write(w,503,map[string]any{"error":"typing unavailable: Iris transport is not connected","capability":"typing","available":false});return}
   activity:="0";if *in.Active{activity="1"}
-  v,e:=current(r).g.IrisAction(r.Context(),instagram.Object{"thread_id":in.Chat,"action":"indicate_activity","activity_status":activity});if e!=nil{fail(w,502,"typing acknowledgement unavailable");return};write(w,200,map[string]any{"status":"acknowledged","payload":v})
+  v,e:=g.IrisAction(r.Context(),instagram.Object{"thread_id":in.Chat,"action":"indicate_activity","activity_status":activity});if e!=nil{fail(w,502,"typing acknowledgement unavailable");return};write(w,200,map[string]any{"status":"acknowledged","payload":v})
  })
  mux.HandleFunc("POST /chat/iris-action",func(w http.ResponseWriter,r *http.Request){
   var in struct{Chat string "json:\"chat_id\"";Action string "json:\"action\"";Item string "json:\"item_id\"";Emoji string "json:\"emoji\"";Media string "json:\"media_id\"";Clip bool "json:\"is_clip\"";Active bool "json:\"active\""}
@@ -387,7 +404,8 @@ func main(){
    p:=profiles.lookup(id);if p==nil{fail(w,404,"unknown profile");return}
    mux.ServeHTTP(w,r.WithContext(context.WithValue(r.Context(),profileContextKey{},p)))
   }))
-  operators.middleware(dispatch,keys.middleware(dispatch,accounts),accounts).ServeHTTP(w,r)
+  runtimeCaps:=func(profileID string) capabilityRuntime{p:=profiles.lookup(profileID);if p==nil{return capabilityRuntime{}};st:=p.g.Status();state,_:=st["state"].(string);transport,_:=st["transport"].(string);if transport==""{transport=p.g.TransportMode()};return capabilityRuntime{Transport:transport,IrisReady:p.g.IrisReady(),Connected:state=="CONNECTED"}}
+  operators.middleware(dispatch,keys.middleware(dispatch,accounts,runtimeCaps),accounts).ServeHTTP(w,r)
  })
  server:=&http.Server{Addr:addr,Handler:handler,ReadHeaderTimeout:5*time.Second,ReadTimeout:20*time.Second,WriteTimeout:60*time.Second,IdleTimeout:60*time.Second}
  shutdownDone:=make(chan struct{})

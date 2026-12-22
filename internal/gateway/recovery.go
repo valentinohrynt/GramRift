@@ -10,7 +10,7 @@ func(g *Gateway) SetRecovery(enabled bool)error{
 // Only messages with stable IDs, known ownership and supported content are journaled.
 func(g *Gateway) recoverRecent(ctx context.Context,c *instagram.Client,account string,since time.Time)(int,error){
  ctx,cancel:=context.WithTimeout(ctx,35*time.Second);defer cancel()
- inbox,e:=c.Inbox(ctx);if e!=nil{return 0,e}
+ inbox,e:=c.Inbox(ctx);if e!=nil{return 0,e};g.rememberInboxThreads(inbox)
  count,checked:=0,0
  seen:=map[string]bool{}
  var walk func(any,int)
@@ -24,9 +24,10 @@ func(g *Gateway) recoverRecent(ctx context.Context,c *instagram.Client,account s
  for _,key:=range keys{
   if ctx.Err()!=nil{return count,ctx.Err()}
   if !g.RecoveryEnabled(){return count,nil}
-  raw,e:=c.Thread(ctx,key,20);if e!=nil{return count,e};checked++
+  raw,e:=c.Thread(ctx,key,20);if e!=nil{return count,e};checked++;g.rememberThreadObject(raw)
   edges,_:=instagram.Obj(raw["slide_messages"])["edges"].([]any)
   thread:=first(raw["thread_fbid"],raw["thread_id"]);if thread==""{continue}
+  rawMeta,_:=g.threadMetaLookup(thread)
   for _,edge:=range edges{
    n:=instagram.Obj(instagram.Obj(edge)["node"]);id:=first(n["message_id"],n["id"]);item:=first(n["item_id"])
    ms:=instagram.Int(n["timestamp_ms"]);if id==""||ms<=0||time.UnixMilli(ms).Before(since)||time.UnixMilli(ms).After(time.Now().Add(time.Minute)){continue}
@@ -36,7 +37,7 @@ func(g *Gateway) recoverRecent(ctx context.Context,c *instagram.Client,account s
    kind:="message.received";if own{kind="message.sent"}
    observed,e:=g.store.ObservedMessage(ctx,account,id,item);if e!=nil{return count,e};if observed{continue}
    data:=map[string]any{"message_id":id,"item_id":item,"thread_fbid":thread,"sender_id":uid,"text":text,"timestamp_ms":ms,"content_type":first(content["__typename"],n["item_type"]),"thread_key":key,"source":"history_recovery","recovered":true}
-   instagram.NormalizeMessage(data,n,account);if data["type"]=="unknown"||data["type"]=="ephemeral"{continue}
+   instagram.NormalizeMessage(data,n,account);applyThreadMetadata(data,rawMeta);if data["type"]=="unknown"||data["type"]=="ephemeral"{continue}
    if e=g.store.Save(ctx,account,0,0,account+":"+kind+":"+id,kind,data,g.Target());e!=nil{return count,e};count++
   }
   // Respect a modest pace and stop immediately on cancellation.

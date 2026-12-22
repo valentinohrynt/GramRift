@@ -44,6 +44,7 @@ func Operations() []OperationCoverage {
  read("dm.receipts","messages","GET /chat/{thread}/receipts","")
  rec("dm.reconcile","messages","GET /chat/{key}/reconcile","")
  rec("dm.text-status","messages","GET /send/message/status","local acknowledgement journal")
+ rec("dm.media-status","messages","GET /send/media/status","local acknowledgement journal")
  write("dm.text","messages","POST /send/message","")
  write("dm.text-v1","messages","POST /api/v1/messages/text","")
  write("dm.new","messages","POST /send/new","")

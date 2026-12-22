@@ -40,8 +40,12 @@ func sendTextHandler(w http.ResponseWriter, r *http.Request, profile *runtimePro
 	if input.Text == "" {
 		input.Text = input.Message
 	}
+	input.Reply = canonicalReplyID(input.Reply)
 	if strings.TrimSpace(input.Thread) == "" || strings.TrimSpace(input.Text) == "" || len(input.Text) > 10000 {
 		fail(w, http.StatusBadRequest, "valid chat_id and message required")
+		return
+	}
+	if rejectGroupThread(w, profile.g, input.Thread) {
 		return
 	}
 	keys := r.Header.Values("Idempotency-Key")
@@ -56,7 +60,7 @@ func sendTextHandler(w http.ResponseWriter, r *http.Request, profile *runtimePro
 			fail(w, http.StatusBadGateway, textSendFailure)
 			return
 		}
-		write(w, http.StatusOK, result)
+		write(w, http.StatusOK, publicMessageResponse(result))
 		return
 	}
 	if len(keys) != 1 || !textKeyPattern.MatchString(keys[0]) {
@@ -117,7 +121,7 @@ func textSendStatus(w http.ResponseWriter, r *http.Request, db *store.Store, acc
 		return
 	}
 	if record.State == "acknowledged" {
-		result["message_id"] = record.MessageID
+		result["message_id"] = instagram.PublicMessageID(record.MessageID)
 	}
 	write(w, http.StatusOK, result)
 }
@@ -192,7 +196,7 @@ func writeTextSend(w http.ResponseWriter, record store.TextSend, requestHash str
 	}
 	switch record.State {
 	case "acknowledged":
-		write(w, http.StatusOK, record.Response)
+		write(w, http.StatusOK, publicMessageResponseJSON(record.Response))
 	case "sending":
 		write(w, http.StatusAccepted, map[string]string{"state": "sending"})
 	default:

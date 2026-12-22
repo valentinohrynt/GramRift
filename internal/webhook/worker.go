@@ -59,6 +59,7 @@ func(f Filter) format(body,profile string)(string,bool,error){
  p:=raw.Data;if p==nil{p=map[string]any{}}
  if event=="message"||event=="message.deleted"||event=="message.reaction"||event=="message.edited"||event=="message.read"||event=="chat.typing"||event=="message.unread"{
   p["id"]=p["message_id"];p["chat_id"]=p["thread_fbid"]
+  if mid:=instagram.Str(p["message_id"]);mid!=""{public:=instagram.PublicMessageID(mid);p["message_id"]=public;p["id"]=public;if reply,ok:=p["reply_to"].(map[string]any);ok&&reply!=nil{if rid:=instagram.Str(reply["message_id"]);rid!=""{reply["message_id"]=instagram.PublicMessageID(rid)}}}
   if event=="message"{p["from"]=p["sender_id"];p["is_from_me"]=raw.Event=="message.sent";p["body"]=p["text"];p["timestamp"]=raw.Timestamp;if p["schema_version"]!=nil{p["platform"]="instagram";addSharedContextURLs(p)}
    if n,ok:=p["timestamp_ms"].(json.Number);ok{if ms,e:=n.Int64();e==nil&&ms>0{p["timestamp"]=time.UnixMilli(ms).UTC().Format(time.RFC3339Nano)}}
   }
