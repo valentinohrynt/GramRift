@@ -14,7 +14,11 @@ func trustedProxyRequest(r *http.Request)bool{
 }
 func permittedHost(r *http.Request)bool{
  host:=r.Host;if h,_,e:=net.SplitHostPort(host);e==nil{host=h}
- return host=="localhost"||host=="127.0.0.1"||host=="[::1]"||host=="::1"||trustedProxyRequest(r)
+ if host=="localhost"||host=="127.0.0.1"||host=="[::1]"||host=="::1"||trustedProxyRequest(r){return true}
+ if container,err:=containerModeEnabled();err==nil&&container{
+  return strings.EqualFold(host,"host.docker.internal")||strings.EqualFold(host,"gateway.docker.internal")
+ }
+ return false
 }
 func validatePublicAuth(raw string)error{
  u,e:=publicURL(os.Getenv("APP_PUBLIC_URL"));if e!=nil{return e};if u==nil{return nil}
