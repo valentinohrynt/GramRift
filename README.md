@@ -193,10 +193,7 @@ Session export uses AES-256-GCM with a local key in the same private storage dir
 | [Repair Center](docs/REPAIR-GUIDE.md) | Feature-by-feature guided checks for 26 capture flows |
 | [Protocol maintenance](docs/PROTOCOL.md) | Capture privacy, versioned read contracts, validation, evidence and rollback |
 | [Autopilot](docs/AUTOPILOT.md) | Opt-in maintenance, budgets, cooldowns, reviewed shared updates and recorder |
-| [Live acceptance](docs/LIVE-ACCEPTANCE.md) | Controlled test checklist and 24–72 hour observation |
-| [Autopilot live acceptance](docs/AUTOPILOT-LIVE-ACCEPTANCE.md) | Pending live evidence ledger for automatic maintenance |
-| [Autopilot acceptance status](docs/AUTOPILOT-ACCEPTANCE.md) | Implementation status, verification limits and deferred checks |
-| [Autopilot baseline](docs/AUTOPILOT-BASELINE.md) | Historical pre-implementation integration snapshot |
+| [Live acceptance](docs/LIVE-ACCEPTANCE.md) | Controlled test checklist and 24-72 hour observation |
 | [Documentation and publishing](docs/README.md) | Manual documentation build and static hosting |
 | [Search indexing](docs/SEO.md) | Repository discoverability and sitemap |
 | [Third-party notices](THIRD_PARTY_NOTICES.md) | Upstream references, adapted protocol notices and vendored Swagger UI |

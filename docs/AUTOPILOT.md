@@ -81,10 +81,10 @@ go run ./cmd/autopilot-acceptance -commit "$(git rev-parse HEAD)" -once -output 
 go run ./cmd/autopilot-acceptance -commit "$(git rev-parse HEAD)" -duration 24h -output autopilot-24h.jsonl
 ```
 
-PowerShell uses `(git rev-parse HEAD)` for the same argument. Set `-profile` to the authorized local profile if not default. The recorder polls only `GET /app/autopilot`, emits fixed metadata, excludes account/profile IDs and credentials, refuses overwrite or non-loopback hosts, and records interruptions/unavailable samples. A completed interval is not proof that a repair occurred or that every operation works. Review the journal and authorized fixtures using [Autopilot live acceptance](AUTOPILOT-LIVE-ACCEPTANCE.md).
+PowerShell uses `(git rev-parse HEAD)` for the same argument. Set `-profile` to the authorized local profile if not default. The recorder polls only `GET /app/autopilot`, emits fixed metadata, excludes account/profile IDs and credentials, refuses overwrite or non-loopback hosts, and records interruptions/unavailable samples. A completed interval is not proof that a repair occurred or that every operation works. Review the journal and authorized fixtures before relying on maintenance results.
 
 ## Current limitations and verification status
 
 This is bounded maintenance, not universal self-repair. Automatic capture and promotion cover only the compiled Feed/Reels read contracts. Mutation fixtures, other compiled readers, full live capture/probe/promotion/rollback acceptance, per-operation live fixture coverage and optional deployment self-update remain outstanding. Automated tests and mock transport do not prove live Instagram or GitHub behavior.
 
-No hosted CI results are claimed for the current tree; the former standalone workflows and Pages workflow were removed. Run the local checks in [README](../README.md#development) for the exact commit being promoted, and require maintainer review. Do not assume main is protected or a review policy is enforced without verifying the repository settings directly. See [Autopilot acceptance status](AUTOPILOT-ACCEPTANCE.md) for implementation status and verification limits.
+Run the local checks in [README](../README.md#development) for the exact commit being promoted, and require maintainer review. Verify repository protection and review settings directly before promotion.

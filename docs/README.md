@@ -12,7 +12,7 @@ python scripts/build-docs.py
 python -m http.server 8080 --directory _site
 ```
 
-Then open `http://127.0.0.1:8080/`. The generator reads the root `README.md`, `THIRD_PARTY_NOTICES.md` and every Markdown file under `docs/` (18 sources in the current tree), fails if a guide is missing from its manifest, and writes the complete manual, individual article pages, `sitemap.xml`, `robots.txt`, and copied theme assets to `_site/`.
+Then open `http://127.0.0.1:8080/`. The generator reads the root `README.md`, `THIRD_PARTY_NOTICES.md` and every Markdown file under `docs/`, fails if a guide is missing from its manifest, and writes the complete manual, individual article pages, `sitemap.xml`, `robots.txt`, and copied theme assets to `_site/`.
 
 Optional environment variables:
 
