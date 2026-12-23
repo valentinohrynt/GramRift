@@ -22,10 +22,10 @@ func(g *Gateway) IrisAction(ctx context.Context,p instagram.Object)(instagram.Ob
  g.mu.RLock();iris:=g.iris;g.mu.RUnlock();if iris==nil||!iris.Ready(){return nil,errors.New("Iris transport is not connected")};return iris.Action(ctx,p)
 }
 var irisItemPath=regexp.MustCompile("^/direct_v2/threads/([0-9]+)/items/([^/]+)$")
-func(g *Gateway) runIris(ctx context.Context,c *instagram.Client,s instagram.Session,inbox instagram.Object,readAgent *autoReadAgent){
- key:=s.AccountID+"#iris";seq,snapshot,e:=g.store.Cursor(ctx,key);if e!=nil{g.failure(e);return}
- if seq==0{seq=instagram.Int(inbox["iris_inactive_subscription_uq_seq_id"]);snapshot=instagram.Int(inbox["snapshot_at_ms"]);if seq<=0{g.failure(instagram.ErrDrift);return};if e=g.store.ResetCursor(ctx,key,seq,snapshot);e!=nil{g.failure(e);return}
-  if e=g.store.Save(ctx,s.AccountID,0,0,s.AccountID+":iris:"+instagram.ID(),"stream.resnapshot",map[string]string{"warning":"Iris cursor initialized; possible gap or cross-transport duplicate. Compare inbox."},g.Target());e!=nil{g.failure(e);return}
+func(g *Gateway) runIris(ctx context.Context,c *instagram.Client,s instagram.Session,inbox instagram.Object,readAgent *autoReadAgent)error{
+ key:=s.AccountID+"#iris";seq,snapshot,e:=g.store.Cursor(ctx,key);if e!=nil{return e}
+ if seq==0{seq=instagram.Int(inbox["iris_inactive_subscription_uq_seq_id"]);snapshot=instagram.Int(inbox["snapshot_at_ms"]);if seq<=0{return instagram.ErrDrift};if e=g.store.ResetCursor(ctx,key,seq,snapshot);e!=nil{return e}
+  if e=g.store.Save(ctx,s.AccountID,0,0,s.AccountID+":iris:"+instagram.ID(),"stream.resnapshot",map[string]string{"warning":"Iris cursor initialized; possible gap or cross-transport duplicate. Compare inbox."},g.Target());e!=nil{return e}
  }
  g.mu.Lock();g.transport="IRIS";g.cursor=seq;g.mu.Unlock()
  backoff:=time.Second
@@ -55,11 +55,12 @@ func(g *Gateway) runIris(ctx context.Context,c *instagram.Client,s instagram.Ses
    if p.Seq>seq{if e:=g.store.ResetCursor(ctx,key,p.Seq,snapshot);e!=nil{return e};seq=p.Seq;g.mu.Lock();g.cursor=seq;g.mu.Unlock()};return nil
   })
   g.mu.Lock();g.iris=nil;g.mu.Unlock()
-  if ctx.Err()!=nil{return}
-  if errors.Is(e,instagram.ErrAuth)||errors.Is(e,instagram.ErrRate)||errors.Is(e,instagram.ErrDrift)||errors.Is(e,instagram.ErrRejected){g.failure(e);return}
+  if ctx.Err()!=nil{return nil}
+  if errors.Is(e,instagram.ErrAuth)||errors.Is(e,instagram.ErrRate)||errors.Is(e,instagram.ErrDrift)||errors.Is(e,instagram.ErrRejected){return e}
   if !readyAt.IsZero()&&time.Since(readyAt)>time.Minute{attempt=0;backoff=time.Second}
   g.mu.Lock();g.reconnectCount++;g.mu.Unlock();g.status("RECONNECTING","Iris transport interrupted");g.recoverAfterGap(ctx,c,s.AccountID)
-  timer:=time.NewTimer(backoff);select{case <-ctx.Done():timer.Stop();return;case <-timer.C:};backoff=min(30*time.Second,backoff*2)
+  timer:=time.NewTimer(backoff);select{case <-ctx.Done():timer.Stop();return nil;case <-timer.C:};backoff=min(30*time.Second,backoff*2)
  }
  if ctx.Err()==nil{g.status("FAILED","Iris transport repeatedly failed")}
+ return nil
 }

@@ -130,15 +130,18 @@ func (g *Gateway) run(ctx context.Context,s instagram.Session){
  c,e:=instagram.NewClient(s,protocol);if e!=nil{g.failure(e);return}
  _=c.EnableAdaptiveRegistry(g.dir)
  g.mu.Lock();g.client=c;g.mu.Unlock()
- g.status("VALIDATING_SESSION","")
- inbox,e:=c.Inbox(ctx);if e!=nil{g.failure(e);return};g.rememberInboxThreads(inbox)
+ g.runWithRecovery(ctx,time.Second,func()error{return g.runConnected(ctx,c,s,protocol)})
+}
+func(g *Gateway) runConnected(ctx context.Context,c *instagram.Client,s instagram.Session,protocol instagram.Profile)error{
+ g.mu.Lock();g.transport="DGW";g.state="VALIDATING_SESSION";g.reason="";g.mu.Unlock()
+ inbox,e:=c.Inbox(ctx);if e!=nil{return e};g.rememberInboxThreads(inbox)
  g.mu.Lock();g.inboxValidatedAt=time.Now();g.mu.Unlock()
- if e=g.save(c.Session());e!=nil{g.failure(e);return}
+ if e=g.save(c.Session());e!=nil{return e}
  readCtx,stopRead:=context.WithCancel(ctx);defer stopRead();readAgent:=newAutoRead(readCtx,g,inbox);go readAgent.run()
- mode:=g.TransportMode();if mode=="iris"{g.runIris(ctx,c,s,inbox,readAgent);return}
- seq,snapshot,e:=g.store.Cursor(ctx,s.AccountID);if e!=nil{g.failure(e);return}
+ mode:=g.TransportMode();if mode=="iris"{return g.runIris(ctx,c,s,inbox,readAgent)}
+ seq,snapshot,e:=g.store.Cursor(ctx,s.AccountID);if e!=nil{return e}
  freshSeq:=instagram.Int(inbox["iris_inactive_subscription_uq_seq_id"]);freshSnapshot:=instagram.Int(inbox["snapshot_at_ms"])
- if seq==0{seq=freshSeq;snapshot=freshSnapshot;if seq==0{g.failure(instagram.ErrDrift);return};if e=g.store.ResetCursor(ctx,s.AccountID,seq,snapshot);e!=nil{g.failure(e);return}}
+ if seq==0{seq=freshSeq;snapshot=freshSnapshot;if seq==0{return instagram.ErrDrift};if e=g.store.ResetCursor(ctx,s.AccountID,seq,snapshot);e!=nil{return e}}
  g.mu.Lock();g.cursor=seq;g.mu.Unlock()
  resnap:=false;backoff:=time.Second;failures:=0
  for ctx.Err()==nil{
@@ -162,25 +165,26 @@ func (g *Gateway) run(ctx context.Context,s instagram.Session){
    seq=next;g.mu.Lock();g.cursor=seq;g.deltaCount++;g.lastDelta=time.Now();if event==""{g.unknownCount++};g.mu.Unlock();return nil
   })
   _=g.save(c.Session())
-  if ctx.Err()!=nil{return}
-  if errors.Is(e,instagram.ErrAuth)||errors.Is(e,instagram.ErrRate)||errors.Is(e,instagram.ErrDrift){g.failure(e);return}
+  if ctx.Err()!=nil{return nil}
+  if errors.Is(e,instagram.ErrAuth)||errors.Is(e,instagram.ErrRate)||errors.Is(e,instagram.ErrDrift){return e}
   if !readyAt.IsZero()&&time.Since(readyAt)>time.Minute{failures=0;backoff=time.Second;resnap=false}
   if errors.Is(e,instagram.ErrRejected){
-   if resnap{g.failure(e);return};resnap=true
+   if resnap{return e};resnap=true
    g.status("RESNAPSHOTTING","Stream rejected; trying one fresh inbox snapshot")
-   inbox,e=c.Inbox(ctx);if e!=nil{g.failure(e);return};g.rememberInboxThreads(inbox);readAgent.updateInbox(inbox)
-   seq=instagram.Int(inbox["iris_inactive_subscription_uq_seq_id"]);snapshot=instagram.Int(inbox["snapshot_at_ms"]);if seq==0{g.failure(instagram.ErrDrift);return}
+   inbox,e=c.Inbox(ctx);if e!=nil{return e};g.rememberInboxThreads(inbox);readAgent.updateInbox(inbox)
+   seq=instagram.Int(inbox["iris_inactive_subscription_uq_seq_id"]);snapshot=instagram.Int(inbox["snapshot_at_ms"]);if seq==0{return instagram.ErrDrift}
    // A new cursor can skip events: expose an explicit reconciliation warning.
-   if e=g.store.Save(ctx,s.AccountID,0,0,s.AccountID+":resnapshot:"+instagram.ID(),"stream.resnapshot",map[string]string{"warning":"Possible gap: reconcile inbox history"},g.Target());e!=nil{g.failure(e);return}
-   if e=g.store.ResetCursor(ctx,s.AccountID,seq,snapshot);e!=nil{g.failure(e);return}
+   if e=g.store.Save(ctx,s.AccountID,0,0,s.AccountID+":resnapshot:"+instagram.ID(),"stream.resnapshot",map[string]string{"warning":"Possible gap: reconcile inbox history"},g.Target());e!=nil{return e}
+   if e=g.store.ResetCursor(ctx,s.AccountID,seq,snapshot);e!=nil{return e}
    g.recoverAfterGap(ctx,c,s.AccountID)
    continue
   }
-  failures++;if failures>=6{if mode=="auto"{g.status("CONNECTING","DGW transport exhausted; trying Iris");fresh,err:=c.Inbox(ctx);if err!=nil{g.failure(err);return};g.rememberInboxThreads(fresh);readAgent.updateInbox(fresh);g.runIris(ctx,c,s,fresh,readAgent);return};g.status("FAILED","Repeated transport failures; reconnect manually");return}
+  failures++;if failures>=6{if mode=="auto"{g.status("CONNECTING","DGW transport exhausted; trying Iris");fresh,err:=c.Inbox(ctx);if err!=nil{return err};g.rememberInboxThreads(fresh);readAgent.updateInbox(fresh);return g.runIris(ctx,c,s,fresh,readAgent)};g.status("FAILED","Repeated transport failures; reconnect manually");return nil}
   g.mu.Lock();g.reconnectCount++;g.mu.Unlock();g.status("RECONNECTING","Temporary transport interruption");g.recoverAfterGap(ctx,c,s.AccountID)
-  timer:=time.NewTimer(backoff);select{case <-ctx.Done():timer.Stop();return;case <-timer.C:}
+  timer:=time.NewTimer(backoff);select{case <-ctx.Done():timer.Stop();return nil;case <-timer.C:}
   backoff=min(backoff*2,30*time.Second)
  }
+ return nil
 }
 
 func(g *Gateway) BrowserStory(ctx context.Context,account,id,action,text string)(instagram.Object,error){
