@@ -10,6 +10,9 @@ case "$GRAMRIFT_REMOTE_BROWSER_BIND" in
 esac
 umask 077
 work="$(mktemp -d)"
+display_num="${DISPLAY#:}"
+# A restarted container keeps /tmp; drop stale X server artifacts from a previous run.
+rm -f "/tmp/.X${display_num}-lock" "/tmp/.X11-unix/X${display_num}"
 export XAUTHORITY="$work/Xauthority"
 touch "$XAUTHORITY"
 xauth add "$DISPLAY" . "$(mcookie)"
@@ -31,7 +34,7 @@ echo "VNC authentication disabled for loopback-only local deployment." >&2
 vnc_auth="-nopw"
 fi
 pids=""
-cleanup(){ trap - EXIT INT TERM; for p in $pids; do kill "$p" 2>/dev/null || true; done; for p in $pids; do wait "$p" 2>/dev/null || true; done; rm -rf "$work"; }
+cleanup(){ trap - EXIT INT TERM; for p in $pids; do kill "$p" 2>/dev/null || true; done; for p in $pids; do wait "$p" 2>/dev/null || true; done; rm -f "/tmp/.X${display_num}-lock" "/tmp/.X11-unix/X${display_num}"; rm -rf "$work"; }
 trap cleanup EXIT INT TERM
 Xvfb "$DISPLAY" -screen 0 1365x900x24 -nolisten tcp -auth "$XAUTHORITY" &
 pids="$!"
