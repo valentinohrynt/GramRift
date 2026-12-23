@@ -20,7 +20,7 @@ For native execution, pre-existing environment variables override `.env`. Persis
 | GRAMRIFT_ADDR | empty | Legacy bootstrap listener override |
 | GRAMRIFT_DATA | data | Private data directory; startup-only |
 | GRAMRIFT_CHROME | auto | Browser executable override |
-| GRAMRIFT_PROXY | empty | Optional outbound HTTP(S) proxy for browser login plus Instagram API, media and WebSocket traffic. Use one stable egress address; webhook delivery remains direct. |
+| GRAMRIFT_PROXY | empty | Optional outbound HTTP(S) or SOCKS5 proxy for browser login plus Instagram API, media and WebSocket traffic. Use one stable egress address (e.g. `http://host:3128` or `socks5h://127.0.0.1:1080`); webhook delivery remains direct. |
 | INSTAGRAM_AUTO_RECONNECT | true | Start with saved session if available |
 | INSTAGRAM_WEBHOOK | empty | Up to 8 HTTPS or loopback HTTP URLs, comma/newline separated |
 | INSTAGRAM_WEBHOOK_SECRET | generated when needed | HMAC signing secret, minimum 32 characters |
@@ -34,7 +34,7 @@ For native execution, pre-existing environment variables override `.env`. Persis
 
 Use [the example configuration](../.env.example) as a native bootstrap template. Keep secret values outside Git. Public HTTPS mode requires administrator passwords at least 16 characters long and accepts the exact configured host only through a loopback proxy. See [host maintenance](HOST-MAINTENANCE.md).
 
-`GRAMRIFT_PROXY` routes interactive browser login plus all Instagram API, media and WebSocket traffic through one HTTP(S) proxy endpoint, so sessions keep a consistent egress address. Webhook delivery stays direct. Authenticated proxy URLs are supported by API clients; Chrome prompts interactively for proxy credentials. Prefer a proxy reachable only over a private tunnel and restrict it to the gateway host.
+`GRAMRIFT_PROXY` routes interactive browser login plus all Instagram API, media and WebSocket traffic through one proxy endpoint, so sessions keep a consistent egress address. HTTP(S) proxies and SOCKS5/SOCKS5H proxies are supported (`http://host:3128`, `socks5h://127.0.0.1:1080` for a remote SSH dynamic SOCKS tunnel). Webhook delivery stays direct. Authenticated proxy URLs are supported by API clients; Chrome prompts interactively for proxy credentials. Prefer a proxy reachable only over a private tunnel/loopback and restrict it to the gateway host.
 
 **Network disclaimer:** Instagram's web login is risk-scored. Some VPS/datacenter IP addresses are rate-limited (`HTTP 429`), challenged or rejected even with valid credentials, whereas a local/residential connection normally works. GramRift may therefore not operate normally on every VPS. `GRAMRIFT_PROXY` does not create a clean address by itself: provide a trusted residential/ISP HTTP(S) proxy (static or sticky egress), use a non-flagged network, or use the official Instagram messaging API for production. Free proxies, shared VPN exits and Cloudflare Workers are not reliable egress solutions.
 

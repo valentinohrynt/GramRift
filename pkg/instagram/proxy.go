@@ -22,11 +22,14 @@ func EgressProxy() (*url.URL, error) {
 	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Hostname() == "" || u.Opaque != "" || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
-		return nil, errors.New("GRAMRIFT_PROXY must be an http(s) proxy URL such as http://host:3128")
+		return nil, errors.New("GRAMRIFT_PROXY must be an http(s) or socks5(h) proxy URL such as http://host:3128 or socks5h://127.0.0.1:1080")
 	}
-	if u.Scheme != "http" && u.Scheme != "https" {
-		return nil, errors.New("GRAMRIFT_PROXY must use http or https")
+	switch strings.ToLower(u.Scheme) {
+	case "http", "https", "socks5", "socks5h":
+	default:
+		return nil, errors.New("GRAMRIFT_PROXY must use http, https, socks5 or socks5h")
 	}
+	u.Scheme = strings.ToLower(u.Scheme)
 	return u, nil
 }
 
@@ -68,6 +71,14 @@ func ApplyEgressProxy(tr *http.Transport) *http.Transport {
 	return tr
 }
 
+func egressChromeProxyAddress(p *url.URL) string {
+	scheme := p.Scheme
+	if scheme == "socks5h" {
+		scheme = "socks5"
+	}
+	return scheme + "://" + p.Host
+}
+
 func egressChromeOptions() []chromedp.ExecAllocatorOption {
 	if !EgressProxyConfigured() {
 		return nil
@@ -78,7 +89,7 @@ func egressChromeOptions() []chromedp.ExecAllocatorOption {
 	}
 	// Chrome's --proxy-server ignores URL credentials. Authenticated proxies
 	// prompt interactively; unattended deployments should allow the host IP.
-	return []chromedp.ExecAllocatorOption{chromedp.ProxyServer(p.Scheme + "://" + p.Host)}
+	return []chromedp.ExecAllocatorOption{chromedp.ProxyServer(egressChromeProxyAddress(p))}
 }
 
 func egressWebsocketDialer(timeout time.Duration) *websocket.Dialer {

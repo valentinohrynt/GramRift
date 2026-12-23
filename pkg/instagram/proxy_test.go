@@ -18,7 +18,7 @@ func TestEgressProxyValidationAndTransports(t *testing.T) {
 	if p, e := EgressHTTPTransport().Proxy(req); e != nil || p != nil {
 		t.Fatalf("unexpected default proxy: %v %v", p, e)
 	}
-	for _, bad := range []string{"ftp://127.0.0.1:21", "http://", "http://127.0.0.1:3128/path", "socks5://127.0.0.1:1080", "http://127.0.0.1:3128?x=1"} {
+	for _, bad := range []string{"ftp://127.0.0.1:21", "http://", "http://127.0.0.1:3128/path", "socks5://", "http://127.0.0.1:3128?x=1"} {
 		t.Setenv("GRAMRIFT_PROXY", bad)
 		if ValidateEgressProxy() == nil {
 			t.Fatalf("invalid proxy accepted: %q", bad)
@@ -54,6 +54,22 @@ func TestEgressProxyValidationAndTransports(t *testing.T) {
 	p, e = d.Proxy(req)
 	if e != nil || p == nil || p.Host != "127.0.0.1:3128" || d.HandshakeTimeout != 5*time.Second {
 		t.Fatalf("websocket proxy: %v %v", p, e)
+	}
+	t.Setenv("GRAMRIFT_PROXY", "socks5h://127.0.0.1:1080")
+	u, e = EgressProxy()
+	if e != nil || u == nil || u.Scheme != "socks5h" {
+		t.Fatalf("valid socks proxy: %v %v", u, e)
+	}
+	if got := egressChromeProxyAddress(u); got != "socks5://127.0.0.1:1080" {
+		t.Fatalf("Chrome socks address: %q", got)
+	}
+	p, e = EgressHTTPTransport().Proxy(req)
+	if e != nil || p == nil || p.Scheme != "socks5h" || p.Host != "127.0.0.1:1080" {
+		t.Fatalf("socks HTTP transport: %v %v", p, e)
+	}
+	p, e = egressWebsocketDialer(0).Proxy(req)
+	if e != nil || p == nil || p.Scheme != "socks5h" || p.Host != "127.0.0.1:1080" {
+		t.Fatalf("socks websocket transport: %v %v", p, e)
 	}
 }
 
