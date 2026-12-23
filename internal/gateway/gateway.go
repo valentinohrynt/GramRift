@@ -2,6 +2,7 @@ package gateway
 import (
  "context"
  "errors"
+ "log"
  "os"
  "path/filepath"
  "sync"
@@ -121,6 +122,7 @@ func (g *Gateway) Start(login bool)error{
 }
 func (g *Gateway) Stop(){g.mu.RLock();cancel:=g.cancel;call:=g.browserCall;capture:=g.captureCancel;auto:=g.autopilotCancel;g.mu.RUnlock();if auto!=nil{auto()};if capture!=nil{capture()};if call!=nil{call.Close()};if cancel!=nil{cancel()}}
 func (g *Gateway) failure(e error){
+ log.Printf("gateway failure: %v",e)
  switch{case errors.Is(e,instagram.ErrAuth):g.status("SESSION_EXPIRED","Login again in the browser");case errors.Is(e,instagram.ErrRate):g.status("RATE_LIMITED","Instagram restricted requests; do not retry repeatedly");case errors.Is(e,instagram.ErrDrift):g.status("PROTOCOL_INCOMPATIBLE","The upstream protocol response does not match this profile");case errors.Is(e,instagram.ErrRejected):g.status("RELOGIN_REQUIRED","Stream rejected after one resnapshot; manual login required");default:g.status("FAILED","Connection or local storage failed")}
 }
 func (g *Gateway) run(ctx context.Context,s instagram.Session){

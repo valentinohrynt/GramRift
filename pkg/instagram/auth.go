@@ -3,6 +3,7 @@ package instagram
 import (
  "context"
  "errors"
+ "fmt"
  "net/url"
  "os"
  "strings"
@@ -25,7 +26,7 @@ func BrowserLogin(ctx context.Context, profile, executable string, state func(st
  alloc,stop:=chromedp.NewExecAllocator(ctx,opts...);defer stop()
  browser,closeBrowser:=chromedp.NewContext(alloc);defer closeBrowser()
  state("LAUNCHING_BROWSER")
- if err:=chromedp.Run(browser,network.Enable(),chromedp.Navigate(InboxURL));err!=nil{return Session{},errors.New("browser launch or navigation failed")}
+ if err:=chromedp.Run(browser,network.Enable(),chromedp.Navigate(InboxURL));err!=nil{return Session{},fmt.Errorf("browser launch or navigation failed: %w",err)}
  state("WAITING_FOR_LOGIN")
  t:=time.NewTicker(2*time.Second);defer t.Stop()
  last:=""
@@ -52,10 +53,10 @@ func BrowserLogin(ctx context.Context, profile, executable string, state func(st
   if last==cookies["sessionid"]{continue};last=cookies["sessionid"]
   state("VALIDATING_SESSION")
   client,e:=NewClient(s,DefaultProfile)
-  if e!=nil{return Session{},e}
+  if e!=nil{return Session{},fmt.Errorf("browser login client: %w",e)}
   _,e=client.Inbox(ctx)
   if e==nil {validated:=client.Session();_ =chromedp.Cancel(browser);return validated,nil}
   if errors.Is(e,ErrAuth){state("WAITING_FOR_VERIFICATION");continue}
-  return Session{},e
+  return Session{},fmt.Errorf("browser login validation: %w",e)
  }
 }
