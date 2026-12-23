@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"regexp"
 	"strings"
@@ -166,6 +167,13 @@ func sendTextOnce(w http.ResponseWriter, r *http.Request, db *store.Store, accou
 		ctx, cancel := context.WithTimeout(session, 40*time.Second)
 		result, sendErr := submit(ctx, contextID)
 		cancel()
+		if sendErr != nil {
+			reason := sendErr.Error()
+			if len(reason) > 300 {
+				reason = reason[:300]
+			}
+			log.Printf("text send failure stage=upstream reason=%q outcome_unknown=true", reason)
+		}
 		messageID := ""
 		var response json.RawMessage
 		if sendErr == nil {
