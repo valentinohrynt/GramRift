@@ -26,7 +26,7 @@ func BrowserLogin(ctx context.Context, profile, executable string, state func(st
  alloc,stop:=chromedp.NewExecAllocator(ctx,opts...);defer stop()
  browser,closeBrowser:=chromedp.NewContext(alloc);defer closeBrowser()
  state("LAUNCHING_BROWSER")
- if err:=chromedp.Run(browser,network.Enable(),chromedp.Navigate(InboxURL));err!=nil{return Session{},fmt.Errorf("browser launch or navigation failed: %w",err)}
+ if err:=chromedp.Run(browser,network.Enable(),chromedp.Navigate(Origin+"/"));err!=nil{return Session{},fmt.Errorf("browser launch or navigation failed: %w",err)}
  state("WAITING_FOR_LOGIN")
  t:=time.NewTicker(2*time.Second);defer t.Stop()
  last:=""
@@ -47,7 +47,7 @@ func BrowserLogin(ctx context.Context, profile, executable string, state func(st
   if strings.Contains(u.Path,"challenge")||strings.Contains(u.Path,"checkpoint")||strings.Contains(u.Path,"two_factor"){state("WAITING_FOR_VERIFICATION");continue}
   state("WAITING_FOR_LOGIN")
   s:=Session{Cookies:cookies,UserAgent:ua,DeviceID:cookies["ig_did"],AccountID:cookies["ds_user_id"],AuthenticatedAt:time.Now().UTC(),CookieExpiresAt:expires}
-  if !strings.HasPrefix(u.Path,"/direct/")||ready=="loading"||!s.Valid(){continue}
+  if ready=="loading"||!s.Valid(){continue}
   if s.DeviceID=="" {s.DeviceID=ID()}
   // Validate once per changed session, not on every polling tick.
   if last==cookies["sessionid"]{continue};last=cookies["sessionid"]
