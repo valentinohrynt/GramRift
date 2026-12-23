@@ -36,6 +36,8 @@ Use [the example configuration](../.env.example) as a native bootstrap template.
 
 `GRAMRIFT_PROXY` routes interactive browser login plus all Instagram API, media and WebSocket traffic through one HTTP(S) proxy endpoint, so sessions keep a consistent egress address. Webhook delivery stays direct. Authenticated proxy URLs are supported by API clients; Chrome prompts interactively for proxy credentials. Prefer a proxy reachable only over a private tunnel and restrict it to the gateway host.
 
+**Network disclaimer:** Instagram's web login is risk-scored. Some VPS/datacenter IP addresses are rate-limited (`HTTP 429`), challenged or rejected even with valid credentials, whereas a local/residential connection normally works. GramRift may therefore not operate normally on every VPS. `GRAMRIFT_PROXY` does not create a clean address by itself: provide a trusted residential/ISP HTTP(S) proxy (static or sticky egress), use a non-flagged network, or use the official Instagram messaging API for production. Free proxies, shared VPN exits and Cloudflare Workers are not reliable egress solutions.
+
 ## Dashboard settings
 
 | Setting | Effect |

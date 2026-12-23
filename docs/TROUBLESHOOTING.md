@@ -12,6 +12,7 @@
 | HTTP 403 | Check role, profile header, request origin, permitted host and API-key scope. Do not bypass origin/host checks. |
 | HTTP 409 | Check current connection state, archived profile, active session operation or idempotency payload. |
 | Login or expired session | Use interactive browser login; finish verification manually. Check Overview for state and metadata. |
+| Login works on phone/local but fails on VPS (`HTTP 429` or generic credential error) | Instagram risk-scores web login; some VPS/datacenter IPs are rate-limited or rejected even with valid credentials. Local/residential networks normally work. Stop retrying on the flagged IP, wait for cooldown or use a clean IP, configure `GRAMRIFT_PROXY` with a trusted residential/ISP HTTP(S) proxy, or use the official Instagram messaging API. |
 | Rate limited / protocol incompatible | Stop affected automation and investigate. Do not repeatedly retry or switch identity to bypass restrictions. |
 | Remote browser unavailable | Check remote Compose variant, loopback SSH forwarding, Chromium startup and the separate VNC password. Do not publish VNC or disable Chromium sandbox. |
 
