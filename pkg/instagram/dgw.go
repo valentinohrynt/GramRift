@@ -62,7 +62,7 @@ func Stream(ctx context.Context,s Session,p Profile,seq,snapshot int64,onReady f
  q:=url.Values{"x-dgw-appid":{p.AppID},"x-dgw-appversion":{"0"},"x-dgw-authtype":{"6:0"},"x-dgw-version":{"5"},"x-dgw-uuid":{viewer(s)},"x-dgw-tier":{"prod"},"x-dgw-deviceid":{device}}
  h:=http.Header{"Origin":{Origin},"User-Agent":{s.UserAgent}}
  r:=&http.Request{Header:h};for k,v:=range s.Cookies{r.AddCookie(&http.Cookie{Name:k,Value:v})}
- ws,res,e:=websocket.DefaultDialer.DialContext(ctx,StreamURL+"?"+q.Encode(),h)
+ ws,res,e:=egressWebsocketDialer(0).DialContext(ctx,StreamURL+"?"+q.Encode(),h)
  if e!=nil{if res!=nil{if res.Body!=nil{res.Body.Close()};switch res.StatusCode{case 401,403:return ErrAuth;case 429:return ErrRate}};return errors.New("DGW transport connection failed")}
  defer ws.Close();ws.SetReadLimit(16<<20)
  stop:=context.AfterFunc(ctx,func(){ws.Close()});defer stop()

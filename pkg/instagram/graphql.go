@@ -38,7 +38,7 @@ func NewClient(s Session,p Profile)(*Client,error){
  var cs []*http.Cookie
  for k,v:=range s.Cookies {cs=append(cs,&http.Cookie{Name:k,Value:v,Path:"/",Secure:true})}
  jar.SetCookies(u,cs)
- return &Client{s:s,p:p,http:&http.Client{Jar:jar,Timeout:25*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}},nil
+ return &Client{s:s,p:p,http:&http.Client{Jar:jar,Timeout:25*time.Second,Transport:EgressHTTPTransport(),CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}},nil
 }
 func (c *Client) sessionLocked() Session {
  u,_:=url.Parse(Origin)

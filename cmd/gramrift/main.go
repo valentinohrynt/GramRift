@@ -45,6 +45,7 @@ func fail(w http.ResponseWriter,status int,msg string){write(w,status,map[string
 func safeInput(r *http.Request,v any)error{d:=json.NewDecoder(io.LimitReader(r.Body,64<<10));d.DisallowUnknownFields();if e:=d.Decode(v);e!=nil{return e};var extra any;if d.Decode(&extra)!=io.EOF{return errors.New("unexpected trailing JSON")};return nil}
 func main(){
  if e:=loadDotEnv(".env");e!=nil{log.Fatal(e)}
+ if e:=instagram.ValidateEgressProxy();e!=nil{log.Fatal(e)}
  addr,e:=localAddr();if e!=nil{log.Fatal(e)}
  dir,e:=filepath.Abs(env("GRAMRIFT_DATA","data"));if e!=nil{log.Fatal(e)};if e=os.MkdirAll(dir,0700);e!=nil{log.Fatal(e)}
  dir,e=filepath.EvalSymlinks(dir);if e!=nil{log.Fatal(e)}
@@ -323,7 +324,7 @@ func main(){
  mux.HandleFunc("POST /app/profile/webhook-secret",func(w http.ResponseWriter,r *http.Request){
   p:=current(r);if p.id=="default"{fail(w,409,"use gateway Settings");return};write(w,200,map[string]string{"secret":p.get().Secret})
  })
- mux.HandleFunc("GET /app/hosting",func(w http.ResponseWriter,r *http.Request){write(w,200,map[string]any{"public_url":os.Getenv("APP_PUBLIC_URL"),"listen":addr,"remote_browser":os.Getenv("GRAMRIFT_REMOTE_BROWSER")=="true","proxy_mode":"loopback only; optional trusted HTTPS hostname"})})
+ mux.HandleFunc("GET /app/hosting",func(w http.ResponseWriter,r *http.Request){write(w,200,map[string]any{"public_url":os.Getenv("APP_PUBLIC_URL"),"listen":addr,"remote_browser":os.Getenv("GRAMRIFT_REMOTE_BROWSER")=="true","egress_proxy_configured":instagram.EgressProxyConfigured(),"proxy_mode":"loopback only; optional trusted HTTPS hostname"})})
  mux.HandleFunc("GET /app/maintenance",func(w http.ResponseWriter,r *http.Request){write(w,200,maint.public())})
  mux.HandleFunc("PUT /app/maintenance",func(w http.ResponseWriter,r *http.Request){var in maintenanceConfig;if safeInput(r,&in)!=nil{fail(w,400,"invalid maintenance settings");return};if e:=maint.update(in);e!=nil{fail(w,400,e.Error());return};write(w,200,maint.public())})
  mux.HandleFunc("POST /app/maintenance/alert-secret",func(w http.ResponseWriter,r *http.Request){write(w,200,map[string]string{"secret":maint.get().AlertSecret})})

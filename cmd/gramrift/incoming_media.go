@@ -46,15 +46,20 @@ func publicCDNIP(ip net.IP)bool{
  for _,v:=range forbiddenCDNRanges{_,n,_:=net.ParseCIDR(v);if n.Contains(ip){return false}};return true
 }
 func cdnClient()*http.Client{
- tr:=&http.Transport{DisableCompression:true,MaxIdleConns:4,IdleConnTimeout:30*time.Second,TLSHandshakeTimeout:5*time.Second,ResponseHeaderTimeout:8*time.Second,DialContext:func(ctx context.Context,network,address string)(net.Conn,error){
-  host,port,e:=net.SplitHostPort(address);if e!=nil||port!="443"||!instagram.CDNURL("https://"+host){return nil,errors.New("disallowed CDN host")}
-  ips,e:=net.DefaultResolver.LookupIPAddr(ctx,host);if e!=nil||len(ips)==0{return nil,errors.New("CDN DNS unavailable")}
-  // Resolve once and dial only the checked public address; reject mixed private results.
-  for _,ip:=range ips{if !publicCDNIP(ip.IP){return nil,errors.New("disallowed CDN address")}}
-  d:=net.Dialer{Timeout:5*time.Second};var conn net.Conn
-  for _,ip:=range ips{conn,e=d.DialContext(ctx,network,net.JoinHostPort(ip.IP.String(),port));if e==nil{return conn,nil};if ctx.Err()!=nil{break}}
-  return nil,errors.New("CDN connection unavailable")
- }}
+ tr:=&http.Transport{DisableCompression:true,MaxIdleConns:4,IdleConnTimeout:30*time.Second,TLSHandshakeTimeout:5*time.Second,ResponseHeaderTimeout:8*time.Second}
+ if instagram.EgressProxyConfigured(){
+  instagram.ApplyEgressProxy(tr)
+ }else{
+  tr.DialContext=func(ctx context.Context,network,address string)(net.Conn,error){
+   host,port,e:=net.SplitHostPort(address);if e!=nil||port!="443"||!instagram.CDNURL("https://"+host){return nil,errors.New("disallowed CDN host")}
+   ips,e:=net.DefaultResolver.LookupIPAddr(ctx,host);if e!=nil||len(ips)==0{return nil,errors.New("CDN DNS unavailable")}
+   // Resolve once and dial only the checked public address; reject mixed private results.
+   for _,ip:=range ips{if !publicCDNIP(ip.IP){return nil,errors.New("disallowed CDN address")}}
+   d:=net.Dialer{Timeout:5*time.Second};var conn net.Conn
+   for _,ip:=range ips{conn,e=d.DialContext(ctx,network,net.JoinHostPort(ip.IP.String(),port));if e==nil{return conn,nil};if ctx.Err()!=nil{break}}
+   return nil,errors.New("CDN connection unavailable")
+  }
+ }
  return &http.Client{Transport:tr,Timeout:20*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
 }
 func verifiedMediaType(b []byte,kind string)string{

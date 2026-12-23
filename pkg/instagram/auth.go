@@ -21,12 +21,13 @@ func (s Session) Valid() bool {return s.Cookies["sessionid"]!="" && s.Cookies["c
 func BrowserLogin(ctx context.Context, profile, executable string, state func(string)) (Session,error) {
  opts:=append([]chromedp.ExecAllocatorOption{},chromedp.DefaultExecAllocatorOptions[:]...)
  opts=append(opts,chromedp.Flag("enable-automation",false),chromedp.Flag("headless",false),chromedp.UserDataDir(profile),chromedp.Flag("lang","en-US"))
+ opts=append(opts,egressChromeOptions()...)
  if strings.EqualFold(strings.TrimSpace(os.Getenv("GRAMRIFT_REMOTE_BROWSER")),"true") {opts=append(opts,chromedp.Flag("disable-blink-features","AutomationControlled"),chromedp.WindowSize(1280,800))}
  if executable!="" {opts=append(opts,chromedp.ExecPath(executable))}
  alloc,stop:=chromedp.NewExecAllocator(ctx,opts...);defer stop()
  browser,closeBrowser:=chromedp.NewContext(alloc);defer closeBrowser()
  state("LAUNCHING_BROWSER")
- if err:=chromedp.Run(browser,network.Enable(),chromedp.Navigate(Origin+"/"));err!=nil{return Session{},fmt.Errorf("browser launch or navigation failed: %w",err)}
+ if err:=chromedp.Run(browser,network.Enable(),chromedp.Navigate(Origin+"/"));err!=nil{if strings.Contains(err.Error(),"ERR_HTTP_RESPONSE_CODE_FAILURE"){return Session{},fmt.Errorf("%w: browser navigation received an HTTP error; check egress IP or rate limit",ErrRate)};return Session{},fmt.Errorf("browser launch or navigation failed: %w",err)}
  state("WAITING_FOR_LOGIN")
  t:=time.NewTicker(2*time.Second);defer t.Stop()
  last:=""

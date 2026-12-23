@@ -41,6 +41,7 @@ func BrowserStoryAction(ctx context.Context,profile,executable string,session Se
  debug:=os.Getenv("GRAMRIFT_STORY_BROWSER_DEBUG")=="1"||capture
  opts:=append([]chromedp.ExecAllocatorOption{},chromedp.DefaultExecAllocatorOptions[:]...)
  opts=append(opts,chromedp.UserDataDir(profile),chromedp.Flag("lang","en-US"),chromedp.Flag("headless",!debug),chromedp.WindowSize(1440,900))
+ opts=append(opts,egressChromeOptions()...)
  if executable!=""{opts=append(opts,chromedp.ExecPath(executable))}
  limit:=45*time.Second;if capture{limit=50*time.Second};work,cancel:=context.WithTimeout(ctx,limit);defer cancel()
  alloc,stop:=chromedp.NewExecAllocator(work,opts...);defer stop()

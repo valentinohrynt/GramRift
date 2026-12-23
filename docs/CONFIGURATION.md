@@ -20,6 +20,7 @@ For native execution, pre-existing environment variables override `.env`. Persis
 | GRAMRIFT_ADDR | empty | Legacy bootstrap listener override |
 | GRAMRIFT_DATA | data | Private data directory; startup-only |
 | GRAMRIFT_CHROME | auto | Browser executable override |
+| GRAMRIFT_PROXY | empty | Optional outbound HTTP(S) proxy for browser login plus Instagram API, media and WebSocket traffic. Use one stable egress address; webhook delivery remains direct. |
 | INSTAGRAM_AUTO_RECONNECT | true | Start with saved session if available |
 | INSTAGRAM_WEBHOOK | empty | Up to 8 HTTPS or loopback HTTP URLs, comma/newline separated |
 | INSTAGRAM_WEBHOOK_SECRET | generated when needed | HMAC signing secret, minimum 32 characters |
@@ -32,6 +33,8 @@ For native execution, pre-existing environment variables override `.env`. Persis
 | GRAMRIFT_AUTOPILOT_GITHUB_TOKEN | empty | Optional fine-grained GitHub credential for reviewed shared protocol updates and technical repair proposals; never commit a real token |
 
 Use [the example configuration](../.env.example) as a native bootstrap template. Keep secret values outside Git. Public HTTPS mode requires administrator passwords at least 16 characters long and accepts the exact configured host only through a loopback proxy. See [host maintenance](HOST-MAINTENANCE.md).
+
+`GRAMRIFT_PROXY` routes interactive browser login plus all Instagram API, media and WebSocket traffic through one HTTP(S) proxy endpoint, so sessions keep a consistent egress address. Webhook delivery stays direct. Authenticated proxy URLs are supported by API clients; Chrome prompts interactively for proxy credentials. Prefer a proxy reachable only over a private tunnel and restrict it to the gateway host.
 
 ## Dashboard settings
 

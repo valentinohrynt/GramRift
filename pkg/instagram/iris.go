@@ -78,7 +78,7 @@ func(i *Iris) Run(ctx context.Context,seq,snapshot int64,onReady func(),onPatch 
  s:=i.session;if !s.Valid(){return ErrAuth};device:=s.DeviceID;if device==""{device=ID()};sid:=numericSID()
  q:=url.Values{"sid":{strconv.FormatUint(sid,10)},"cid":{device}}
  h:=http.Header{"Origin":{Origin},"User-Agent":{s.UserAgent}};r:=&http.Request{Header:h};for k,v:=range s.Cookies{r.AddCookie(&http.Cookie{Name:k,Value:v})}
- d:=websocket.Dialer{HandshakeTimeout:15*time.Second};ws,res,e:=d.DialContext(ctx,irisURL+"?"+q.Encode(),h)
+ d:=websocket.Dialer{HandshakeTimeout:15*time.Second,Proxy:egressProxyFunc()};ws,res,e:=d.DialContext(ctx,irisURL+"?"+q.Encode(),h)
  if e!=nil{if res!=nil{if res.Body!=nil{res.Body.Close()};if res.StatusCode==429{return ErrRate};if res.StatusCode==401||res.StatusCode==403{return ErrAuth}};return errors.New("iris websocket connection failed")}
  i.ws=ws;defer ws.Close();stop:=context.AfterFunc(ctx,func(){ws.Close()});defer stop();ws.SetReadLimit(mqttMax)
  username:=JSON(Object{"a":s.UserAgent,"aid":int64(936619743392459),"asi":Object{"Accept-Language":"en-US"},"chat_on":true,"cp":3,"ct":"cookie_auth","d":device,"dc":"","ecp":10,"fg":true,"mqtt_sid":"","no_auto_fg":true,"pm":[]any{},"s":sid,"st":[]any{},"u":viewer(s)})

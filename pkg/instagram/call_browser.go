@@ -31,6 +31,7 @@ func StartLocalBrowserCall(root,request context.Context,profile,executable strin
  if !ValidThreadID(account)||!ValidThreadID(thread)||(mode!="voice"&&mode!="video"){return nil,ErrDrift}
  opts:=append([]chromedp.ExecAllocatorOption{},chromedp.DefaultExecAllocatorOptions[:]...)
  opts=append(opts,chromedp.UserDataDir(profile),chromedp.Flag("headless",false),chromedp.Flag("lang","en-US"),chromedp.Flag("mute-audio",false))
+ opts=append(opts,egressChromeOptions()...)
  if executable!=""{opts=append(opts,chromedp.ExecPath(executable))}
  life,cancel:=context.WithTimeout(root,2*time.Hour)
  alloc,stop:=chromedp.NewExecAllocator(life,opts...)

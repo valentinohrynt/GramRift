@@ -62,7 +62,7 @@ func(c *Client) ThreadPresence(ctx context.Context,key string)(Object,error){
  q:=url.Values{"x-dgw-appid":{app},"x-dgw-appversion":{"0"},"x-dgw-authtype":{"6:0"},"x-dgw-version":{"5"},"x-dgw-uuid":{account},"x-dgw-tier":{"prod"},"x-dgw-deviceid":{sess.DeviceID},"x-dgw-app-stream-group":{"group1"}}
  h:=http.Header{"Origin":{Origin},"User-Agent":{sess.UserAgent}}
  r:=&http.Request{Header:h};for k,v:=range sess.Cookies{r.AddCookie(&http.Cookie{Name:k,Value:v})}
- ws,res,e:=websocket.DefaultDialer.DialContext(ctx,"wss://gateway.instagram.com/ws/streamcontroller?"+q.Encode(),h)
+ ws,res,e:=egressWebsocketDialer(0).DialContext(ctx,"wss://gateway.instagram.com/ws/streamcontroller?"+q.Encode(),h)
  if e!=nil{if res!=nil{if res.Body!=nil{res.Body.Close()};if res.StatusCode==401||res.StatusCode==403{return nil,ErrAuth};if res.StatusCode==429{c.mu.Lock();c.rateUntil=time.Now().Add(5*time.Minute);c.mu.Unlock();return nil,ErrRate}};return nil,fmt.Errorf("presence stream connection failed")}
  defer ws.Close();stop:=context.AfterFunc(ctx,func(){ws.Close()});defer stop();ws.SetReadLimit(1<<20)
  write:=func(f Frame)error{ws.SetWriteDeadline(time.Now().Add(3*time.Second));return ws.WriteMessage(websocket.BinaryMessage,EncodeFrame(f))}

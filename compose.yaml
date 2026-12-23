@@ -16,5 +16,6 @@ services:
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-}
       APP_BASIC_AUTH: ${APP_BASIC_AUTH:-admin:admin}
       GRAMRIFT_DATA: /app/data
+      GRAMRIFT_PROXY: ${GRAMRIFT_PROXY:-}
     volumes:
       - ./data:/app/data

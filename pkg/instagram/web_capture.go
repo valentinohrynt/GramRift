@@ -119,6 +119,7 @@ func CaptureWebProtocol(ctx context.Context,dir,executable string,s Session,flow
  deadline:=time.NewTimer(5*time.Minute);defer deadline.Stop()
  opts:=append([]chromedp.ExecAllocatorOption{},chromedp.DefaultExecAllocatorOptions[:]...)
  opts=append(opts,chromedp.UserDataDir(filepath.Join(dir,"browser-profile")),chromedp.Flag("headless",false),chromedp.WindowSize(1440,900))
+ opts=append(opts,egressChromeOptions()...)
  if executable!=""{opts=append(opts,chromedp.ExecPath(executable))}
  alloc,stop:=chromedp.NewExecAllocator(work,opts...);defer stop()
  browser,closeBrowser:=chromedp.NewContext(alloc);defer closeBrowser()

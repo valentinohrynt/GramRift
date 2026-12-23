@@ -115,6 +115,7 @@ func(c *Client) CaptureAutopilotRead(ctx context.Context,dir,executable,account,
  temp,e:=os.MkdirTemp(dir,".autopilot-browser-");if e!=nil{return e};defer os.RemoveAll(temp)
  opts:=append([]chromedp.ExecAllocatorOption{},chromedp.DefaultExecAllocatorOptions[:]...)
  opts=append(opts,chromedp.UserDataDir(temp),chromedp.Flag("headless",true),chromedp.WindowSize(1280,900))
+ opts=append(opts,egressChromeOptions()...)
  if executable!=""{opts=append(opts,chromedp.ExecPath(executable))}
  alloc,stop:=chromedp.NewExecAllocator(work,opts...);defer stop()
  browser,closeBrowser:=chromedp.NewContext(alloc);defer closeBrowser()
