@@ -82,19 +82,23 @@ func(o *operations) monitor(ctx context.Context,p *profileManager){
   o.flush();cfg:=o.get()
   for _,row:=range p.list(){
    if row["archived"]==true{continue};id,_:=row["id"].(string);v:=p.lookup(id);if v==nil{continue}
-   state,_:=v.g.Status()["state"].(string)
+   st:=v.g.Status();state,_:=st["state"].(string);active,_:=st["active"].(bool)
    if previous[id]!=state{
     o.record(id,"session_state",state)
     switch state{case "SESSION_EXPIRED","FAILED","RATE_LIMITED","PROTOCOL_INCOMPATIBLE","RELOGIN_REQUIRED":o.observeAlert(id,state,v.g.Diagnostics());case "DISCONNECTED":if previous[id]=="CONNECTED"||previous[id]=="RECONNECTING"{o.observeAlert(id,state,v.g.Diagnostics())};case "CONNECTED":o.clearAlert(id)}
     previous[id]=state
    }
    o.reconcileAlert(id,state)
+   o.autoReconnect(p,id,v,state,active)
    if cfg.HealthMinutes==0||state!="CONNECTED"||time.Since(last[id])<time.Duration(cfg.HealthMinutes)*time.Minute{continue}
    last[id]=time.Now();c,cancel:=context.WithTimeout(ctx,20*time.Second);e:=v.g.Validate(c);cancel()
    result:="passed";if e!=nil{result="failed"}
    o.mu.Lock();o.health[id]=checkResult{time.Now().UTC(),state,result};o.mu.Unlock();o.record(id,"session_validation",result);if e!=nil{o.observeAlert(id,"VALIDATION_FAILED",v.g.Diagnostics())}else if v.g.Status()["state"]=="CONNECTED"{o.clearAlert(id)}
   }
  }}
+}
+func(o *operations) autoReconnect(p *profileManager,id string,v *runtimeProfile,state string,active bool){
+ if state=="FAILED"&&!active&&p.autoReconnectEnabled(id,v)&&v.g.Start(false)==nil{o.record(id,"session_reconnect","automatic")}
 }
 func(o *operations) system()map[string]any{
  var m runtime.MemStats;runtime.ReadMemStats(&m)

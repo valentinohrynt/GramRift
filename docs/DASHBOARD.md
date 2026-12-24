@@ -112,7 +112,7 @@ Notes shows the visible Notes tray and allows explicitly confirmed create/delete
 
 Accounts lists independent Instagram profiles. Add account creates a named local profile. Open account selects it; use Overview to connect. Each additional profile has its own session, journal database, API keys and webhook settings. Do not connect the same Instagram account to multiple profiles.
 
-For additional profiles, Account settings includes label, reconnect on startup, webhook destinations, automatic signing, advanced event selection/secret and outgoing-event inclusion. Save account settings commits changes. The dedicated Webhooks page offers the same delivery configuration directly, with optional values under **Advanced webhook settings**.
+For additional profiles, Account settings includes label, automatic reconnect (startup and after a FAILED connection), webhook destinations, automatic signing, advanced event selection/secret and outgoing-event inclusion. Save account settings commits changes. The dedicated Webhooks page offers the same delivery configuration directly, with optional values under **Advanced webhook settings**.
 
 Archive requires an appropriate inactive additional profile; its session and journal are retained. Restore reopens an archived profile. Delete permanently is available only for archived additional profiles and requires the exact profile ID as confirmation. It removes local profile data; back up first. The default profile is the storage anchor and cannot be deleted in this way.
 
@@ -156,7 +156,7 @@ Gateway & server: choose a loopback host, port (1024–65535) and dashboard avai
 
 Dashboard & API authentication: Current users lists configured administrator names. Enter new username:password pairs, comma-separated, only when changing credentials; leave blank otherwise. Reauthenticate after a credential change. Use a strong unique password.
 
-Instagram connection: optional Chrome executable path applies to next login; reconnect on startup uses saved sessions. Existing sessions are not disconnected by browser-path changes.
+Instagram connection: optional Chrome executable path applies to next login; automatic reconnect uses saved sessions at startup and after a FAILED connection. Existing sessions are not disconnected by browser-path changes.
 
 Default account webhook: paste destination URLs and save; signing is automatic. Event selection, secret and outgoing options are under **Advanced webhook settings**. The top-level Webhooks page is the recommended dedicated entry point. Save settings commits changes; Discard changes reloads persisted values. Persisted settings override bootstrap environment variables; see [configuration](CONFIGURATION.md). The dashboard uses a fixed reference theme; no theme switch or color picker is supported.
 

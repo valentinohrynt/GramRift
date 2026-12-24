@@ -100,6 +100,7 @@ func(p *profileManager) list()[]map[string]any{
  sort.Slice(out,func(i,j int)bool{a,b:=out[i]["id"].(string),out[j]["id"].(string);if a=="default"{return b!="default"};if b=="default"{return false};return a<b});return out
 }
 func(p *profileManager) configureChrome(chrome string){p.mu.RLock();defer p.mu.RUnlock();for id,v:=range p.profiles{if id!="default"{v.g.Configure(chrome,v.get().URL)}}}
+func(p *profileManager) autoReconnectEnabled(id string,v *runtimeProfile)bool{if id=="default"{return p.settings.Get().AutoReconnect};return v.get().AutoReconnect}
 func(p *profileManager) stop(){p.mu.RLock();defer p.mu.RUnlock();for _,v:=range p.profiles{cancelAutopilotSweep(v);v.g.Stop()}}
 type profileContextKey struct{}
 

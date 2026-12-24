@@ -21,7 +21,7 @@ For native execution, pre-existing environment variables override `.env`. Persis
 | GRAMRIFT_DATA | data | Private data directory; startup-only |
 | GRAMRIFT_CHROME | auto | Browser executable override |
 | GRAMRIFT_PROXY | empty | Optional outbound HTTP(S) or SOCKS5 proxy for browser login plus Instagram API, media and WebSocket traffic. Use one stable egress address (e.g. `http://host:3128` or `socks5h://127.0.0.1:1080`); webhook delivery remains direct. |
-| INSTAGRAM_AUTO_RECONNECT | true | Start with saved session if available |
+| INSTAGRAM_AUTO_RECONNECT | true | Start with saved session if available and retry after a FAILED connection state |
 | INSTAGRAM_WEBHOOK | empty | Up to 8 HTTPS or loopback HTTP URLs, comma/newline separated |
 | INSTAGRAM_WEBHOOK_SECRET | generated when needed | HMAC signing secret, minimum 32 characters |
 | INSTAGRAM_WEBHOOK_EVENTS | message,message.deleted,stream.resnapshot,comment.received | Comma-separated supported event filters when unset; an explicit list is honored |
@@ -47,7 +47,7 @@ Use [the example configuration](../.env.example) as a native bootstrap template.
 | Webhook destinations | Saving a URL enables delivery; a signing secret is generated when needed and existing advanced overrides are retained |
 | Advanced webhook settings | Optional custom signing secret, event subscriptions, signed-alert destination and outgoing-message inclusion |
 | Chrome path | Used at next interactive login |
-| Auto reconnect | Used when starting with a saved session |
+| Auto reconnect | Connect saved session at startup and retry after a FAILED connection state |
 | Transport | Change while disconnected: dgw, iris, auto |
 | Recovery | Opt-in recent text recovery; can emit historical webhooks |
 | Server auto-read | Opt-in for fresh incoming messages with known identifiers; runs with UI closed |
